@@ -1,7 +1,7 @@
 // =============================================================================
-// Tentamus Lab Assistant v3.3.0 — M1A -> DKKN OCR & File Comparison Module
+// Tentamus Lab Assistant v3.4.0 — M1A -> DKKN OCR & Screen 2 Dual-Monitor Sync
 // Copyright (c) 2026 Nguyen Quoc Viet (VietNQ) · Tentamus Vietnam
-// Integrated into VietNQ_Arito_Extension (read-only VIEW mode, Bridge API key)
+// Integrated into VietNQ_Arito_Extension (read-only VIEW mode, shared config.ini key)
 // =============================================================================
 (function bootstrapAritoM1AM7K(global) {
   'use strict';
@@ -28,11 +28,16 @@
   const GEMINI_AUTO_FALLBACK_STORAGE = '__ARITO_M1A_M7K_GEMINI_AUTO_FALLBACK__';
   const GEMINI_KEY_STORAGE = '__ARITO_M1A_M7K_GEMINI_API_KEY__';
   const EMBEDDED_GEMINI_API_KEY = "";
-  const BRIDGE_RAW_URL = "http://127.0.0.1:47892/api/gemini/raw";
+  const BRIDGE_BASE = "http://127.0.0.1:47892";
+  const BRIDGE_RAW_URL = BRIDGE_BASE + "/api/gemini/raw";
   const BRIDGE_KEY_TOKEN = "__BRIDGE_CONFIG_KEY__";
   function resolveModalApiKey(modal) {
     const typed = clean(modal?.querySelector('[data-field="gemini-key"]')?.value);
     return typed || readGeminiApiKey(browserStorage()) || BRIDGE_KEY_TOKEN;
+  }
+  function openM1aOnScreen2() {
+    const w = global.open(BRIDGE_BASE + "/?tab=m1a&sync=1", "TentamusLabScreen2", "width=1280,height=860,resizable=yes,scrollbars=yes");
+    if (w) try { w.focus(); } catch (e) {}
   }
   const GEMINI_PROMPT = 'Đây là ảnh mặt trước đầu xe. Chỉ kiểm tra 3 trường: container là mã Cont nếu nhìn thấy, truck là biển số xe đầu kéo, mooc là biển số rơ-mooc. Bỏ qua toàn bộ chữ khác như thời gian, địa chỉ, khối lượng, Timemark và thông tin cảnh báo. Không cần chép lại toàn bộ OCR. Trả đúng một JSON object, không markdown, chỉ có đúng các khóa container, truck, mooc; không thêm rawText hoặc khóa nào khác. Không đoán và không tự sửa ký tự; trường không nhìn rõ để chuỗi rỗng.';
   const GEMINI_REAR_PROMPT = 'Đây là ảnh phía đuôi/thùng xe. Chỉ đọc đúng 2 trường: container là mã Cont và mooc là biển số rơ-mooc. Tuyệt đối không đọc hoặc suy đoán biển số xe đầu kéo/truck từ ảnh đuôi; khóa truck phải trả chuỗi rỗng. Bỏ qua toàn bộ chữ khác như thời gian, địa chỉ, khối lượng, Timemark và thông tin cảnh báo. Không cần chép lại toàn bộ OCR. Trả đúng một JSON object, không markdown, chỉ có đúng các khóa container, truck, mooc; không thêm rawText hoặc khóa nào khác. Không đoán và không tự sửa ký tự; trường không nhìn rõ để chuỗi rỗng.';
@@ -176,7 +181,7 @@
               signal: options?.signal
             });
           } catch (netErr) {
-            throw new Error('Không kết nối được Tentamus Lab Assistant Bridge (127.0.0.1:47892). Hãy mở VietNQFileBridge.exe hoặc dán Gemini API key trực tiếp vào ô trên.');
+            throw new Error('Không kết nối được Tentamus Lab Assistant Bridge (127.0.0.1:47892). Hãy mở VietNQFileBridge.exe hoặc nhập key riêng bên dưới.');
           }
           const bridgeData = await bridgeResp.json().catch(() => ({}));
           if (bridgeData && bridgeData.ok && bridgeData.payload) {
@@ -2330,7 +2335,7 @@
       modal.innerHTML = `
           <div class="m1a-m7k-card" role="dialog" aria-modal="true" aria-label="Đối chiếu M1A: Cont, Số xe, Mooc, Seal">
           <div class="m1a-m7k-head"><div><h2>Đối chiếu M1A · Cont / Số xe / Mooc / Seal</h2><div class="m1a-m7k-sub">Gemini API · model chọn trong popup · v${VERSION} · ${BUILD_LABEL} · Bản quyền © Nguyễn Quốc Việt.</div><div class="m1a-m7k-disclaimer" role="note">⚠ Kết quả AI chỉ mang tính hỗ trợ kiểm tra, không phải dữ liệu gốc hoặc kết luận cuối cùng; bạn cần kiểm tra, đối chiếu lại trước khi sử dụng.</div></div><button class="m1a-m7k-close" type="button" aria-label="Đóng">×</button></div>
-          <div class="m1a-m7k-body"><div class="m1a-m7k-gemini"><label>Gemini API key<input data-field="gemini-key" type="password" autocomplete="off" placeholder="Để trống = tự dùng API Key trong Tentamus Bridge (config.ini)"></label><div class="m1a-m7k-key-actions"><button class="key-action" data-action="save-key" type="button">Lưu key</button><button class="key-action danger" data-action="clear-key" type="button">Xóa key đã lưu</button></div><small>Key được lưu cục bộ trên máy này khi anh bấm “Lưu key”; không gửi vào ARITO. Đóng popup không xóa key đã lưu.</small></div><div class="m1a-m7k-models"><label>API/model ưu tiên<select data-field="gemini-model" aria-label="API/model Gemini ưu tiên">${geminiModelOptionsHtml()}</select></label><label><input data-field="gemini-fallback" type="checkbox" checked> Tự chuyển model khi hết quota/model không khả dụng</label><small class="m1a-m7k-model-note">Muốn đọc lô rất lớn khoảng 1.000 ảnh: dùng Batch API + Files API ở server; popup local hiện dùng GenerateContent để trả kết quả ngay và chỉ đọc dữ liệu cần kiểm tra.</small></div><div class="m1a-m7k-source" data-field="source">Chưa đọc nguồn liên kết…</div><div class="m1a-m7k-status" data-field="status">Bấm OCR/Đối chiếu để tự đọc nguồn ĐKKN ngầm.</div><div class="m1a-m7k-checks" data-field="checks"></div><div class="m1a-m7k-seals" data-field="seals"></div><div class="m1a-m7k-results" data-field="results"></div><div class="m1a-m7k-comparison" data-field="comparison"></div><div class="m1a-m7k-actions"><button class="action secondary" data-action="close" type="button">Đóng</button><button class="action primary" data-action="run" type="button">OCR tổng hợp</button><button class="action secondary" data-action="seal" type="button">OCR Seal KH</button><button class="action secondary" data-action="compare" type="button">Đối chiếu file</button></div></div>
+          <div class="m1a-m7k-body"><div class="m1a-m7k-gemini" style="flex-direction:column;align-items:stretch;gap:6px;background:#f0fdf4;border-color:#bbf7d0"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="font-size:12px;font-weight:700;color:#14532d">🔑 Dùng chung Gemini API Key &amp; Model từ Tentamus Bridge (config.ini)</span><div style="display:flex;gap:6px"><button type="button" onclick="window.open('http://127.0.0.1:47892/?tab=m1a&sync=1','TentamusLabScreen2','width=1280,height=860,resizable=yes,scrollbars=yes')" style="padding:4px 9px;border:1px solid #14532d;border-radius:6px;background:#14532d;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer">🖥 Mở Màn hình 2</button><button type="button" onclick="window.open('http://127.0.0.1:47892/?settings=1','_blank')" style="padding:4px 9px;border:1px solid #15803d;border-radius:6px;background:#fff;color:#14532d;font-size:11.5px;font-weight:600;cursor:pointer">⚙ Đổi Key</button></div></div><details style="font-size:11px;color:#475569"><summary style="cursor:pointer;font-weight:600">Dùng key riêng (chỉ cần khi tắt Bridge)</summary><div style="display:flex;gap:6px;align-items:end;margin-top:6px"><label style="flex:1">Gemini API key riêng<input data-field="gemini-key" type="password" autocomplete="off" placeholder="Để trống = dùng key chung config.ini"></label><div class="m1a-m7k-key-actions"><button class="key-action" data-action="save-key" type="button">Lưu key</button><button class="key-action danger" data-action="clear-key" type="button">Xóa</button></div></div></details></div><div class="m1a-m7k-models"><label>API/model ưu tiên<select data-field="gemini-model" aria-label="API/model Gemini ưu tiên">${geminiModelOptionsHtml()}</select></label><label><input data-field="gemini-fallback" type="checkbox" checked> Tự chuyển model khi hết quota/model không khả dụng</label><small class="m1a-m7k-model-note">Muốn đọc lô rất lớn khoảng 1.000 ảnh: dùng Batch API + Files API ở server; popup local hiện dùng GenerateContent để trả kết quả ngay và chỉ đọc dữ liệu cần kiểm tra.</small></div><div class="m1a-m7k-source" data-field="source">Chưa đọc nguồn liên kết…</div><div class="m1a-m7k-status" data-field="status">Bấm OCR/Đối chiếu để tự đọc nguồn ĐKKN ngầm.</div><div class="m1a-m7k-checks" data-field="checks"></div><div class="m1a-m7k-seals" data-field="seals"></div><div class="m1a-m7k-results" data-field="results"></div><div class="m1a-m7k-comparison" data-field="comparison"></div><div class="m1a-m7k-actions"><button class="action secondary" data-action="close" type="button">Đóng</button><button class="action primary" data-action="run" type="button">OCR tổng hợp</button><button class="action secondary" data-action="seal" type="button">OCR Seal KH</button><button class="action secondary" data-action="compare" type="button">Đối chiếu file</button></div></div>
         </div>`;
       const dialogTitle = modal.querySelector('.m1a-m7k-head h2');
       if (dialogTitle) dialogTitle.id = `${MODAL_ID}-title`;
@@ -2876,7 +2881,7 @@
       modal.hidden = true;
       modal.dataset.dkknVersion = VERSION;
       modal.dataset.dkknRevision = BUILD_REVISION;
-      modal.innerHTML = `<div class="dkkn-ocr-card" role="dialog" aria-modal="true" aria-labelledby="${DKKN_MODAL_ID}-title"><div class="dkkn-ocr-head"><div><h2 id="${DKKN_MODAL_ID}-title">Dashboard ĐKKN · OCR nhiều mẫu</h2><div class="dkkn-ocr-sub">Gemini API · v${VERSION} · ${BUILD_LABEL} · Bản quyền © Nguyễn Quốc Việt.</div><div class="dkkn-ocr-sub">⚠ Chỉ VIEW/đọc; kết quả AI chỉ hỗ trợ kiểm tra, không phải dữ liệu gốc hoặc kết luận cuối cùng.</div></div><button class="dkkn-ocr-close" data-action="close" type="button" aria-label="Đóng">×</button></div><div class="dkkn-ocr-body"><div class="dkkn-ocr-config"><label>Gemini API key<input data-field="gemini-key" type="password" autocomplete="off" placeholder="Để trống = tự dùng API Key trong Tentamus Bridge (config.ini)"></label><button data-action="save-key" type="button">Lưu key</button><label>Model<select data-field="gemini-model">${geminiModelOptionsHtml()}</select></label><small>Key/model chỉ lưu cục bộ trên máy này; không ghi vào ARITO.</small></div><div class="dkkn-ocr-filter"><label>Số ĐKKN cần quét<input data-field="dkkn-number" type="text" inputmode="text" placeholder="Ví dụ: 260914.008"></label><button data-action="scan" type="button">Quét &amp; OCR tuần tự</button></div><div class="dkkn-ocr-status" data-field="status" role="status" aria-live="polite">Nhập Số ĐKKN rồi bấm Quét.</div><div class="dkkn-ocr-summary" data-field="summary"></div><div class="dkkn-ocr-notice">Tool đọc trực tiếp grid ĐKKN đang tải, lần lượt chọn các dòng cùng Số ĐKKN để đọc bảng chi tiết và OCR ảnh lô hàng/hình có INSPECTED; mỗi ảnh chỉ lấy 1 số Seal ngay dưới chữ INSPECTED. Không mở form M7K, không tự chuyển trang và không thao tác sửa, xóa, lưu hoặc in.</div><div data-field="rows" class="dkkn-ocr-items"><div class="dkkn-ocr-empty">Chưa có mẫu được OCR.</div></div></div><div class="dkkn-ocr-actions"><button data-action="close" class="secondary" type="button">Đóng</button></div></div>`;
+      modal.innerHTML = `<div class="dkkn-ocr-card" role="dialog" aria-modal="true" aria-labelledby="${DKKN_MODAL_ID}-title"><div class="dkkn-ocr-head"><div><h2 id="${DKKN_MODAL_ID}-title">Dashboard ĐKKN · OCR nhiều mẫu</h2><div class="dkkn-ocr-sub">Gemini API · v${VERSION} · ${BUILD_LABEL} · Bản quyền © Nguyễn Quốc Việt.</div><div class="dkkn-ocr-sub">⚠ Chỉ VIEW/đọc; kết quả AI chỉ hỗ trợ kiểm tra, không phải dữ liệu gốc hoặc kết luận cuối cùng.</div></div><button class="dkkn-ocr-close" data-action="close" type="button" aria-label="Đóng">×</button></div><div class="dkkn-ocr-body"><div class="dkkn-ocr-config"><label>Gemini API key<input data-field="gemini-key" type="password" autocomplete="off" placeholder="Để trống = tự dùng API Key chung (config.ini)"></label><button data-action="save-key" type="button">Lưu key</button><label>Model<select data-field="gemini-model">${geminiModelOptionsHtml()}</select></label><small>Key/model chỉ lưu cục bộ trên máy này; không ghi vào ARITO.</small></div><div class="dkkn-ocr-filter"><label>Số ĐKKN cần quét<input data-field="dkkn-number" type="text" inputmode="text" placeholder="Ví dụ: 260914.008"></label><button data-action="scan" type="button">Quét &amp; OCR tuần tự</button></div><div class="dkkn-ocr-status" data-field="status" role="status" aria-live="polite">Nhập Số ĐKKN rồi bấm Quét.</div><div class="dkkn-ocr-summary" data-field="summary"></div><div class="dkkn-ocr-notice">Tool đọc trực tiếp grid ĐKKN đang tải, lần lượt chọn các dòng cùng Số ĐKKN để đọc bảng chi tiết và OCR ảnh lô hàng/hình có INSPECTED; mỗi ảnh chỉ lấy 1 số Seal ngay dưới chữ INSPECTED. Không mở form M7K, không tự chuyển trang và không thao tác sửa, xóa, lưu hoặc in.</div><div data-field="rows" class="dkkn-ocr-items"><div class="dkkn-ocr-empty">Chưa có mẫu được OCR.</div></div></div><div class="dkkn-ocr-actions"><button data-action="close" class="secondary" type="button">Đóng</button></div></div>`;
       document.body.appendChild(modal);
       modal.addEventListener('click', event => {
         const action = event.target.closest?.('[data-action]')?.getAttribute('data-action');
@@ -3096,6 +3101,10 @@
   }
 
   const DKKN_LAUNCHER_ID = 'arito-dkkn-ocr-launcher';
+  const M1A_SCR2_LAUNCHER_ID = 'arito-m1a-screen2-launcher';
+  const blobDataUrlCache = new Map();
+  let lastActiveSyncMode = 'm1a'; // 'm1a' or 'dkkn'
+
   function ensureDkknLauncher() {
     let btn = document.getElementById(DKKN_LAUNCHER_ID);
     if (!btn) {
@@ -3109,6 +3118,224 @@
       (document.body || document.documentElement).appendChild(btn);
     }
     return btn;
+  }
+
+  function ensureScreen2Launcher() {
+    let btn = document.getElementById(M1A_SCR2_LAUNCHER_ID);
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = M1A_SCR2_LAUNCHER_ID;
+      btn.type = 'button';
+      btn.textContent = '🖥 M1A Màn hình 2';
+      btn.title = 'Mở bảng điều khiển & xem kết quả OCR M1A ↔ ĐKKN trên Màn hình 2 (dùng chung API Key config.ini)';
+      btn.style.cssText = 'position:fixed;right:156px;bottom:64px;z-index:2147483645;border:1px solid #86efac;border-radius:999px;background:linear-gradient(135deg,#14532d,#166534);color:#fff;padding:10px 14px;font:700 12.5px "Segoe UI",Arial,sans-serif;box-shadow:0 8px 22px rgba(20,83,45,.32);cursor:pointer;display:none;';
+      btn.addEventListener('click', () => {
+        openM1aOnScreen2();
+        pushM1aStateToBridge(true);
+      });
+      (document.body || document.documentElement).appendChild(btn);
+    }
+    return btn;
+  }
+
+  async function blobUrlToDataUrl(url) {
+    if (!url || !url.startsWith('blob:')) return url;
+    if (blobDataUrlCache.has(url)) return blobDataUrlCache.get(url);
+    try {
+      const resp = await global.fetch(url);
+      const blob = await resp.blob();
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+      if (blobDataUrlCache.size > 40) blobDataUrlCache.clear();
+      blobDataUrlCache.set(url, dataUrl);
+      return dataUrl;
+    } catch (e) {
+      return url;
+    }
+  }
+
+  async function serializeWithInlineImages(nodes) {
+    const wrap = document.createElement('div');
+    for (const node of nodes) {
+      if (!node) continue;
+      wrap.appendChild(node.cloneNode(true));
+    }
+    const imgs = Array.from(wrap.querySelectorAll('img'));
+    for (const img of imgs) {
+      const src = img.getAttribute('src') || '';
+      if (src.startsWith('blob:')) {
+        img.setAttribute('src', await blobUrlToDataUrl(src));
+      }
+    }
+    return wrap.innerHTML;
+  }
+
+  let lastPushedDigest = '';
+  let pushInFlight = false;
+  async function pushM1aStateToBridge(force) {
+    if (pushInFlight) return;
+    pushInFlight = true;
+    try {
+      const m1aCtx = m1aContext();
+      const dkknCtx = dkknPageContext();
+      const hasM1a = Boolean(m1aCtx);
+      const hasDkkn = Boolean(dkknCtx);
+
+      let m1aTitle = '';
+      if (m1aCtx) {
+        try {
+          const idYck = m1AIdYck(m1aCtx);
+          const soCt = clean(m1aCtx.root?.querySelector('input[name="so_ct"], input[id*="so_ct"]')?.value);
+          m1aTitle = soCt || (idYck ? `#${idYck}` : '');
+        } catch (e) {}
+      }
+
+      const m1aModal = document.getElementById(MODAL_ID);
+      const dkknModal = document.getElementById(DKKN_MODAL_ID);
+      let statusText = '';
+      let statusTone = '';
+      let sourceText = '';
+      let resultHtml = '';
+      let busy = false;
+
+      if (lastActiveSyncMode === 'dkkn' && dkknModal) {
+        busy = dkknModal.dataset.dkknBusy === '1';
+        const stNode = dkknModal.querySelector('[data-field="status"]');
+        statusText = clean(stNode?.textContent);
+        if (stNode?.classList.contains('error')) statusTone = 'error';
+        else if (stNode?.classList.contains('ok')) statusTone = 'ok';
+        const sumNode = dkknModal.querySelector('[data-field="summary"]');
+        const rowsNode = dkknModal.querySelector('[data-field="rows"]');
+        if (rowsNode && !rowsNode.querySelector('.dkkn-ocr-empty')) {
+          resultHtml = await serializeWithInlineImages([sumNode, rowsNode]);
+        }
+      } else if (m1aModal) {
+        busy = m1aModal.dataset.aritoBusy === '1';
+        const stNode = m1aModal.querySelector('[data-field="status"]');
+        statusText = clean(stNode?.textContent);
+        if (stNode?.classList.contains('error')) statusTone = 'error';
+        else if (stNode?.classList.contains('ok')) statusTone = 'ok';
+        sourceText = clean(m1aModal.querySelector('[data-field="source"]')?.textContent);
+        const body = m1aModal.querySelector('.m1a-m7k-body');
+        if (body) {
+          const checks = body.querySelector('[data-field="checks"]');
+          const extraNodes = Array.from(body.children).filter(el =>
+            !el.classList.contains('m1a-m7k-gemini') &&
+            !el.classList.contains('m1a-m7k-models') &&
+            !el.classList.contains('m1a-m7k-source') &&
+            !el.classList.contains('m1a-m7k-status')
+          );
+          if (extraNodes.length && clean(checks?.textContent || extraNodes.map(n => n.textContent).join(''))) {
+            resultHtml = await serializeWithInlineImages(extraNodes);
+          }
+        }
+      }
+
+      const payload = {
+        hasM1a,
+        hasDkkn,
+        m1aTitle,
+        busy,
+        mode: lastActiveSyncMode,
+        statusText,
+        statusTone,
+        sourceText,
+        resultHtml
+      };
+      const digest = JSON.stringify([hasM1a, hasDkkn, m1aTitle, busy, statusText, sourceText, resultHtml.length]);
+      if (!force && digest === lastPushedDigest) return;
+      lastPushedDigest = digest;
+
+      await global.fetch(BRIDGE_BASE + '/api/sync/m1a/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+    } finally {
+      pushInFlight = false;
+    }
+  }
+
+  async function syncBridgeModelToModals() {
+    try {
+      const r = await global.fetch(BRIDGE_BASE + '/api/gemini/status');
+      const d = await r.json();
+      if (d && d.ok && d.model && d.model !== 'auto') {
+        const storage = browserStorage();
+        if (GEMINI_MODELS.some(m => m.id === d.model)) {
+          saveGeminiModel(storage, d.model);
+        }
+      }
+    } catch (e) {}
+  }
+
+  async function executeScreen2Command(cmd) {
+    if (!cmd || !cmd.action) return;
+    await syncBridgeModelToModals();
+    const action = cmd.action;
+
+    if (action === 'm1a_run' || action === 'm1a_seal' || action === 'm1a_compare') {
+      lastActiveSyncMode = 'm1a';
+      const ctx = m1aContext();
+      if (!ctx) {
+        pushM1aStateToBridge(true);
+        return;
+      }
+      mount();
+      const modal = document.getElementById(MODAL_ID);
+      if (!modal) return;
+      // Run silently in background without covering Arito Screen 1!
+      const currentIdYck = m1AIdYck(ctx);
+      const cachedRead = modal.__aritoM7KRead;
+      const preserveRead = Boolean(cachedRead?.source && currentIdYck > 0 && cachedRead.idYck === currentIdYck);
+      modal.__aritoM1AContext = ctx;
+      clearInspectionOutput(modal, preserveRead);
+      const storage = browserStorage();
+      const modelSel = modal.querySelector('[data-field="gemini-model"]');
+      if (modelSel) modelSel.value = readGeminiModel(storage);
+      const fbChk = modal.querySelector('[data-field="gemini-fallback"]');
+      if (fbChk) fbChk.checked = readGeminiAutoFallback(storage);
+
+      const runner = action === 'm1a_run'
+        ? runCombinedOcr(modal)
+        : action === 'm1a_seal'
+          ? runSealCheck(modal)
+          : runReportAttachmentComparison(modal);
+      pushM1aStateToBridge(true);
+      await runner;
+      pushM1aStateToBridge(true);
+    } else if (action === 'dkkn_scan') {
+      lastActiveSyncMode = 'dkkn';
+      if (!dkknPageContext()) {
+        pushM1aStateToBridge(true);
+        return;
+      }
+      const modal = dkknCreateUi();
+      // Keep hidden on Screen 1 so Arito stays unobstructed!
+      modal.hidden = true;
+      const storage = browserStorage();
+      const modelSel = modal.querySelector('[data-field="gemini-model"]');
+      if (modelSel) modelSel.value = readGeminiModel(storage);
+      const numInput = modal.querySelector('[data-field="dkkn-number"]');
+      if (numInput) numInput.value = clean(cmd.filter);
+      pushM1aStateToBridge(true);
+      await runDkknBatch(modal);
+      pushM1aStateToBridge(true);
+    } else if (action === 'stop') {
+      const m1aModal = document.getElementById(MODAL_ID);
+      if (m1aModal?.__aritoAbortController) {
+        try { m1aModal.__aritoAbortController.abort(); } catch (e) {}
+      }
+      const dkknModal = document.getElementById(DKKN_MODAL_ID);
+      if (dkknModal?.__dkknAbortController) {
+        try { dkknModal.__dkknAbortController.abort(); } catch (e) {}
+      }
+      pushM1aStateToBridge(true);
+    }
   }
 
   function syncExtensionLaunchers() {
@@ -3132,6 +3359,11 @@
         dkknBtn.style.display = 'none';
       }
     }
+
+    const scr2Btn = document.getElementById(M1A_SCR2_LAUNCHER_ID) || ((hasM1a || hasDkkn) ? ensureScreen2Launcher() : null);
+    if (scr2Btn) {
+      scr2Btn.style.display = (hasM1a || hasDkkn) ? '' : 'none';
+    }
   }
 
   function start() {
@@ -3141,21 +3373,38 @@
       debounceTimer = global.setTimeout(() => {
         debounceTimer = null;
         try { syncExtensionLaunchers(); } catch (e) {}
+        pushM1aStateToBridge(false);
       }, 280);
     };
     try { syncExtensionLaunchers(); } catch (e) {}
+    syncBridgeModelToModals();
+    pushM1aStateToBridge(true);
+
     const observer = new MutationObserver(scheduleSync);
     observer.observe(document.documentElement, { childList: true, subtree: true });
     const intervalId = global.setInterval(() => {
       try { syncExtensionLaunchers(); } catch (e) {}
-    }, 1500);
+      pushM1aStateToBridge(false);
+    }, 1200);
+    const cmdIntervalId = global.setInterval(async () => {
+      try {
+        const r = await global.fetch(BRIDGE_BASE + '/api/sync/m1a/command');
+        const d = await r.json();
+        if (d && d.ok && d.hasCommand && d.command) {
+          executeScreen2Command(d.command);
+        }
+      } catch (e) {}
+    }, 650);
+
     global.__TENTAMUS_M1A_DKKN__ = {
       version: VERSION,
       openM1A: () => { mount(); global[NAMESPACE]?.open?.(); },
       openDkkn: () => startDkkn(),
+      openScreen2: () => openM1aOnScreen2(),
       destroy: () => {
         observer.disconnect();
         global.clearInterval(intervalId);
+        global.clearInterval(cmdIntervalId);
       }
     };
   }

@@ -128,3 +128,75 @@ pub fn complete_apply(req_id: &str, result: Value) {
         cvar.notify_all();
     }
 }
+
+// ---------------------------------------------------------------------------
+// M1A <-> DKKN Dual-Monitor Sync (Arito Screen 1 <-> Web UI Screen 2)
+// ---------------------------------------------------------------------------
+struct M1aHub {
+    seq: u64,
+    state: Option<Value>,
+    cmd_seq: u64,
+    pending_cmd: Option<Value>,
+}
+
+static M1A_HUB: OnceLock<Mutex<M1aHub>> = OnceLock::new();
+
+fn m1a_hub() -> &'static Mutex<M1aHub> {
+    M1A_HUB.get_or_init(|| {
+        Mutex::new(M1aHub {
+            seq: 0,
+            state: None,
+            cmd_seq: 0,
+            pending_cmd: None,
+        })
+    })
+}
+
+pub fn m1a_set_state(state: Value) -> u64 {
+    let mut h = m1a_hub().lock();
+    h.seq += 1;
+    h.state = Some(state);
+    h.seq
+}
+
+pub fn m1a_get_state(since: u64) -> Value {
+    let h = m1a_hub().lock();
+    match &h.state {
+        Some(st) if h.seq > since => json!({
+            "ok": true,
+            "changed": true,
+            "seq": h.seq,
+            "state": st
+        }),
+        _ => json!({
+            "ok": true,
+            "changed": false,
+            "seq": h.seq
+        }),
+    }
+}
+
+pub fn m1a_push_command(mut cmd: Value) -> u64 {
+    let mut h = m1a_hub().lock();
+    h.cmd_seq += 1;
+    if let Some(obj) = cmd.as_object_mut() {
+        obj.insert("cmdSeq".to_string(), json!(h.cmd_seq));
+    }
+    h.pending_cmd = Some(cmd);
+    h.cmd_seq
+}
+
+pub fn m1a_take_command() -> Value {
+    let mut h = m1a_hub().lock();
+    match h.pending_cmd.take() {
+        Some(cmd) => json!({
+            "ok": true,
+            "hasCommand": true,
+            "command": cmd
+        }),
+        None => json!({
+            "ok": true,
+            "hasCommand": false
+        }),
+    }
+}

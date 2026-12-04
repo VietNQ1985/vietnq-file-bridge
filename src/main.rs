@@ -651,6 +651,23 @@ fn handle_request(mut req: Request) {
             let seq = sync::set_state(body);
             respond_json(req, 200, json!({ "ok": true, "seq": seq }));
         }
+        (Method::Get, "/api/sync/m1a/state") => {
+            let since = q.get("since").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+            respond_json(req, 200, sync::m1a_get_state(since));
+        }
+        (Method::Post, "/api/sync/m1a/state") => {
+            let body = read_json_body(&mut req);
+            let seq = sync::m1a_set_state(body);
+            respond_json(req, 200, json!({ "ok": true, "seq": seq }));
+        }
+        (Method::Post, "/api/sync/m1a/command") => {
+            let body = read_json_body(&mut req);
+            let cmd_seq = sync::m1a_push_command(body);
+            respond_json(req, 200, json!({ "ok": true, "cmdSeq": cmd_seq }));
+        }
+        (Method::Get, "/api/sync/m1a/command") => {
+            respond_json(req, 200, sync::m1a_take_command());
+        }
         (Method::Post, "/api/sync/apply") => {
             let body = read_json_body(&mut req);
             let res = sync::submit_apply(body["updates"].clone());
