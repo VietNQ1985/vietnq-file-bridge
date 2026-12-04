@@ -1,8 +1,8 @@
 [package]
 name = "vietnq-file-bridge"
-version = "4.1.0"
+version = "4.2.0"
 edition = "2021"
-description = "Tentamus Lab Assistant v3.2.0 by VietNQ - Fast Win32 SMB/LNK viewer, Local VPN Cache, Gemini AI QA Audit, Dual-Monitor Sync & GitHub Auto-Update"
+description = "Tentamus Lab Assistant v4.2.0 by VietNQ - Hybrid Turbo OCR (Electronic PDF + Scan Vision + ISO 6346), Fast Win32 SMB/LNK viewer, Local VPN Cache, Gemini AI QA Audit, Dual-Monitor Sync & GitHub Auto-Update"
 
 [[bin]]
 name = "VietNQFileBridge"
@@ -21,6 +21,8 @@ regex = "1"
 chrono = "0.4"
 parking_lot = "0.12"
 urlencoding = "2"
+lopdf = "0.34"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dependencies.windows]
 version = "0.58"

@@ -3,6 +3,7 @@
 mod config;
 mod file_cache;
 mod gemini;
+mod ocr_opt;
 mod sync;
 mod tray;
 mod updater;
