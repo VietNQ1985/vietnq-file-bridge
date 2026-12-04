@@ -20,8 +20,8 @@ pub fn try_extract_electronic_pdf_text(pdf_bytes: &[u8]) -> Option<String> {
                 .dict
                 .get(b"Subtype")
                 .ok()
-                .and_then(|o| o.as_name_str().ok())
-                .map(|s| s == "Image")
+                .and_then(|o| o.as_name().ok())
+                .map(|s| s == b"Image")
                 .unwrap_or(false);
             if is_img {
                 let w = stream

@@ -111,8 +111,13 @@ fn create_green_v_icon() -> HICON {
     }
 }
 
+pub fn open_main_app() {
+    let url = format!("http://127.0.0.1:{}/", config::PORT);
+    win_fs::open_without_zone_warning(&url);
+}
+
 pub fn open_settings_page() {
-    let url = format!("http://127.0.0.1:{}/?settings=1", config::PORT);
+    let url = format!("http://127.0.0.1:{}/?tab=settings", config::PORT);
     win_fs::open_without_zone_warning(&url);
 }
 
@@ -120,7 +125,7 @@ pub fn open_install_ext_guide() {
     let ext_dir = config::base_dir().join("VietNQ_Arito_Extension");
     let ext_str = ext_dir.to_string_lossy().into_owned();
     win_fs::copy_to_clipboard(&ext_str);
-    let url = format!("http://127.0.0.1:{}/?settings=1&tab=ext", config::PORT);
+    let url = format!("http://127.0.0.1:{}/?tab=settings&sub=ext", config::PORT);
     win_fs::open_without_zone_warning(&url);
 }
 
@@ -129,7 +134,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_TRAYICON => {
             let ev = (lparam.0 & 0xffff) as u32;
             if ev == WM_LBUTTONDBLCLK {
-                open_settings_page();
+                open_main_app();
             } else if ev == WM_RBUTTONUP {
                 if let Ok(hmenu) = CreatePopupMenu() {
                     let title = win_fs::to_wide(&format!(

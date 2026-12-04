@@ -4,6 +4,7 @@ mod config;
 mod file_cache;
 mod gemini;
 mod ocr_opt;
+mod pdf_sign;
 mod sync;
 mod tray;
 mod updater;
@@ -685,6 +686,102 @@ fn handle_request(mut req: Request) {
             let body = read_json_body(&mut req);
             let seq = sync::set_state(body);
             respond_json(req, 200, json!({ "ok": true, "seq": seq }));
+        }
+        (Method::Get, "/api/esign/certs") => {
+            match pdf_sign::list_windows_pdf_signing_certificates() {
+                Ok(certs) => respond_json(req, 200, json!({ "ok": true, "certs": certs })),
+                Err(e) => respond_json(req, 200, json!({ "ok": false, "error": e.to_string(), "certs": [] })),
+            }
+        }
+        (Method::Post, "/api/esign/create-cert") => {
+            match pdf_sign::create_windows_pdf_signing_certificate() {
+                Ok(cert) => respond_json(req, 200, json!({ "ok": true, "cert": cert })),
+                Err(e) => respond_json(req, 200, json!({ "ok": false, "error": e.to_string() })),
+            }
+        }
+        (Method::Post, "/api/esign/sign") => {
+            let body = read_json_body(&mut req);
+            let files: Vec<String> = body["files"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if files.is_empty() {
+                respond_json(req, 200, json!({ "ok": false, "error": "Chưa chọn file PDF nào để ký." }));
+                return;
+            }
+            let output_dir = body["outputDir"].as_str().unwrap_or("").trim().to_string();
+            let thumbprint = body["thumbprint"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+            let suffix = body["suffix"].as_str().unwrap_or("_signed").trim();
+            let overwrite = body["overwrite"].as_bool().unwrap_or(false);
+            let appearance = match body["appearance"].as_str().unwrap_or("compactRight") {
+                "detailedLeft" => pdf_sign::PdfSignatureAppearance::DetailedLeft,
+                _ => pdf_sign::PdfSignatureAppearance::CompactRight,
+            };
+            let position = match body["position"].as_str().unwrap_or("bottomRight") {
+                "topLeft" => Some(pdf_sign::PdfSignaturePosition::TopLeft),
+                "topRight" => Some(pdf_sign::PdfSignaturePosition::TopRight),
+                "bottomLeft" => Some(pdf_sign::PdfSignaturePosition::BottomLeft),
+                "bottomRight" => Some(pdf_sign::PdfSignaturePosition::BottomRight),
+                _ => Some(pdf_sign::PdfSignaturePosition::BottomRight),
+            };
+
+            let mut results = Vec::new();
+            let mut ok_count = 0usize;
+            let mut err_count = 0usize;
+
+            for raw_path in &files {
+                let actual = win_fs::resolve_actual_path(raw_path);
+                if !actual.is_file() {
+                    err_count += 1;
+                    results.push(json!({ "source": raw_path, "ok": false, "error": "Không tìm thấy file nguồn." }));
+                    continue;
+                }
+                let stem = actual.file_stem().and_then(|s| s.to_str()).unwrap_or("document");
+                let out_name = if overwrite && output_dir.is_empty() && suffix.is_empty() {
+                    format!("{}.pdf", stem)
+                } else {
+                    format!("{}{}.pdf", stem, if suffix.is_empty() { "_signed" } else { suffix })
+                };
+                let target_dir = if !output_dir.is_empty() {
+                    PathBuf::from(&output_dir)
+                } else {
+                    actual.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."))
+                };
+                let out_path = target_dir.join(&out_name);
+                match pdf_sign::sign_pdf_file(&actual, &out_path, thumbprint.as_deref(), appearance, position) {
+                    Ok(()) => {
+                        ok_count += 1;
+                        results.push(json!({
+                            "source": actual.to_string_lossy(),
+                            "output": out_path.to_string_lossy(),
+                            "ok": true
+                        }));
+                    }
+                    Err(e) => {
+                        err_count += 1;
+                        results.push(json!({
+                            "source": actual.to_string_lossy(),
+                            "ok": false,
+                            "error": e.to_string()
+                        }));
+                    }
+                }
+            }
+            respond_json(
+                req,
+                200,
+                json!({
+                    "ok": ok_count > 0,
+                    "okCount": ok_count,
+                    "errCount": err_count,
+                    "results": results
+                }),
+            );
         }
         (Method::Get, "/api/sync/m1a/state") => {
             let since = q.get("since").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);

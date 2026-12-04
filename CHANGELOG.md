@@ -6,6 +6,18 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.3.0] — 2026-12-04 (Ký điện tử PDF từ LinguaHub & Cài đặt Sidepanel)
+### Tính năng mới
+- **Tích hợp trọn bộ Ký điện tử PDF chuẩn PAdES từ LinguaHub (`src/pdf_sign.rs`, Tab `✍ Ký điện tử PDF` · `Alt+4`):**
+  - Tự động nhận diện chứng thư số Windows (`CurrentUser\My`) bao gồm **USB Token (Viettel-CA, VNPT-CA, BKAV-CA, FPT-CA...)** và hỗ trợ tạo nhanh chứng thư tự ký nội bộ.
+  - Hỗ trợ 2 kiểu khung chữ ký (**Gọn bên phải** / **Chi tiết đầy đủ**) và 4 vị trí đóng dấu trên trang PDF (`Góc dưới phải / trái`, `Góc trên phải / trái`).
+  - Ký 1 file hoặc ký hàng loạt nhiều file PDF, kèm nút nhanh **`✍ Ký PDF`** ngay trên thanh xem trước PDF ở mục Hồ sơ & Kết quả.
+- **Đưa phần Cấu hình về Sidepanel (`⚙ Cấu hình & Cập nhật` · `Alt+5`):**
+  - Mở ngay trong không gian làm việc chính (không còn mở dạng popup `<dialog>` nữa).
+  - Nhấp đúp biểu tượng khay hệ thống (System Tray) giờ mở thẳng ứng dụng chính `http://127.0.0.1:47892/`, không tự bật màn hình Cấu hình nữa.
+
+---
+
 ## [v4.2.0] — 2026-12-04 (Hybrid Turbo OCR & ISO 6346 Verify)
 ### Tính năng & Tối ưu mới
 - **Hybrid OCR 2 tầng chuyên trị cả PDF điện tử lẫn file scan viết tay (`src/ocr_opt.rs`):**
