@@ -18,6 +18,7 @@ use std::sync::OnceLock;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 static EMBEDDED_UI_GZ: &[u8] = include_bytes!("../assets/viewer_v2.html.gz");
+static EMBEDDED_FAVICON_PNG: &[u8] = include_bytes!("../extension/icon128.png");
 static EMBEDDED_UI_HTML: OnceLock<Vec<u8>> = OnceLock::new();
 
 fn get_ui_html() -> &'static [u8] {
@@ -499,6 +500,14 @@ fn handle_request(mut req: Request) {
                 let _ = std::process::Command::new("chrome.exe").arg("chrome://extensions").spawn();
             }
             respond_json(req, 200, json!({ "ok": true, "extDir": ext_dir.to_string_lossy() }));
+        }
+        (Method::Get, "/favicon.ico") | (Method::Get, "/favicon.png") => {
+            let mut resp = Response::from_data(EMBEDDED_FAVICON_PNG.to_vec())
+                .with_status_code(StatusCode(200));
+            resp.add_header(Header::from_bytes(&b"Content-Type"[..], &b"image/png"[..]).unwrap());
+            resp.add_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-cache"[..]).unwrap());
+            resp.add_header(Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap());
+            let _ = req.respond(resp);
         }
         (Method::Get, "/api/list") => handle_list(req, &q),
         (Method::Get, "/api/file") => handle_file(req, &q),

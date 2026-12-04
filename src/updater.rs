@@ -132,7 +132,13 @@ Expand-Archive -Path '{}' -DestinationPath $tmp -Force
 $exe = Get-ChildItem -Path $tmp -Filter 'VietNQFileBridge.exe' -Recurse | Select-Object -First 1
 if ($exe) {{ Copy-Item $exe.FullName '{}' -Force }}
 $ext = Get-ChildItem -Path $tmp -Filter 'VietNQ_Arito_Extension' -Directory -Recurse | Select-Object -First 1
-if ($ext) {{ Copy-Item ($ext.FullName + '\*') (Join-Path '{}' 'VietNQ_Arito_Extension') -Recurse -Force }}
+if ($ext) {{
+  $dstExt = Join-Path '{}' 'VietNQ_Arito_Extension'
+  if (-not (Test-Path $dstExt)) {{ New-Item -ItemType Directory -Path $dstExt -Force | Out-Null }}
+  Copy-Item ($ext.FullName + '\*') $dstExt -Recurse -Force
+  $localExt = Join-Path $env:LOCALAPPDATA 'VietNQFileTool\VietNQ_Arito_Extension'
+  if (Test-Path $localExt) {{ Copy-Item ($ext.FullName + '\*') $localExt -Recurse -Force }}
+}}
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item '{}' -Force -ErrorAction SilentlyContinue
 Start-Process -FilePath '{}'

@@ -1,6 +1,6 @@
 [package]
 name = "vietnq-file-bridge"
-version = "3.4.0"
+version = "3.4.1"
 edition = "2021"
 description = "Tentamus Lab Assistant v3.2.0 by VietNQ - Fast Win32 SMB/LNK viewer, Local VPN Cache, Gemini AI QA Audit, Dual-Monitor Sync & GitHub Auto-Update"
 
