@@ -969,3 +969,43 @@ BỔ SUNG KHI ĐỐI CHIẾU NHIỀU FILE:\n\
         Err(e) => json!({ "ok": false, "error": e }),
     }
 }
+
+/// Raw Gemini GenerateContent proxy for Extension modules (e.g. M1A -> ĐKKN OCR & File Compare)
+/// so they securely reuse GeminiApiKey from local config.ini without hardcoding keys in browser/GitHub.
+pub fn handle_raw_generate(body: &Value) -> Value {
+    let api_key = config::read_ini("GeminiApiKey");
+    if api_key.trim().is_empty() {
+        return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key trong Tentamus Lab Assistant (config.ini)." });
+    }
+    let requested = body["model"].as_str().unwrap_or("").trim();
+    let model = if requested.is_empty() || requested.eq_ignore_ascii_case("auto") {
+        let saved = config::get_gemini_model();
+        if saved.eq_ignore_ascii_case("auto") {
+            match fetch_models(&api_key, false) {
+                Ok((_, rec)) => rec,
+                Err(_) => config::DEFAULT_GEMINI_MODEL.to_string(),
+            }
+        } else {
+            saved
+        }
+    } else {
+        requested.to_string()
+    };
+
+    let mut payload = json!({
+        "contents": body["contents"]
+    });
+    if !body["generationConfig"].is_null() {
+        payload["generationConfig"] = body["generationConfig"].clone();
+    }
+
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+        urlencoding::encode(&model),
+        urlencoding::encode(&api_key)
+    );
+    match http_json("POST", &url, Some(&payload), 180) {
+        Ok(resp) => json!({ "ok": true, "model": model, "payload": resp }),
+        Err(e) => json!({ "ok": false, "model": model, "error": e }),
+    }
+}

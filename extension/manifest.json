@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Tentamus Lab Assistant (by VietNQ)",
-  "version": "3.2.0",
-  "description": "Trợ lý phòng thí nghiệm Tentamus Vietnam (© 2026 VietNQ): xem file mẫu .lnk, Gemini AI đối chiếu & tự điền KQ, đồng bộ 2 màn hình với Arito ERP.",
+  "version": "3.3.0",
+  "description": "Trợ lý phòng thí nghiệm Tentamus Vietnam (© 2026 VietNQ): xem file mẫu .lnk, Gemini AI đối chiếu & tự điền KQ, đồng bộ 2 màn hình, OCR M1A ↔ ĐKKN trên Arito ERP.",
   "icons": {
     "128": "icon128.png"
   },
   "action": {
-    "default_title": "VietNQ File Tool + Gemini AI",
+    "default_title": "Tentamus Lab Assistant (by VietNQ)",
     "default_popup": "popup.html",
     "default_icon": {
       "128": "icon128.png"
@@ -20,7 +20,8 @@
         "http://*.arito.vn/*"
       ],
       "js": [
-        "arito_hook.js"
+        "arito_hook.js",
+        "m1a_dkkn.js"
       ],
       "world": "MAIN",
       "run_at": "document_idle"

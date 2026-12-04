@@ -637,6 +637,11 @@ fn handle_request(mut req: Request) {
             let res = gemini::handle_compare_sample(&body);
             respond_json(req, 200, res);
         }
+        (Method::Post, "/api/gemini/raw") => {
+            let body = read_json_body(&mut req);
+            let res = gemini::handle_raw_generate(&body);
+            respond_json(req, 200, res);
+        }
         (Method::Get, "/api/sync/state") => {
             let since = q.get("since").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
             respond_json(req, 200, sync::get_state(since));
