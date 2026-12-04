@@ -843,6 +843,7 @@ pub fn handle_compare_sample(body: &Value) -> Value {
         .unwrap_or_else(config::get_template_folder);
     let view_all = body["all"].as_bool().unwrap_or(true);
     let rows_text = body["rowInfoText"].as_str().unwrap_or("").trim();
+    let custom_prompt = body["prompt"].as_str().unwrap_or("").trim();
 
     let clean_tpl = tpl.trim_end_matches(&['\\', '/'][..]);
     let tpl_p = Path::new(clean_tpl);
@@ -920,17 +921,27 @@ pub fn handle_compare_sample(body: &Value) -> Value {
         return json!({ "ok": false, "error": "Không đọc được nội dung từ các file trong thư mục mẫu." });
     }
 
+    let base_compare_rule = if !custom_prompt.is_empty() {
+        custom_prompt.to_string()
+    } else {
+        config::get_quick_prompts()
+            .get(1)
+            .map(|p| p.prompt.clone())
+            .unwrap_or_default()
+    };
+
     let prompt = format!(
-        "Đối chiếu TỪNG CHỈ TIÊU một của mã mẫu {} trên lưới Arito ERP với TẤT CẢ {} file tài liệu kiểm nghiệm của mẫu này bên dưới.\n\
-YÊU CẦU BẮT BUỘC:\n\
-1. Với mỗi chỉ tiêu trên Arito, tự tìm đúng file và số trang tương ứng chứa chỉ tiêu đó.\n\
-2. So sánh đầy đủ: KQ ghi nhận ↔ Result trên sổ, Biểu diễn kết quả (bd_ket_qua) ↔ Report result trên sổ, LOD/LOQ và Phương pháp.\n\
-3. Trình bày 1 bảng Markdown gọn gàng gồm các cột:\n\
-`Chỉ tiêu | File & Trang | KQ & Biểu diễn KQ (Arito) | Result & Report result (Sổ) | LOD/LOQ | Phương pháp | Trạng thái`\n\
-4. Trong cột Trạng thái: ghi rõ `KHỚP`, `SAI LỆCH` (nêu rõ mục bị lệch và giá trị đúng theo sổ), hoặc `KHÔNG CÓ TRONG FILE` (nếu không file nào chứa chỉ tiêu đó).\n\n\
+        "Áp dụng ĐẦY ĐỦ yêu cầu đối chiếu sau cho MÃ MẪU {} trên TẤT CẢ {} file tài liệu kiểm nghiệm của mẫu này bên dưới:\n{}\n\n\
+BỔ SUNG KHI ĐỐI CHIẾU NHIỀU FILE:\n\
+- Với mỗi chỉ tiêu trên Arito, tự tìm đúng file và số trang tương ứng trong tất cả {} file bên dưới.\n\
+- Bắt buộc thêm cột `File & Trang` vào bảng kết quả để biết rõ chỉ tiêu đó lấy từ file nào, trang nào.\n\
+- So sánh đầy đủ: KQ ghi nhận ↔ Result, Biểu diễn kết quả (bd_ket_qua) ↔ Report result, LOD/LOQ và Phương pháp.\n\
+- Cột Trạng thái ghi rõ `KHỚP`, `SAI LỆCH` (nêu rõ mục bị lệch & giá trị đúng theo sổ), hoặc `KHÔNG CÓ TRONG FILE`.\n\n\
 [DANH SÁCH CHỈ TIÊU TRÊN LƯỚI ARITO ERP]\n{}\n\
 [NỘI DUNG TẤT CẢ CÁC FILE CỦA MÃ MẪU {}]{}",
         code,
+        scanned_names.len(),
+        base_compare_rule,
         scanned_names.len(),
         rows_text,
         code,
