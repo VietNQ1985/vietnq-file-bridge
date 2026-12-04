@@ -5,6 +5,7 @@ mod file_cache;
 mod gemini;
 mod ocr_opt;
 mod pdf_sign;
+mod pdf_tools;
 mod sync;
 mod tray;
 mod updater;
@@ -686,6 +687,89 @@ fn handle_request(mut req: Request) {
             let body = read_json_body(&mut req);
             let seq = sync::set_state(body);
             respond_json(req, 200, json!({ "ok": true, "seq": seq }));
+        }
+        (Method::Post, "/api/pdf/merge") => {
+            let body = read_json_body(&mut req);
+            let files: Vec<String> = body["files"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let out_dir = body["outputDir"].as_str().unwrap_or("").trim();
+            let out_name_raw = body["outputName"].as_str().unwrap_or("").trim();
+            let mut out_name = if out_name_raw.is_empty() {
+                format!("Merged_{}.pdf", chrono::Local::now().format("%Y%m%d_%H%M%S"))
+            } else {
+                out_name_raw.to_string()
+            };
+            if !out_name.to_ascii_lowercase().ends_with(".pdf") {
+                out_name.push_str(".pdf");
+            }
+            let target_dir = if !out_dir.is_empty() {
+                PathBuf::from(out_dir)
+            } else if let Some(first) = files.first() {
+                win_fs::resolve_actual_path(first)
+                    .parent()
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_else(|| PathBuf::from("."))
+            } else {
+                PathBuf::from(".")
+            };
+            let out_path = target_dir.join(&out_name);
+            match pdf_tools::merge_pdf_files(&files, &out_path) {
+                Ok((file_cnt, page_cnt)) => respond_json(
+                    req,
+                    200,
+                    json!({
+                        "ok": true,
+                        "output": out_path.to_string_lossy(),
+                        "fileCount": file_cnt,
+                        "pageCount": page_cnt
+                    }),
+                ),
+                Err(e) => respond_json(req, 200, json!({ "ok": false, "error": e })),
+            }
+        }
+        (Method::Post, "/api/pdf/rename/scan") => {
+            let body = read_json_body(&mut req);
+            let folder = body["folder"].as_str().unwrap_or("");
+            let profile = body["profile"].as_str().unwrap_or("standard");
+            let template = body["template"].as_str().unwrap_or("");
+            let remove_terms: Vec<String> = body["removeTerms"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let res = pdf_tools::scan_rename_folder(folder, profile, template, &remove_terms);
+            respond_json(req, 200, res);
+        }
+        (Method::Post, "/api/pdf/rename/apply") => {
+            let body = read_json_body(&mut req);
+            let pairs: Vec<(String, String)> = body["items"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| {
+                            let p = v["path"].as_str()?.trim().to_string();
+                            let n = v["newName"].as_str()?.trim().to_string();
+                            if p.is_empty() || n.is_empty() { None } else { Some((p, n)) }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let res = pdf_tools::apply_renames(&pairs);
+            respond_json(req, 200, res);
+        }
+        (Method::Post, "/api/pdf/rename/undo") => {
+            let res = pdf_tools::undo_last_renames();
+            respond_json(req, 200, res);
         }
         (Method::Get, "/api/esign/certs") => {
             match pdf_sign::list_windows_pdf_signing_certificates() {

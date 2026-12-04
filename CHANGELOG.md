@@ -6,6 +6,17 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.4.0] — 2026-12-04 (Bộ Công cụ PDF: Nối file PDF & Đổi tên PDF tự động)
+### Tính năng mới
+- **Hợp nhất thành phân hệ `📑 Công cụ PDF` (`Alt+4`) với 3 công cụ chạy 100% cục bộ bằng Rust (`src/pdf_tools.rs`):**
+  1. **✍ Ký điện tử PDF:** Chứng thư số Windows / USB Token chuẩn PAdES.
+  2. **🔗 Nối / Gộp file PDF (từ `pdf-merger`):** thêm nhiều file PDF (hoặc thêm ngay PDF đang xem), sắp xếp thứ tự `↑ / ↓`, nối siêu tốc bằng `lopdf` (không cần Python), kèm nút **`✍ Chuyển sang Ký điện tử`** ngay sau khi nối!
+  3. **🏷 Đổi tên PDF tự động (từ `LocalPDFRenamer v13`):**
+     - Đầy đủ 3 Profile: **Báo cáo thường** (`AR_SốBC_KH_FINAL`), **Báo cáo có số xe** (`AR_SốBC_KH_SốXe_FINAL`), **Mã mẫu khách hàng TFR** (`AR_SốBC_KH_TFR_FINAL`).
+     - Tự rút gọn tên công ty (bỏ `CONG TY TNHH`, `CO PHAN`, `XUAT NHAP KHAU`..., bỏ dấu tiếng Việt, cắt phần sau `/` nếu song ngữ), quét song song bằng `rayon`, cho phép sửa tay trực tiếp trên bảng xem trước và hỗ trợ **`↩ Hoàn tác (Undo Last)`** an toàn!
+
+---
+
 ## [v4.3.0] — 2026-12-04 (Ký điện tử PDF từ LinguaHub & Cài đặt Sidepanel)
 ### Tính năng mới
 - **Tích hợp trọn bộ Ký điện tử PDF chuẩn PAdES từ LinguaHub (`src/pdf_sign.rs`, Tab `✍ Ký điện tử PDF` · `Alt+4`):**
