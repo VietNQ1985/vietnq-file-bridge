@@ -563,7 +563,7 @@ fn handle_request(mut req: Request) {
             let p = win_fs::browse_dialog(true);
             respond_json(req, 200, json!({ "ok": true, "path": p }));
         }
-        (Method::Get, "/api/browse-file") => {
+        (Method::Get, "/api/browse-file") | (Method::Get, "/api/pick-file") => {
             let p = win_fs::browse_dialog(false);
             respond_json(req, 200, json!({ "ok": true, "path": p }));
         }

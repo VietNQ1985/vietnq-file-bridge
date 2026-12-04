@@ -1,6 +1,6 @@
 [package]
 name = "vietnq-file-bridge"
-version = "4.4.0"
+version = "4.4.1"
 edition = "2021"
 description = "Tentamus Lab Assistant v4.2.0 by VietNQ - Hybrid Turbo OCR (Electronic PDF + Scan Vision + ISO 6346), Fast Win32 SMB/LNK viewer, Local VPN Cache, Gemini AI QA Audit, Dual-Monitor Sync & GitHub Auto-Update"
 
