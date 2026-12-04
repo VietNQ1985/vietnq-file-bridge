@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "VietNQ Arito File Tool + Gemini AI",
+  "version": "2.1.0",
+  "description": "Tích hợp VietNQFileBridge (xem file mẫu .lnk, File Tool, Gemini AI, tự điền kết quả) trực tiếp vào Arito ERP mà không cần sửa file XML trên server.",
+  "icons": {
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "VietNQ File Tool + Gemini AI",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "128": "icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.arito.vn/*",
+        "http://*.arito.vn/*"
+      ],
+      "js": [
+        "arito_hook.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ]
+}

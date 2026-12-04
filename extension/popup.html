@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>VietNQ File Tool</title>
+<style>
+  body{font:13px/1.4 'Segoe UI',sans-serif;margin:0;padding:12px;width:270px;background:#f4f7fb;color:#19354b}
+  h3{margin:0 0 8px;font-size:14px;color:#174a75;display:flex;align-items:center;justify-content:space-between}
+  .badge{font-size:11px;padding:2px 7px;border-radius:10px;background:#e2e8f0;color:#475569;font-weight:600}
+  .badge.on{background:#d7f3e5;color:#136640}
+  .btn{display:block;width:100%;padding:8px 10px;margin:6px 0;border:1px solid #205f94;border-radius:5px;background:#205f94;color:#fff;font-weight:600;cursor:pointer;text-align:center}
+  .btn:hover{background:#174a75}
+  .btn.sec{background:#fff;color:#174a75}
+  .btn.sec:hover{background:#eaf2f8}
+  .hint{font-size:11.5px;color:#52697b;margin-top:8px}
+</style>
+</head>
+<body>
+  <h3>VietNQ File Tool <span id="st" class="badge">Đang kiểm tra…</span></h3>
+  <button id="openTab" class="btn" type="button">Mở File Tool + Gemini AI (Tab mới)</button>
+  <button id="recheck" class="btn sec" type="button">Kiểm tra lại Bridge</button>
+  <div class="hint">
+    Trên trang Arito (<code>*.arito.vn</code>), nút <strong>📂 VietNQ File Tool + AI</strong> sẽ tự hiện ở góc dưới phải (hoặc nhấn <strong>Alt+Q</strong>) mà không cần sửa XML trên server.
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

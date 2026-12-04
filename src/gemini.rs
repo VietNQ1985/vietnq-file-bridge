@@ -1,0 +1,960 @@
+use crate::{config, file_cache, win_fs};
+use base64::Engine;
+use parking_lot::Mutex;
+use regex::Regex;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+struct ModelCache {
+    cached_at: Option<Instant>,
+    models: Vec<Value>,
+    recommended: String,
+    unavailable: HashSet<String>,
+}
+
+static MODEL_CACHE: OnceLock<Mutex<ModelCache>> = OnceLock::new();
+
+fn mcache() -> &'static Mutex<ModelCache> {
+    MODEL_CACHE.get_or_init(|| {
+        Mutex::new(ModelCache {
+            cached_at: None,
+            models: Vec::new(),
+            recommended: String::new(),
+            unavailable: HashSet::new(),
+        })
+    })
+}
+
+pub fn clear_model_cache() {
+    let mut c = mcache().lock();
+    c.cached_at = None;
+    c.models.clear();
+    c.recommended.clear();
+    c.unavailable.clear();
+}
+
+pub fn ocr_cache_dir() -> PathBuf {
+    let dir = config::base_dir().join("gemini_cache");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+pub fn ocr_cache_stats() -> (usize, f64) {
+    let dir = ocr_cache_dir();
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return (0, 0.0);
+    };
+    let mut count = 0usize;
+    let mut total = 0u64;
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()) == Some("txt") {
+            if let Ok(m) = e.metadata() {
+                count += 1;
+                total += m.len();
+            }
+        }
+    }
+    (count, (total as f64 / 1024.0 * 10.0).round() / 10.0)
+}
+
+pub fn clear_all_ocr_cache() {
+    let dir = ocr_cache_dir();
+    if let Ok(entries) = fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
+pub fn get_ocr_cache_path(actual_path: &Path) -> Option<PathBuf> {
+    let meta = fs::metadata(actual_path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let sig = format!(
+        "{}|{}|{}",
+        actual_path.to_string_lossy().to_lowercase(),
+        meta.len(),
+        mtime
+    );
+    let hash = Sha256::digest(sig.as_bytes());
+    let mut hex = String::with_capacity(16);
+    for b in &hash[..8] {
+        hex.push_str(&format!("{:02x}", b));
+    }
+    Some(ocr_cache_dir().join(format!("{}.txt", hex)))
+}
+
+fn is_inline_binary_ext(ext: &str) -> bool {
+    matches!(
+        ext,
+        "pdf" | "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp"
+    )
+}
+
+fn is_plain_text_ext(ext: &str) -> bool {
+    matches!(
+        ext,
+        "txt" | "csv" | "tsv" | "json" | "xml" | "log" | "md" | "ini" | "html"
+    )
+}
+
+pub fn mime_for_ext(ext: &str) -> &'static str {
+    match ext {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "txt" | "log" | "csv" | "ini" | "md" => "text/plain; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "xml" => "application/xml; charset=utf-8",
+        "html" => "text/html; charset=utf-8",
+        "mp4" => "video/mp4",
+        "mp3" => "audio/mpeg",
+        _ => "application/octet-stream",
+    }
+}
+
+fn http_json(method: &str, url: &str, body: Option<&Value>, timeout_secs: u64) -> Result<Value, String> {
+    let req = if method == "POST" {
+        ureq::post(url)
+    } else {
+        ureq::get(url)
+    }
+    .set("Accept", "application/json")
+    .set("User-Agent", &format!("VietNQFileBridge/{}", config::APP_VERSION))
+    .timeout(Duration::from_secs(timeout_secs));
+
+    let resp = match body {
+        Some(b) => req.send_json(b.clone()),
+        None => req.call(),
+    };
+
+    match resp {
+        Ok(r) => r.into_json::<Value>().map_err(|e| format!("Lỗi JSON Gemini: {}", e)),
+        Err(ureq::Error::Status(code, r)) => {
+            let txt = r.into_string().unwrap_or_default();
+            if let Ok(v) = serde_json::from_str::<Value>(&txt) {
+                if let Some(msg) = v["error"]["message"].as_str() {
+                    return Err(format!("Gemini API ({}): {}", code, msg));
+                }
+            }
+            Err(format!("HTTP {}: {}", code, txt))
+        }
+        Err(e) => Err(format!("Lỗi kết nối Gemini API: {}", e)),
+    }
+}
+
+fn score_model(lower_id: &str) -> (f64, f64) {
+    let re_ver = Regex::new(r"gemini-(\d+)(?:\.(\d+))?").unwrap();
+    let (mut major, mut minor) = (0.0, 0.0);
+    if let Some(cap) = re_ver.captures(lower_id) {
+        major = cap.get(1).and_then(|m| m.as_str().parse().ok()).unwrap_or(0.0);
+        minor = cap.get(2).and_then(|m| m.as_str().parse().ok()).unwrap_or(0.0);
+    }
+    let version_score = major * 10000.0 + minor * 100.0;
+    let mut score = version_score;
+
+    let is_lite = lower_id.contains("lite");
+    if lower_id.contains("flash") && !is_lite {
+        score += 28.0;
+    } else if lower_id.contains("pro") {
+        score += 20.0;
+    } else if is_lite {
+        score += 10.0;
+    } else {
+        score += 5.0;
+    }
+
+    let is_exp = lower_id.contains("-exp") || lower_id.contains("experimental");
+    let is_preview = lower_id.contains("preview");
+    let is_latest = lower_id.ends_with("-latest");
+    let re_date = Regex::new(r"-\d{2}-\d{2}$|-\d{3}$|-\d{4}$").unwrap();
+    let has_date = re_date.is_match(lower_id);
+
+    if !is_exp && !is_preview && !has_date {
+        score += 45.0;
+    } else if is_latest {
+        score += 40.0;
+    } else if is_preview && !has_date {
+        score += 25.0;
+    } else if is_preview {
+        score += 18.0;
+    } else if is_exp {
+        score += 8.0;
+    }
+
+    if has_date {
+        score -= 6.0;
+    }
+    if lower_id.contains("thinking") {
+        score -= 3.0;
+    }
+    if lower_id.contains("vision") {
+        score -= 20.0;
+    }
+    (score, version_score)
+}
+
+pub fn fetch_models(api_key: &str, force_refresh: bool) -> Result<(Vec<Value>, String), String> {
+    {
+        let c = mcache().lock();
+        if !force_refresh
+            && !c.models.is_empty()
+            && c.cached_at.map(|t| t.elapsed() < Duration::from_secs(600)).unwrap_or(false)
+        {
+            return Ok((c.models.clone(), c.recommended.clone()));
+        }
+    }
+
+    let url = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key={}",
+        urlencoding::encode(api_key)
+    );
+    let data = http_json("GET", &url, None, 20)?;
+    let raw = data["models"].as_array().cloned().unwrap_or_default();
+
+    let unavailable_snap: HashSet<String> = mcache().lock().unavailable.clone();
+    let mut scored: Vec<(f64, f64, Value)> = Vec::new();
+
+    for m in raw {
+        let full = m["name"].as_str().unwrap_or("");
+        if !full.to_ascii_lowercase().starts_with("models/gemini-") {
+            continue;
+        }
+        let id = &full["models/".len()..];
+        let lower = id.to_ascii_lowercase();
+
+        let supports_gen = m["supportedGenerationMethods"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .any(|x| x.as_str().map(|s| s.eq_ignore_ascii_case("generateContent")).unwrap_or(false))
+            })
+            .unwrap_or(false);
+        if !supports_gen {
+            continue;
+        }
+
+        if ["embedding", "aqa", "tts", "imagen", "veo", "robotics", "computer-use", "image-generation", "live-", "native-audio", "legacy"]
+            .iter()
+            .any(|bad| lower.contains(bad))
+        {
+            continue;
+        }
+
+        let desc = m["description"].as_str().unwrap_or("");
+        let dl = desc.to_ascii_lowercase();
+        if dl.contains("deprecated") || dl.contains("discontinued") || dl.contains("no longer available") {
+            continue;
+        }
+        if unavailable_snap.contains(id) {
+            continue;
+        }
+
+        let display = m["displayName"].as_str().unwrap_or(id);
+        let (auto_score, ver_score) = score_model(&lower);
+        let entry = json!({
+            "id": id,
+            "displayName": display,
+            "description": desc,
+            "inputTokenLimit": m["inputTokenLimit"],
+            "outputTokenLimit": m["outputTokenLimit"]
+        });
+        scored.push((auto_score, ver_score, entry));
+    }
+
+    if scored.is_empty() {
+        return Err("API Key không trả về model Gemini nào hỗ trợ generateContent.".to_string());
+    }
+
+    scored.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal))
+    });
+
+    let best = scored
+        .iter()
+        .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
+        .unwrap();
+    let recommended = best.2["id"].as_str().unwrap_or("").to_string();
+    let list: Vec<Value> = scored.into_iter().map(|x| x.2).collect();
+
+    {
+        let mut c = mcache().lock();
+        c.models = list.clone();
+        c.recommended = recommended.clone();
+        c.cached_at = Some(Instant::now());
+    }
+    Ok((list, recommended))
+}
+
+fn extract_reply(resp: &Value) -> String {
+    if let Some(cands) = resp["candidates"].as_array() {
+        for c in cands {
+            if let Some(parts) = c["content"]["parts"].as_array() {
+                let mut out = String::new();
+                for p in parts {
+                    if let Some(t) = p["text"].as_str() {
+                        out.push_str(t);
+                    }
+                }
+                if !out.is_empty() {
+                    return out;
+                }
+            }
+            if let Some(reason) = c["finishReason"].as_str() {
+                return format!("(Gemini dừng trả lời với lý do: {})", reason);
+            }
+        }
+    }
+    "(Gemini không trả về nội dung văn bản.)".to_string()
+}
+
+pub fn call_with_fallback(api_key: &str, requested_model: &str, payload: &Value) -> Result<(String, String), String> {
+    let is_auto = requested_model.is_empty() || requested_model.eq_ignore_ascii_case("auto");
+    let mut resolved = if !is_auto {
+        requested_model.to_string()
+    } else {
+        let saved = config::get_gemini_model();
+        if !saved.is_empty() && !saved.eq_ignore_ascii_case("auto") && requested_model.is_empty() {
+            saved
+        } else {
+            let (_, rec) = fetch_models(api_key, false)?;
+            rec
+        }
+    };
+
+    let mut tried: HashSet<String> = HashSet::new();
+    let re_sug = Regex::new(r"(?i)use\s+models/([a-zA-Z0-9._-]+)").unwrap();
+
+    for attempt in 0..3 {
+        tried.insert(resolved.clone());
+        let url = format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
+            urlencoding::encode(&resolved),
+            urlencoding::encode(api_key)
+        );
+        match http_json("POST", &url, Some(payload), 240) {
+            Ok(resp) => return Ok((extract_reply(&resp), resolved)),
+            Err(err) => {
+                let low = err.to_ascii_lowercase();
+                let unavailable = err.contains("(404)")
+                    || low.contains("no longer available")
+                    || low.contains("is not found")
+                    || low.contains("not supported for generatecontent");
+
+                if unavailable && attempt < 2 {
+                    {
+                        let mut c = mcache().lock();
+                        c.unavailable.insert(resolved.clone());
+                        c.cached_at = None;
+                    }
+                    let mut next = String::new();
+                    if let Some(cap) = re_sug.captures(&err) {
+                        let cand = cap[1].to_string();
+                        if !tried.contains(&cand) {
+                            next = cand;
+                        }
+                    }
+                    if next.is_empty() {
+                        if let Ok((list, rec)) = fetch_models(api_key, true) {
+                            if !rec.is_empty() && !tried.contains(&rec) {
+                                next = rec;
+                            } else {
+                                for m in list {
+                                    if let Some(id) = m["id"].as_str() {
+                                        if !tried.contains(id) {
+                                            next = id.to_string();
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !next.is_empty() {
+                        resolved = next;
+                        continue;
+                    }
+                }
+                return Err(err);
+            }
+        }
+    }
+    Err("Không gọi được Gemini API sau 3 lần thử.".to_string())
+}
+
+pub fn ensure_binary_cached(
+    api_key: &str,
+    requested_model: &str,
+    actual_path: &Path,
+    force_rescan: bool,
+) -> Result<(String, bool, String), String> {
+    let cache_path = get_ocr_cache_path(actual_path);
+    if !force_rescan {
+        if let Some(cp) = &cache_path {
+            if let Ok(txt) = fs::read_to_string(cp) {
+                let clean = txt.trim_start_matches('\u{feff}').trim();
+                if !clean.is_empty() {
+                    return Ok((clean.to_string(), true, String::new()));
+                }
+            }
+        }
+    }
+
+    // Read from local SSD cache first (massive speedup on VPN mapped drives!)
+    let (local_path, _) = file_cache::get_or_cache(actual_path);
+    let meta = fs::metadata(&local_path).map_err(|e| format!("Không đọc được file: {}", e))?;
+    if meta.len() > 18 * 1024 * 1024 {
+        return Err(format!(
+            "File quá lớn (> 18 MB) để gửi trực tiếp cho Gemini: {}",
+            actual_path.file_name().unwrap_or_default().to_string_lossy()
+        ));
+    }
+
+    let bytes = fs::read(&local_path).map_err(|e| format!("Lỗi đọc file: {}", e))?;
+    let ext = actual_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let mime = mime_for_ext(&ext).split(';').next().unwrap_or("application/octet-stream");
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+
+    let ocr_payload = json!({
+        "contents": [{
+            "role": "user",
+            "parts": [
+                { "inlineData": { "mimeType": mime, "data": b64 } },
+                { "text": "Hãy đọc và trích xuất ĐẦY ĐỦ toàn bộ nội dung tài liệu phòng thí nghiệm này theo ĐÚNG THỨ TỰ TỪNG TRANG PDF (từ Trang 1 đến trang cuối) để lưu làm bản text tra cứu lại cho nhiều mã mẫu khác nhau.\nYêu cầu BẮT BUỘC:\n- Mở đầu mỗi trang bằng dòng đúng định dạng: `=== TRANG 1 ===`, `=== TRANG 2 ===`, ... (đúng số thứ tự trang trong file PDF).\n- Ghi rõ tiêu đề biểu mẫu, chỉ tiêu, phương pháp (ISO/TCVN/NMKL/AOAC...), ngày kiểm.\n- Với MỌI mã mẫu (Sample Code) xuất hiện trên trang đó: ghi nguyên 1 dòng đầy đủ: `Mã mẫu | KL mẫu | SPW | các cột độ pha loãng/số đếm viết tay | Kết quả ghi trên sổ | Đơn vị | LOD/LOQ`.\n- Đọc thật cẩn thận chữ viết tay và số (không bỏ sót bất kỳ mã mẫu nào). Nếu chỗ nào mờ/gạch xóa, ghi chú rõ." }
+            ]
+        }]
+    });
+
+    let (extracted, used_model) = call_with_fallback(api_key, requested_model, &ocr_payload)?;
+    if !extracted.trim().is_empty() {
+        if let Some(cp) = &cache_path {
+            let _ = fs::write(cp, format!("\u{feff}{}", extracted));
+        }
+    }
+    Ok((extracted, false, used_model))
+}
+
+pub fn get_document_text(
+    api_key: &str,
+    requested_model: &str,
+    file_path: &str,
+    extracted_text: &str,
+    use_cache: bool,
+    force_rescan: bool,
+) -> Result<(Option<String>, String, bool), String> {
+    if !file_path.trim().is_empty() {
+        let actual = win_fs::resolve_actual_path(file_path);
+        if actual.is_file() {
+            let fname = actual
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let ext = actual
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if is_inline_binary_ext(&ext) {
+                if use_cache {
+                    let (txt, from_cache, _) =
+                        ensure_binary_cached(api_key, requested_model, &actual, force_rescan)?;
+                    return Ok((Some(txt), fname, from_cache));
+                }
+                return Ok((None, fname, false));
+            }
+            if is_plain_text_ext(&ext) {
+                let (local_p, _) = file_cache::get_or_cache(&actual);
+                let txt = fs::read_to_string(&local_p).unwrap_or_default();
+                let clipped: String = txt.chars().take(120_000).collect();
+                return Ok((Some(clipped), fname, false));
+            }
+        }
+    }
+    if !extracted_text.trim().is_empty() {
+        let clipped: String = extracted_text.chars().take(120_000).collect();
+        return Ok((Some(clipped), String::new(), false));
+    }
+    Ok((Some(String::new()), String::new(), false))
+}
+
+pub fn handle_ask(body: &Value) -> Value {
+    let api_key = config::read_ini("GeminiApiKey");
+    if api_key.trim().is_empty() {
+        return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key." });
+    }
+    let prompt = body["prompt"].as_str().unwrap_or("").trim();
+    if prompt.is_empty() {
+        return json!({ "ok": false, "error": "Nội dung câu hỏi đang trống." });
+    }
+    let requested_model = body["model"].as_str().unwrap_or("").trim();
+    let file_path = body["filePath"].as_str().unwrap_or("").trim();
+    let extracted_text = body["extractedText"].as_str().unwrap_or("");
+    let file_name = body["fileName"].as_str().unwrap_or("").trim();
+    let row_info_text = body["rowInfoText"].as_str().unwrap_or("").trim();
+    let use_cache = body.get("useCache").and_then(|v| v.as_bool()).unwrap_or(true);
+    let force_rescan = body.get("forceRescan").and_then(|v| v.as_bool()).unwrap_or(false);
+
+    let mut user_parts: Vec<Value> = Vec::new();
+    let mut resolved_name = file_name.to_string();
+    let mut from_cache = false;
+
+    if !file_path.is_empty() || !extracted_text.trim().is_empty() {
+        match get_document_text(&api_key, requested_model, file_path, extracted_text, use_cache, force_rescan) {
+            Ok((Some(doc_text), rname, fc)) => {
+                if !rname.is_empty() {
+                    resolved_name = rname;
+                }
+                from_cache = fc;
+                if !doc_text.trim().is_empty() {
+                    user_parts.push(json!({
+                        "text": format!("[Nội dung tài liệu: {}]\n{}", if resolved_name.is_empty() { "File đang xem" } else { &resolved_name }, doc_text)
+                    }));
+                }
+            }
+            Ok((None, rname, _)) => {
+                if !rname.is_empty() {
+                    resolved_name = rname;
+                }
+                let actual = win_fs::resolve_actual_path(file_path);
+                let (local_p, _) = file_cache::get_or_cache(&actual);
+                match fs::read(&local_p) {
+                    Ok(bytes) if bytes.len() <= 18 * 1024 * 1024 => {
+                        let ext = actual.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                        let mime = mime_for_ext(&ext).split(';').next().unwrap_or("application/octet-stream");
+                        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                        user_parts.push(json!({ "inlineData": { "mimeType": mime, "data": b64 } }));
+                    }
+                    _ => return json!({ "ok": false, "error": "File quá lớn (> 18 MB) hoặc không đọc được." }),
+                }
+            }
+            Err(e) => return json!({ "ok": false, "error": e }),
+        }
+    }
+
+    if !row_info_text.is_empty() {
+        user_parts.push(json!({ "text": format!("[Dữ liệu dòng hiện tại trên lưới Arito ERP]\n{}", row_info_text) }));
+    }
+    user_parts.push(json!({ "text": prompt }));
+
+    let mut contents: Vec<Value> = Vec::new();
+    if let Some(hist) = body["history"].as_array() {
+        let start = hist.len().saturating_sub(10);
+        for h in &hist[start..] {
+            let role = if h["role"].as_str() == Some("model") { "model" } else { "user" };
+            let t = h["text"].as_str().unwrap_or("");
+            if !t.trim().is_empty() {
+                contents.push(json!({ "role": role, "parts": [{ "text": t }] }));
+            }
+        }
+    }
+    contents.push(json!({ "role": "user", "parts": user_parts }));
+
+    let payload = json!({
+        "systemInstruction": {
+            "parts": [{
+                "text": "Bạn là trợ lý AI chuyên về phòng thí nghiệm kiểm nghiệm và hệ thống Arito ERP. Trả lời bằng tiếng Việt ngắn gọn, chính xác, rõ ràng. Nếu tài liệu có nhiều trang / nhiều mã mẫu và có đính kèm [Dữ liệu dòng hiện tại trên lưới Arito ERP], hãy ưu tiên tập trung vào đúng Mã mẫu đó trước. Khi trích xuất kết quả kiểm nghiệm, trình bày dạng bảng Markdown (Mã mẫu | Chỉ tiêu | Kết quả | Đơn vị | Phương pháp | LOD/LOQ | Ghi chú). Khi đối chiếu với dữ liệu Arito ERP, chỉ rõ mục nào KHỚP và mục nào SAI LỆCH. Không bịa số liệu nếu tài liệu mờ hoặc không ghi."
+            }]
+        },
+        "contents": contents
+    });
+
+    match call_with_fallback(&api_key, requested_model, &payload) {
+        Ok((reply, used_model)) => json!({
+            "ok": true,
+            "model": used_model,
+            "resolvedFileName": resolved_name,
+            "fromCache": from_cache,
+            "text": reply
+        }),
+        Err(e) => json!({ "ok": false, "error": e }),
+    }
+}
+
+fn parse_json_array_lenient(raw: &str) -> Value {
+    let mut s = raw.trim().to_string();
+    if s.starts_with("```") {
+        let re_start = Regex::new(r"^```[a-zA-Z]*\s*").unwrap();
+        let re_end = Regex::new(r"\s*```$").unwrap();
+        s = re_start.replace(&s, "").to_string();
+        s = re_end.replace(&s, "").to_string();
+    }
+    if let Ok(v) = serde_json::from_str::<Value>(&s) {
+        return v;
+    }
+    if let (Some(a), Some(b)) = (s.find('['), s.rfind(']')) {
+        if b > a {
+            if let Ok(v) = serde_json::from_str::<Value>(&s[a..=b]) {
+                return v;
+            }
+        }
+    }
+    json!([])
+}
+
+pub fn handle_extract_grid(body: &Value) -> Value {
+    let api_key = config::read_ini("GeminiApiKey");
+    if api_key.trim().is_empty() {
+        return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key." });
+    }
+    let requested_model = body["model"].as_str().unwrap_or("").trim();
+    let file_path = body["filePath"].as_str().unwrap_or("").trim();
+    let extracted_text = body["extractedText"].as_str().unwrap_or("");
+    let file_name = body["fileName"].as_str().unwrap_or("").trim();
+    let force_rescan = body.get("forceRescan").and_then(|v| v.as_bool()).unwrap_or(false);
+    let rows = &body["rows"];
+    if !rows.is_array() {
+        return json!({ "ok": false, "error": "Không có danh sách dòng Arito." });
+    }
+
+    let (doc_opt, rname, from_cache) =
+        match get_document_text(&api_key, requested_model, file_path, extracted_text, true, force_rescan) {
+            Ok(v) => v,
+            Err(e) => return json!({ "ok": false, "error": e }),
+        };
+    let doc_text = doc_opt.unwrap_or_default();
+    if doc_text.trim().is_empty() {
+        return json!({ "ok": false, "error": "Không đọc được nội dung file để trích xuất kết quả." });
+    }
+    let resolved_name = if rname.is_empty() { file_name.to_string() } else { rname };
+
+    let extract_prompt = format!(
+        "Bạn là chuyên gia kiểm soát chất lượng (QA) nhập liệu kết quả kiểm nghiệm cho hệ thống Arito ERP.\n\
+Dưới đây là nội dung đã trích xuất theo từng trang từ tài liệu phòng thí nghiệm và danh sách các dòng cần nhập kết quả trên lưới Arito.\n\n\
+QUY TẮC BẮT BUỘC:\n\
+1. CHỈ ĐƯỢC trả về một dòng Arito khi khớp ĐỒNG THỜI CẢ `sample_code` LẪN đúng chỉ tiêu/phương pháp (`ten_param`/`giao_thuc`).\n\
+2. TUYỆT ĐỐI KHÔNG lấy kết quả chỉ tiêu này điền cho chỉ tiêu khác. Nếu chỉ trùng `sample_code` mà KHÁC chỉ tiêu → BỎ QUA!\n\
+3. Với kết quả SỐ: điền số thuần vào `kq_ghi_nhan`, để `kq_text` rỗng. Với kết quả CHỮ (ND/KPH/Âm tính...): điền vào `kq_text`.\n\
+4. Bắt buộc ghi rõ `page` (số trang PDF), `doc_param` (tên chỉ tiêu & ISO trên trang sổ), `evidence` (số liệu trích từ dòng đó), `confidence` (\"high\"/\"medium\"/\"low\").\n\n\
+Trả về DUY NHẤT mảng JSON hợp lệ:\n\
+[{{\"xid\": 123, \"sample_code\": \"26-001513\", \"page\": 6, \"doc_param\": \"...\", \"kq_ghi_nhan\": \"0\", \"kq_text\": \"\", \"evidence\": \"...\", \"confidence\": \"high\"}}]\n\n\
+[DANH SÁCH DÒNG ARITO]\n{}\n\n[NỘI DUNG TÀI LIỆU: {}]\n{}",
+        rows, resolved_name, doc_text
+    );
+
+    let payload = json!({
+        "contents": [{ "role": "user", "parts": [{ "text": extract_prompt }] }],
+        "generationConfig": { "responseMimeType": "application/json", "temperature": 0.1 }
+    });
+
+    match call_with_fallback(&api_key, requested_model, &payload) {
+        Ok((raw, used_model)) => json!({
+            "ok": true,
+            "model": used_model,
+            "resolvedFileName": resolved_name,
+            "fromCache": from_cache,
+            "items": parse_json_array_lenient(&raw)
+        }),
+        Err(e) => json!({ "ok": false, "error": e }),
+    }
+}
+
+/// Batch QA Audit: scans folders for all sample codes on the Arito grid,
+/// deduplicates shared PDF/image files by resolved actualPath, reads each unique file ONCE (via cache),
+/// and returns a unified discrepancy list across the entire grid!
+pub fn handle_batch_audit(body: &Value) -> Value {
+    let api_key = config::read_ini("GeminiApiKey");
+    if api_key.trim().is_empty() {
+        return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key." });
+    }
+    let requested_model = body["model"].as_str().unwrap_or("").trim();
+    let tpl = body["templateFolder"]
+        .as_str()
+        .map(|s| s.trim().trim_matches('"').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(config::get_template_folder);
+    let view_all = body["all"].as_bool().unwrap_or(true);
+    let Some(rows) = body["rows"].as_array() else {
+        return json!({ "ok": false, "error": "Không có danh sách dòng Arito để soát lỗi." });
+    };
+
+    let clean_tpl = tpl.trim_end_matches(&['\\', '/'][..]);
+    let tpl_p = Path::new(clean_tpl);
+    let sub_folder = tpl_p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let root_path = tpl_p
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|p| p.to_path_buf());
+    let Some(root_dir) = root_path else {
+        return json!({ "ok": false, "error": "Folder mẫu không đúng cấu trúc Root\\MaMau\\SubFolder." });
+    };
+
+    // Group rows by sample_code
+    let mut by_sample: HashMap<String, Vec<Value>> = HashMap::new();
+    for r in rows {
+        let sc = r["sample_code"].as_str().unwrap_or("").trim().to_string();
+        if !sc.is_empty() {
+            by_sample.entry(sc).or_default().push(r.clone());
+        }
+    }
+
+    // Map unique resolved PDF/image file -> (display_path, Vec<row>)
+    let mut file_to_rows: HashMap<String, (PathBuf, Vec<Value>)> = HashMap::new();
+    let mut sample_missing_files: Vec<String> = Vec::new();
+
+    for (sc, srows) in &by_sample {
+        let target_dir = if view_all {
+            root_dir.join(sc)
+        } else {
+            root_dir.join(sc).join(&sub_folder)
+        };
+        if !target_dir.is_dir() {
+            sample_missing_files.push(sc.clone());
+            continue;
+        }
+        let files = win_fs::list_files_fast(&target_dir, view_all);
+        let mut matched_any = false;
+        for f in files {
+            let actual = if f.is_lnk && !f.resolved_path.is_empty() {
+                PathBuf::from(&f.resolved_path)
+            } else {
+                PathBuf::from(&f.path)
+            };
+            let ext = actual
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if !is_inline_binary_ext(&ext) && !is_plain_text_ext(&ext) {
+                continue;
+            }
+            if !actual.is_file() {
+                continue;
+            }
+            matched_any = true;
+            let key = actual.to_string_lossy().to_lowercase();
+            let entry = file_to_rows
+                .entry(key)
+                .or_insert_with(|| (actual.clone(), Vec::new()));
+            entry.1.extend(srows.clone());
+        }
+        if !matched_any {
+            sample_missing_files.push(sc.clone());
+        }
+    }
+
+    // Cap to 8 unique files per batch to stay fast
+    let unique_files: Vec<(PathBuf, Vec<Value>)> = file_to_rows.into_values().take(8).collect();
+    let mut findings: Vec<Value> = Vec::new();
+    let mut scanned_files: Vec<String> = Vec::new();
+    let mut used_model = String::new();
+
+    for (actual_path, file_rows) in unique_files {
+        let fname = actual_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let path_str = actual_path.to_string_lossy().into_owned();
+        let Ok((Some(doc_text), _, from_cache)) =
+            get_document_text(&api_key, requested_model, &path_str, "", true, false)
+        else {
+            continue;
+        };
+        scanned_files.push(format!("{}{}", fname, if from_cache { " (cache)" } else { "" }));
+
+        let audit_prompt = format!(
+            "Bạn là QA đối chiếu kết quả kiểm nghiệm hàng loạt cho Arito ERP.\n\
+So sánh TỪNG dòng Arito bên dưới với ĐÚNG mã mẫu VÀ ĐÚNG chỉ tiêu tương ứng trong tài liệu.\n\
+BẮT BUỘC so sánh đầy đủ cả: KQ ghi nhận với Result, cột Biểu diễn kết quả (bd_ket_qua) với Report result trên sổ, LOD/LOQ và Phương pháp.\n\
+CHỈ trả về các dòng có mặt trong tài liệu (bỏ qua các chỉ tiêu thuộc file khác).\n\
+Trả về DUY NHẤT mảng JSON:\n\
+[{{\"sample_code\": \"...\", \"ten_param\": \"...\", \"page\": 1, \"status\": \"KHỚP\" hoặc \"SAI LỆCH\", \"arito_val\": \"KQ / Biểu diễn KQ trên Arito\", \"doc_val\": \"Result / Report result trên sổ\", \"detail\": \"Ghi rõ lệch KQ, Biểu diễn KQ vs Report result, LOD/LOQ hay PP\"}}]\n\n\
+[DANH SÁCH DÒNG ARITO]\n{}\n\n[TÀI LIỆU: {}]\n{}",
+            json!(file_rows),
+            fname,
+            doc_text
+        );
+        let payload = json!({
+            "contents": [{ "role": "user", "parts": [{ "text": audit_prompt }] }],
+            "generationConfig": { "responseMimeType": "application/json", "temperature": 0.1 }
+        });
+        if let Ok((raw, m)) = call_with_fallback(&api_key, requested_model, &payload) {
+            used_model = m;
+            if let Some(arr) = parse_json_array_lenient(&raw).as_array() {
+                for mut item in arr.clone() {
+                    if let Some(obj) = item.as_object_mut() {
+                        obj.insert("fileName".to_string(), json!(fname));
+                        obj.insert("filePath".to_string(), json!(path_str));
+                    }
+                    findings.push(item);
+                }
+            }
+        }
+    }
+
+    let mismatch_count = findings
+        .iter()
+        .filter(|f| {
+            f["status"]
+                .as_str()
+                .unwrap_or("")
+                .to_ascii_uppercase()
+                .contains("SAI")
+        })
+        .count();
+
+    json!({
+        "ok": true,
+        "model": used_model,
+        "scannedFiles": scanned_files,
+        "missingSamples": sample_missing_files,
+        "totalChecked": findings.len(),
+        "mismatchCount": mismatch_count,
+        "findings": findings
+    })
+}
+
+/// Compare ALL parameters of a single sample_code on Arito against ALL files inside that sample's folder.
+pub fn handle_compare_sample(body: &Value) -> Value {
+    let api_key = config::read_ini("GeminiApiKey");
+    if api_key.trim().is_empty() {
+        return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key." });
+    }
+    let code = body["code"].as_str().unwrap_or("").trim();
+    if code.is_empty() {
+        return json!({ "ok": false, "error": "Chưa có mã mẫu để đối chiếu." });
+    }
+    let requested_model = body["model"].as_str().unwrap_or("").trim();
+    let tpl = body["templateFolder"]
+        .as_str()
+        .map(|s| s.trim().trim_matches('"').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(config::get_template_folder);
+    let view_all = body["all"].as_bool().unwrap_or(true);
+    let rows_text = body["rowInfoText"].as_str().unwrap_or("").trim();
+
+    let clean_tpl = tpl.trim_end_matches(&['\\', '/'][..]);
+    let tpl_p = Path::new(clean_tpl);
+    let sub_folder = tpl_p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let Some(root_dir) = tpl_p.parent().and_then(|p| p.parent()) else {
+        return json!({ "ok": false, "error": "Folder mẫu không đúng cấu trúc Root\\MaMau\\SubFolder." });
+    };
+
+    let target_dir = if view_all {
+        root_dir.join(code)
+    } else {
+        root_dir.join(code).join(&sub_folder)
+    };
+    if !target_dir.is_dir() {
+        return json!({ "ok": false, "error": format!("Không tìm thấy thư mục mẫu: {}", target_dir.display()) });
+    }
+
+    let files = win_fs::list_files_fast(&target_dir, view_all);
+    let mut seen_paths: HashSet<String> = HashSet::new();
+    let mut unique_files: Vec<PathBuf> = Vec::new();
+    for f in files {
+        let actual = if f.is_lnk && !f.resolved_path.is_empty() {
+            PathBuf::from(&f.resolved_path)
+        } else {
+            PathBuf::from(&f.path)
+        };
+        let ext = actual
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !is_inline_binary_ext(&ext) && !is_plain_text_ext(&ext) {
+            continue;
+        }
+        if !actual.is_file() {
+            continue;
+        }
+        let key = actual.to_string_lossy().to_lowercase();
+        if seen_paths.insert(key) {
+            unique_files.push(actual);
+            if unique_files.len() >= 10 {
+                break;
+            }
+        }
+    }
+
+    if unique_files.is_empty() {
+        return json!({ "ok": false, "error": format!("Thư mục mẫu {} không có file PDF/ảnh/text nào để đối chiếu.", code) });
+    }
+
+    let mut combined_docs = String::new();
+    let mut scanned_names: Vec<String> = Vec::new();
+    let mut cache_hits = 0usize;
+
+    for (idx, actual) in unique_files.iter().enumerate() {
+        let fname = actual
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let path_str = actual.to_string_lossy().into_owned();
+        match get_document_text(&api_key, requested_model, &path_str, "", true, false) {
+            Ok((Some(doc_text), _, from_cache)) if !doc_text.trim().is_empty() => {
+                if from_cache {
+                    cache_hits += 1;
+                }
+                scanned_names.push(format!("{}{}", fname, if from_cache { " (cache)" } else { "" }));
+                let clipped: String = doc_text.chars().take(45_000).collect();
+                combined_docs.push_str(&format!("\n\n========== [FILE {}: {}] ==========\n{}", idx + 1, fname, clipped));
+            }
+            _ => {}
+        }
+    }
+
+    if combined_docs.trim().is_empty() {
+        return json!({ "ok": false, "error": "Không đọc được nội dung từ các file trong thư mục mẫu." });
+    }
+
+    let prompt = format!(
+        "Đối chiếu TỪNG CHỈ TIÊU một của mã mẫu {} trên lưới Arito ERP với TẤT CẢ {} file tài liệu kiểm nghiệm của mẫu này bên dưới.\n\
+YÊU CẦU BẮT BUỘC:\n\
+1. Với mỗi chỉ tiêu trên Arito, tự tìm đúng file và số trang tương ứng chứa chỉ tiêu đó.\n\
+2. So sánh đầy đủ: KQ ghi nhận ↔ Result trên sổ, Biểu diễn kết quả (bd_ket_qua) ↔ Report result trên sổ, LOD/LOQ và Phương pháp.\n\
+3. Trình bày 1 bảng Markdown gọn gàng gồm các cột:\n\
+`Chỉ tiêu | File & Trang | KQ & Biểu diễn KQ (Arito) | Result & Report result (Sổ) | LOD/LOQ | Phương pháp | Trạng thái`\n\
+4. Trong cột Trạng thái: ghi rõ `KHỚP`, `SAI LỆCH` (nêu rõ mục bị lệch và giá trị đúng theo sổ), hoặc `KHÔNG CÓ TRONG FILE` (nếu không file nào chứa chỉ tiêu đó).\n\n\
+[DANH SÁCH CHỈ TIÊU TRÊN LƯỚI ARITO ERP]\n{}\n\
+[NỘI DUNG TẤT CẢ CÁC FILE CỦA MÃ MẪU {}]{}",
+        code,
+        scanned_names.len(),
+        rows_text,
+        code,
+        combined_docs
+    );
+
+    let payload = json!({
+        "systemInstruction": {
+            "parts": [{
+                "text": "Bạn là chuyên gia QA phòng thí nghiệm đối chiếu kết quả kiểm nghiệm với Arito ERP. Trả lời bằng tiếng Việt ngắn gọn, chính xác, trình bày bảng Markdown rõ ràng. Không bịa số liệu."
+            }]
+        },
+        "contents": [{ "role": "user", "parts": [{ "text": prompt }] }]
+    });
+
+    match call_with_fallback(&api_key, requested_model, &payload) {
+        Ok((reply, used_model)) => json!({
+            "ok": true,
+            "model": used_model,
+            "fileCount": scanned_names.len(),
+            "cacheHits": cache_hits,
+            "scannedFiles": scanned_names,
+            "text": reply
+        }),
+        Err(e) => json!({ "ok": false, "error": e }),
+    }
+}

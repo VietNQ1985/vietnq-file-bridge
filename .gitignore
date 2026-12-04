@@ -1,0 +1,5 @@
+/target
+/config.ini
+/gemini_cache
+/file_cache
+*.log

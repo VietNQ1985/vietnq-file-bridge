@@ -1,0 +1,55 @@
+﻿=====================================================================
+  HƯỚNG DẪN CÀI ĐẶT & SỬ DỤNG VIETNQ FILE TOOL + GEMINI AI (v2.7)
+=====================================================================
+
+1. CÀI ĐẶT NHANH (KHÔNG CẦN QUYỀN ADMIN — CHỈ LÀM 1 LẦN)
+---------------------------------------------------------------------
+Bước 1: Giải nén file ZIP ra 1 thư mục bất kỳ.
+Bước 2: Nhấp đúp chạy file "1_Chay_Cai_Dat.bat".
+        Phần mềm sẽ tự cài vào máy, tự bật khởi động cùng Windows,
+        tạo icon trên Desktop và hiện biểu tượng chữ V màu xanh lá
+        ở khay hệ thống (góc phải dưới màn hình).
+Bước 3: Cài Extension vào Chrome hoặc Edge (chỉ làm 1 lần):
+        - Trên trang Tiện ích vừa mở (chrome://extensions hoặc edge://extensions),
+          gạt bật "Chế độ dành cho nhà phát triển" (Developer mode) ở góc trên phải.
+        - Bấm "Tải tiện ích đã giải nén" (Load unpacked) -> nhấn Ctrl+V -> Select Folder.
+        - (Hoặc kéo thả thẳng thư mục VietNQ_Arito_Extension vào trang Tiện ích).
+        - Bấm F5 tải lại trang Arito là xong!
+
+2. CẤU HÌNH LẦN ĐẦU (FOLDER MẪU & GEMINI API KEY)
+---------------------------------------------------------------------
+- Nhấp đúp vào biểu tượng chữ V màu xanh lá dưới khay hệ thống
+  (hoặc nhấp đúp icon "VietNQ File Tool (Cau hinh)" trên Desktop).
+- Tab "Cài đặt chung":
+  + Chọn "Thư mục Folder mẫu" (vd: Y:\Sample Code 2026\26-000014\SG-LSG-VS).
+  + Dán Gemini API Key (lấy miễn phí tại https://aistudio.google.com/apikey).
+  + Model mặc định để "auto" (tự nhận model Gemini Flash mới nhất).
+  + Có thể bật/tắt 2 nút Tự điền kết quả vào Arito tùy nhu cầu.
+- Tab "3 Nút Prompt nhanh":
+  + Tùy chỉnh tên và nội dung câu lệnh của 3 nút bấm nhanh.
+- Bấm "Lưu cấu hình".
+
+3. CÁCH SỬ DỤNG HÀNG NGÀY TRÊN ARITO
+---------------------------------------------------------------------
+Khi mở màn hình Nhập kết quả hoặc Duyệt kết quả trên Arito, góc dưới phải
+sẽ tự hiện 2 nút:
+  [📂 File Tool + AI]  -> Mở popup ngay trên màn hình hiện tại (phím tắt Alt+Q).
+  [🖥 Màn hình 2]       -> Mở cửa sổ riêng để kéo sang Màn hình phụ!
+                          Từ đó, cứ click dòng nào bên Arito (Màn hình 1) là
+                          Màn hình 2 tự nhảy đúng mã mẫu, tự mở xem trước file
+                          (kể cả file .lnk) và cho phép đối chiếu / điền KQ ngược lại!
+
+4. CẬP NHẬT BẢN MỚI TỰ ĐỘNG QUA GITHUB
+---------------------------------------------------------------------
+- Kho mã nguồn & bản phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
+- Nhấp đúp biểu tượng chữ V xanh dưới khay hệ thống -> Tab "Cài Extension & Cập nhật"
+  -> bấm "Kiểm tra cập nhật" -> nếu có bản mới, bấm "Tải & Cài bản mới ngay".
+- Mọi cấu hình cũ (Folder mẫu, API Key, 3 Prompt) được giữ nguyên tự động.
+
+5. LƯU Ý & MIỄN TRỪ TRÁCH NHIỆM VỀ KẾT QUẢ AI
+---------------------------------------------------------------------
+Các kết quả trích xuất, đối chiếu hoặc gợi ý điền liệu từ Gemini AI chỉ
+mang tính chất hỗ trợ tham khảo và có thể xảy ra sai sót (đặc biệt với
+chữ viết tay mờ, ký hiệu lạ hoặc bảng nhiều cột). Người sử dụng có trách
+nhiệm tự kiểm tra, đối chiếu lại với hồ sơ/sổ kiểm nghiệm gốc trước khi
+lưu hoặc phê duyệt kết quả trên hệ thống Arito ERP.
