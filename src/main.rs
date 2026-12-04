@@ -501,7 +501,22 @@ fn handle_request(mut req: Request) {
             }
             respond_json(req, 200, json!({ "ok": true, "extDir": ext_dir.to_string_lossy() }));
         }
-        (Method::Get, "/favicon.ico") | (Method::Get, "/favicon.png") => {
+        (Method::Get, "/favicon.ico") => {
+            // Wrap PNG inside a standard 22-byte Windows ICO header so Chrome popup windows render it crisply!
+            let png = EMBEDDED_FAVICON_PNG;
+            let mut ico = Vec::with_capacity(22 + png.len());
+            ico.extend_from_slice(&[0, 0, 1, 0, 1, 0]); // ICONDIR (1 image)
+            ico.extend_from_slice(&[128, 128, 0, 0, 1, 0, 32, 0]); // ICONDIRENTRY 128x128 32bpp
+            ico.extend_from_slice(&(png.len() as u32).to_le_bytes()); // bytes in res
+            ico.extend_from_slice(&22u32.to_le_bytes()); // image offset
+            ico.extend_from_slice(png);
+            let mut resp = Response::from_data(ico).with_status_code(StatusCode(200));
+            resp.add_header(Header::from_bytes(&b"Content-Type"[..], &b"image/x-icon"[..]).unwrap());
+            resp.add_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-cache"[..]).unwrap());
+            resp.add_header(Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap());
+            let _ = req.respond(resp);
+        }
+        (Method::Get, "/favicon.png") => {
             let mut resp = Response::from_data(EMBEDDED_FAVICON_PNG.to_vec())
                 .with_status_code(StatusCode(200));
             resp.add_header(Header::from_bytes(&b"Content-Type"[..], &b"image/png"[..]).unwrap());

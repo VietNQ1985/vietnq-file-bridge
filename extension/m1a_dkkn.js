@@ -3262,12 +3262,12 @@
 
   async function syncBridgeModelToModals() {
     try {
-      const r = await global.fetch(BRIDGE_BASE + '/api/gemini/status');
+      const r = await global.fetch(BRIDGE_BASE + '/api/ping');
       const d = await r.json();
-      if (d && d.ok && d.model && d.model !== 'auto') {
+      if (d && d.ok && d.geminiModel && d.geminiModel !== 'auto') {
         const storage = browserStorage();
-        if (GEMINI_MODELS.some(m => m.id === d.model)) {
-          saveGeminiModel(storage, d.model);
+        if (GEMINI_MODELS.some(m => m.id === d.geminiModel)) {
+          saveGeminiModel(storage, d.geminiModel);
         }
       }
     } catch (e) {}
@@ -3339,31 +3339,17 @@
   }
 
   function syncExtensionLaunchers() {
+    // Keep Arito UI completely clean (no extra floating buttons; controlled from Screen 2 via arito_hook.js)
     const hasM1a = Boolean(m1aContext());
     if (hasM1a) {
       mount();
-      const m1aBtn = document.getElementById(LAUNCHER_ID);
-      if (m1aBtn) m1aBtn.style.display = '';
-    } else {
-      const m1aBtn = document.getElementById(LAUNCHER_ID);
-      if (m1aBtn) m1aBtn.style.display = 'none';
     }
-
-    const hasDkkn = Boolean(dkknPageContext());
-    const dkknBtn = document.getElementById(DKKN_LAUNCHER_ID) || (hasDkkn ? ensureDkknLauncher() : null);
-    if (dkknBtn) {
-      if (hasDkkn) {
-        dkknBtn.style.display = '';
-        dkknBtn.style.bottom = hasM1a ? '112px' : '64px';
-      } else {
-        dkknBtn.style.display = 'none';
-      }
-    }
-
-    const scr2Btn = document.getElementById(M1A_SCR2_LAUNCHER_ID) || ((hasM1a || hasDkkn) ? ensureScreen2Launcher() : null);
-    if (scr2Btn) {
-      scr2Btn.style.display = (hasM1a || hasDkkn) ? '' : 'none';
-    }
+    const m1aBtn = document.getElementById(LAUNCHER_ID);
+    if (m1aBtn) m1aBtn.style.display = 'none';
+    const dkknBtn = document.getElementById(DKKN_LAUNCHER_ID);
+    if (dkknBtn) dkknBtn.style.display = 'none';
+    const scr2Btn = document.getElementById(M1A_SCR2_LAUNCHER_ID);
+    if (scr2Btn) scr2Btn.style.display = 'none';
   }
 
   function start() {

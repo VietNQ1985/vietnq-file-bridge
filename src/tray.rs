@@ -13,14 +13,16 @@ use windows::Win32::UI::Shell::{
     Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
-    DestroyIcon, DestroyMenu, DispatchMessageW, GetCursorPos, GetMessageW, HICON, ICONINFO,
-    LoadIconW, MB_ICONINFORMATION, MB_OK, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
-    MF_UNCHECKED, MSG, MessageBoxW, PostQuitMessage, RegisterClassW, SetForegroundWindow,
-    TPM_BOTTOMALIGN, TPM_LEFTALIGN, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE,
-    WM_COMMAND, WM_DESTROY, WM_LBUTTONDBLCLK, WM_RBUTTONUP, WM_USER, WNDCLASSW, WS_OVERLAPPED,
-    IDI_APPLICATION,
+    AppendMenuW, CreateIconFromResourceEx, CreateIconIndirect, CreatePopupMenu, CreateWindowExW,
+    DefWindowProcW, DestroyIcon, DestroyMenu, DispatchMessageW, GetCursorPos, GetMessageW, HICON,
+    ICONINFO, LR_DEFAULTCOLOR, LoadIconW, MB_ICONINFORMATION, MB_OK, MF_CHECKED, MF_GRAYED,
+    MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, MessageBoxW, PostQuitMessage, RegisterClassW,
+    SetForegroundWindow, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TrackPopupMenu, TranslateMessage,
+    WINDOW_EX_STYLE, WM_COMMAND, WM_DESTROY, WM_LBUTTONDBLCLK, WM_RBUTTONUP, WM_USER, WNDCLASSW,
+    WS_OVERLAPPED, IDI_APPLICATION,
 };
+
+static TENTAMUS_ICON_PNG: &[u8] = include_bytes!("../extension/icon128.png");
 
 const WM_TRAYICON: u32 = WM_USER + 1;
 const ID_OPEN_SETTINGS: usize = 1001;
@@ -41,6 +43,18 @@ fn copy_wstr_fixed(dst: &mut [u16], s: &str) {
 
 fn create_green_v_icon() -> HICON {
     unsafe {
+        if let Ok(hicon) = CreateIconFromResourceEx(
+            TENTAMUS_ICON_PNG,
+            true,
+            0x00030000,
+            32,
+            32,
+            LR_DEFAULTCOLOR,
+        ) {
+            if !hicon.is_invalid() {
+                return hicon;
+            }
+        }
         let hdc_screen = GetDC(HWND::default());
         let hdc_mem = CreateCompatibleDC(hdc_screen);
         let hbm_color = CreateCompatibleBitmap(hdc_screen, 32, 32);

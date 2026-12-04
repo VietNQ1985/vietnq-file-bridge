@@ -287,9 +287,16 @@
   fab.onmouseleave = () => { fab.style.filter = ''; };
   fab.onclick = openTool;
 
+  const isM1aOrDkknOpen = () => {
+    const u = (location.href || '').toLowerCase();
+    if (u.includes('id=m1a') || u.includes('id=m7k')) return true;
+    return Boolean(document.querySelector('[id^="DIR_"][id*="m1a" i], [id^="DIR_"][id*="m7k" i]'));
+  };
+
   const openMonitor2 = () => {
     pushSyncState(true);
-    window.open(BRIDGE_ORIGIN + '/?sync=1', 'VietNQFileToolMonitor2', 'width=1360,height=860,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes');
+    const url = isM1aOrDkknOpen() ? (BRIDGE_ORIGIN + '/?tab=m1a&sync=1') : (BRIDGE_ORIGIN + '/?sync=1');
+    window.open(url, 'VietNQFileToolMonitor2', 'width=1360,height=860,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes');
   };
 
   const win2Btn = document.createElement('button');
@@ -332,7 +339,7 @@
 
   function pushSyncState(force) {
     const dir = findActiveSampleDir();
-    fabWrap.style.display = dir ? 'inline-flex' : 'none';
+    fabWrap.style.display = (dir || isM1aOrDkknOpen()) ? 'inline-flex' : 'none';
     if (!dir || syncInFlight) return;
     activeDir = dir;
 
