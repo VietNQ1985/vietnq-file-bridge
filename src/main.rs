@@ -402,12 +402,14 @@ fn handle_request(mut req: Request) {
                     "ok": true,
                     "engine": "rust",
                     "version": config::APP_VERSION,
+                    "copyright": config::APP_COPYRIGHT,
                     "templateFolder": config::get_template_folder(),
                     "templateFile": config::read_ini("TemplateFile"),
                     "hasGeminiKey": !gkey.trim().is_empty(),
                     "geminiKeyMask": config::mask_key(&gkey),
                     "geminiModel": config::get_gemini_model(),
                     "showAutoFill": config::get_show_autofill(),
+                    "openMode": config::get_open_mode(),
                     "quickPrompts": config::get_quick_prompts(),
                     "githubRepo": config::get_github_repo(),
                     "autoStart": win_fs::is_autostart_enabled(),
@@ -445,6 +447,12 @@ fn handle_request(mut req: Request) {
             }
             if let Some(sf) = body["showAutoFill"].as_bool() {
                 config::write_ini("ShowAutoFill", if sf { "1" } else { "0" });
+            }
+            if let Some(om) = body["openMode"].as_str() {
+                let clean = om.trim().to_ascii_lowercase();
+                if matches!(clean.as_str(), "both" | "popup" | "monitor2") {
+                    config::write_ini("OpenMode", &clean);
+                }
             }
             if let Some(repo) = body["githubRepo"].as_str() {
                 config::write_ini("GitHubRepo", repo.trim());

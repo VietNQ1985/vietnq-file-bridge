@@ -280,27 +280,49 @@
 
   const fab = document.createElement('button');
   fab.type = 'button';
-  fab.textContent = '📂 File Tool + AI';
-  fab.title = 'Mở Popup VietNQ File Tool + Gemini AI trên màn hình này (Phím tắt: Alt+Q)';
-  fab.style.cssText = 'padding:8px 13px;border-radius:20px;border:1px solid #136640;background:linear-gradient(135deg,#174a75,#1b8a5a);color:#fff;font:600 12.5px Segoe UI,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+  fab.textContent = '🌿 Tentamus Lab AI';
+  fab.title = 'Mở Popup Tentamus Lab Assistant (© VietNQ · Phím tắt: Alt+Q)';
+  fab.style.cssText = 'padding:8px 13px;border-radius:20px;border:1px solid #0d5c3f;background:linear-gradient(135deg,#0f6343,#174a75);color:#fff;font:600 12.5px Segoe UI,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)';
   fab.onmouseenter = () => { fab.style.filter = 'brightness(1.1)'; };
   fab.onmouseleave = () => { fab.style.filter = ''; };
   fab.onclick = openTool;
+
+  const openMonitor2 = () => {
+    pushSyncState(true);
+    window.open(BRIDGE_ORIGIN + '/?sync=1', 'VietNQFileToolMonitor2', 'width=1360,height=860,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes');
+  };
 
   const win2Btn = document.createElement('button');
   win2Btn.type = 'button';
   win2Btn.textContent = '🖥 Màn hình 2';
   win2Btn.title = 'Mở cửa sổ riêng (127.0.0.1:47892) để kéo sang màn hình 2 — click dòng nào trên Arito sẽ tự nhảy theo!';
-  win2Btn.style.cssText = 'padding:8px 12px;border-radius:20px;border:1px solid #205f94;background:#fff;color:#174a75;font:600 12.5px Segoe UI,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2)';
-  win2Btn.onmouseenter = () => { win2Btn.style.background = '#eaf2f8'; };
+  win2Btn.style.cssText = 'padding:8px 12px;border-radius:20px;border:1px solid #0f6343;background:#fff;color:#0f6343;font:600 12.5px Segoe UI,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2)';
+  win2Btn.onmouseenter = () => { win2Btn.style.background = '#ecfdf5'; };
   win2Btn.onmouseleave = () => { win2Btn.style.background = '#fff'; };
-  win2Btn.onclick = () => {
-    pushSyncState(true);
-    window.open(BRIDGE_ORIGIN + '/?sync=1', 'VietNQFileToolMonitor2', 'width=1360,height=860,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes');
-  };
+  win2Btn.onclick = openMonitor2;
 
   fabWrap.append(fab, win2Btn);
   document.body.appendChild(fabWrap);
+
+  let configuredOpenMode = 'both';
+  function applyOpenMode(mode) {
+    configuredOpenMode = mode || 'both';
+    if (configuredOpenMode === 'popup') {
+      fab.style.display = 'inline-block';
+      win2Btn.style.display = 'none';
+    } else if (configuredOpenMode === 'monitor2') {
+      fab.style.display = 'none';
+      win2Btn.style.display = 'inline-block';
+      win2Btn.textContent = '🌿 Tentamus Màn hình 2';
+    } else {
+      fab.style.display = 'inline-block';
+      win2Btn.style.display = 'inline-block';
+      win2Btn.textContent = '🖥 Màn hình 2';
+    }
+  }
+  fetch(BRIDGE_ORIGIN + '/api/ping').then(r => r.json()).then(d => {
+    if (d && d.ok && d.openMode) applyOpenMode(d.openMode);
+  }).catch(() => {});
 
   // Đồng bộ thời gian thực Arito (Màn hình 1) -> 127.0.0.1:47892 (Màn hình 2)
   let lastSyncSig = '';
@@ -375,12 +397,17 @@
   setInterval(pollPendingApplyFromMonitor2, 600);
   setTimeout(() => pushSyncState(true), 500);
 
-  // Phím tắt Alt+Q mở/đóng nhanh popup
+  // Phím tắt Alt+Q mở theo đúng chế độ đã cấu hình (Popup hoặc Màn hình 2)
   window.addEventListener('keydown', e => {
     if (e.altKey && (e.key === 'q' || e.key === 'Q')) {
       e.preventDefault();
-      if (dialog && dialog.open) dialog.close();
-      else openTool();
+      if (configuredOpenMode === 'monitor2') {
+        openMonitor2();
+      } else if (dialog && dialog.open) {
+        dialog.close();
+      } else {
+        openTool();
+      }
     }
   });
 

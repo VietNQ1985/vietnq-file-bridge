@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub const PORT: u16 = 47892;
-pub const APP_VERSION: &str = "3.1.2";
+pub const APP_VERSION: &str = "3.2.0";
+pub const APP_COPYRIGHT: &str = "© 2026 VietNQ · Tentamus Vietnam";
 pub const DEFAULT_TEMPLATE_FOLDER: &str = r"Z:\Sample Code 2026\26-000006\SG-LSG-HL";
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 pub const DEFAULT_GITHUB_REPO: &str = "VietNQ1985/vietnq-file-bridge";
@@ -104,6 +105,14 @@ pub fn get_github_repo() -> String {
 pub fn get_show_autofill() -> bool {
     let v = read_ini("ShowAutoFill").to_ascii_lowercase();
     v != "0" && v != "false"
+}
+
+pub fn get_open_mode() -> String {
+    let v = read_ini("OpenMode").to_ascii_lowercase();
+    match v.as_str() {
+        "popup" | "monitor2" | "both" => v,
+        _ => "both".to_string(),
+    }
 }
 
 pub fn mask_key(key: &str) -> String {

@@ -1,8 +1,8 @@
 [package]
 name = "vietnq-file-bridge"
-version = "3.1.2"
+version = "3.2.0"
 edition = "2021"
-description = "VietNQ File Bridge v3.0 (Rust) - Fast Win32 SMB/LNK viewer, Local VPN Cache, Gemini AI QA Audit, Dual-Monitor Sync & GitHub Auto-Update"
+description = "Tentamus Lab Assistant v3.2.0 by VietNQ - Fast Win32 SMB/LNK viewer, Local VPN Cache, Gemini AI QA Audit, Dual-Monitor Sync & GitHub Auto-Update"
 
 [[bin]]
 name = "VietNQFileBridge"

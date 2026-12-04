@@ -119,9 +119,8 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             } else if ev == WM_RBUTTONUP {
                 if let Ok(hmenu) = CreatePopupMenu() {
                     let title = win_fs::to_wide(&format!(
-                        "VietNQ File Bridge v{} (Rust) :{}",
-                        config::APP_VERSION,
-                        config::PORT
+                        "Tentamus Lab Assistant v{} · VietNQ",
+                        config::APP_VERSION
                     ));
                     let m_cfg = win_fs::to_wide("Cấu hình (Folder mẫu, Gemini, 3 Prompt, Update)...");
                     let m_ext = win_fs::to_wide("Cài Extension Chrome/Edge (Hướng dẫn 3 bước)...");
@@ -247,12 +246,12 @@ pub fn run_tray_loop() {
         };
         copy_wstr_fixed(
             &mut nid.szTip,
-            &format!("VietNQ File Bridge v{} (Rust) — 127.0.0.1:{}", config::APP_VERSION, config::PORT),
+            &format!("Tentamus Lab Assistant v{} — © VietNQ", config::APP_VERSION),
         );
-        copy_wstr_fixed(&mut nid.szInfoTitle, &format!("VietNQ File Bridge v{} (Rust)", config::APP_VERSION));
+        copy_wstr_fixed(&mut nid.szInfoTitle, &format!("Tentamus Lab Assistant v{}", config::APP_VERSION));
         copy_wstr_fixed(
             &mut nid.szInfo,
-            "Đang chạy nền siêu tốc (Win32 + Cache VPN). Nhấp đúp chữ V để mở Cấu hình.",
+            "© 2026 VietNQ · Tentamus Vietnam. Nhấp đúp biểu tượng để mở Cấu hình.",
         );
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 

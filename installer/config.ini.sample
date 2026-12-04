@@ -1,6 +1,8 @@
-﻿[Settings]
-TemplateFolder=Z:\Sample Code 2026\26-000006\SG-LSG-HL
-GeminiApiKey=
-GeminiModel=gemini-3.5-flash-lite
-ShowAutoFill=1
-GitHubRepo=VietNQ1985/vietnq-file-bridge
+﻿[Settings]
+TemplateFolder=Z:\Sample Code 2026\26-000006\SG-LSG-HL
+GeminiApiKey=
+GeminiModel=gemini-3.5-flash-lite
+ShowAutoFill=1
+OpenMode=both
+GitHubRepo=VietNQ1985/vietnq-file-bridge
+

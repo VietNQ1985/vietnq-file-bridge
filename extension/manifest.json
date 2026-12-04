@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "VietNQ Arito File Tool + Gemini AI",
-  "version": "2.1.0",
-  "description": "Tích hợp VietNQFileBridge (xem file mẫu .lnk, File Tool, Gemini AI, tự điền kết quả) trực tiếp vào Arito ERP mà không cần sửa file XML trên server.",
+  "name": "Tentamus Lab Assistant (by VietNQ)",
+  "version": "3.2.0",
+  "description": "Trợ lý phòng thí nghiệm Tentamus Vietnam (© 2026 VietNQ): xem file mẫu .lnk, Gemini AI đối chiếu & tự điền KQ, đồng bộ 2 màn hình với Arito ERP.",
   "icons": {
     "128": "icon128.png"
   },
