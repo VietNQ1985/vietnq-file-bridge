@@ -2,26 +2,37 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>VietNQ File Tool</title>
+<title>Tentamus Lab Assistant — © 2026 VietNQ</title>
 <style>
-  body{font:13px/1.4 'Segoe UI',sans-serif;margin:0;padding:12px;width:270px;background:#f4f7fb;color:#19354b}
-  h3{margin:0 0 8px;font-size:14px;color:#174a75;display:flex;align-items:center;justify-content:space-between}
+  body{font:13px/1.4 'Segoe UI',sans-serif;margin:0;padding:12px;width:286px;background:#f4f7fb;color:#19354b}
+  .brand{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid #d5e2dc;border-radius:7px;padding:7px 9px;margin-bottom:8px}
+  .brand img{height:28px;width:auto;display:block}
+  .sub{font-size:11px;color:#14532d;font-weight:600;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between}
   .badge{font-size:11px;padding:2px 7px;border-radius:10px;background:#e2e8f0;color:#475569;font-weight:600}
   .badge.on{background:#d7f3e5;color:#136640}
-  .btn{display:block;width:100%;padding:8px 10px;margin:6px 0;border:1px solid #205f94;border-radius:5px;background:#205f94;color:#fff;font-weight:600;cursor:pointer;text-align:center}
-  .btn:hover{background:#174a75}
-  .btn.sec{background:#fff;color:#174a75}
-  .btn.sec:hover{background:#eaf2f8}
+  .btn{display:block;width:100%;padding:8px 10px;margin:6px 0;border:1px solid #14532d;border-radius:5px;background:#14532d;color:#fff;font-weight:600;cursor:pointer;text-align:center}
+  .btn:hover{background:#0f3f22}
+  .btn.sec{background:#fff;color:#14532d}
+  .btn.sec:hover{background:#eaf5ef}
   .hint{font-size:11.5px;color:#52697b;margin-top:8px}
+  .copy{font-size:10.5px;color:#64748b;margin-top:8px;text-align:center;border-top:1px solid #e2e8f0;padding-top:6px}
 </style>
 </head>
 <body>
-  <h3>VietNQ File Tool <span id="st" class="badge">Đang kiểm tra…</span></h3>
+  <div class="brand">
+    <img src="tentamus_logo.png" alt="Tentamus — Labs for Life">
+    <span id="st" class="badge">Đang kiểm tra…</span>
+  </div>
+  <div class="sub">
+    <span>Tentamus Lab Assistant v3.3.1</span>
+    <span>© 2026 VietNQ</span>
+  </div>
   <button id="openTab" class="btn" type="button">Mở File Tool + Gemini AI (Tab mới)</button>
   <button id="recheck" class="btn sec" type="button">Kiểm tra lại Bridge</button>
   <div class="hint">
-    Trên trang Arito (<code>*.arito.vn</code>), nút <strong>📂 VietNQ File Tool + AI</strong> sẽ tự hiện ở góc dưới phải (hoặc nhấn <strong>Alt+Q</strong>) mà không cần sửa XML trên server.
+    Trên Arito (<code>*.arito.vn</code>), các nút <strong>📂 File Tool + AI</strong> (<code>Alt+Q</code>), <strong>Đối chiếu M1A</strong> và <strong>📋 OCR ĐKKN</strong> sẽ tự hiện theo đúng màn hình.
   </div>
+  <div class="copy">Tentamus Vietnam · Phát triển bởi Nguyễn Quốc Việt (VietNQ)</div>
   <script src="popup.js"></script>
 </body>
 </html>
