@@ -3,3 +3,11 @@
 /gemini_cache
 /file_cache
 *.log
+/pdf-renamer/tesseract-ocr/
+/pdf_rename_cache/
+/rename_undo.json
+/WebView2Data/
+/installer/WebView2/MicrosoftEdgeWebView2RuntimeInstallerX64.exe
+/installer/WebView2/*.download
+/pdf-renamer/rename_report.csv
+/pdf-renamer/rename_undo_v13.json

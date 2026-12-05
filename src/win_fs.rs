@@ -1,15 +1,15 @@
-use chrono::{DateTime, Local};
-use rayon::prelude::*;
+
+
 use serde::Serialize;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use windows::core::{Interface, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_DIRECTORY, FIND_FIRST_EX_LARGE_FETCH, FindClose, FindExInfoBasic,
-    FindExSearchNameMatch, FindFirstFileExW, FindNextFileW, WIN32_FIND_DATAW,
+
+    WIN32_FIND_DATAW,
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
@@ -58,18 +58,6 @@ pub fn acquire_single_instance(name: &str) -> Option<SingleInstanceGuard> {
     }
 }
 
-fn filetime_to_local_str(ft: FILETIME) -> String {
-    let ticks = ((ft.dwHighDateTime as u64) << 32) | (ft.dwLowDateTime as u64);
-    if ticks < 116_444_736_000_000_000 {
-        return "—".to_string();
-    }
-    let unix_100ns = ticks - 116_444_736_000_000_000;
-    let secs = (unix_100ns / 10_000_000) as i64;
-    DateTime::from_timestamp(secs, 0)
-        .map(|dt| dt.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string())
-        .unwrap_or_else(|| "—".to_string())
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct ListedFile {
     pub name: String,
@@ -86,112 +74,8 @@ pub struct ListedFile {
     pub resolved_name: String,
 }
 
-struct RawEntry {
-    name: String,
-    path: PathBuf,
-    modified: String,
-    size_bytes: u64,
-}
-
-/// Blazing-fast Win32 directory enumeration using FindFirstFileExW + FindExInfoBasic + LARGE_FETCH
-/// (same technique as rustyfiles/crates/rf-win/src/listing.rs), followed by parallel .lnk resolution via rayon.
 pub fn list_files_fast(dir: &Path, recursive: bool) -> Vec<ListedFile> {
-    let mut raw_entries: Vec<RawEntry> = Vec::new();
-    let mut stack: Vec<PathBuf> = vec![dir.to_path_buf()];
-
-    while let Some(current) = stack.pop() {
-        let mut pat = current.to_string_lossy().into_owned();
-        if !pat.ends_with('\\') {
-            pat.push('\\');
-        }
-        pat.push('*');
-        let wpat = to_wide(&pat);
-        let mut data = WIN32_FIND_DATAW::default();
-
-        let handle = unsafe {
-            FindFirstFileExW(
-                PCWSTR(wpat.as_ptr()),
-                FindExInfoBasic,
-                &mut data as *mut _ as *mut _,
-                FindExSearchNameMatch,
-                None,
-                FIND_FIRST_EX_LARGE_FETCH,
-            )
-        };
-        let Ok(h) = handle else {
-            continue;
-        };
-
-        let mut sub_dirs: Vec<PathBuf> = Vec::new();
-        let mut cur_files: Vec<RawEntry> = Vec::new();
-
-        loop {
-            let name = from_wide_slice(&data.cFileName);
-            if name != "." && name != ".." && !name.starts_with("~$") {
-                let is_dir = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0) != 0;
-                let full = current.join(&name);
-                if is_dir {
-                    if recursive {
-                        sub_dirs.push(full);
-                    }
-                } else {
-                    let size = ((data.nFileSizeHigh as u64) << 32) | (data.nFileSizeLow as u64);
-                    cur_files.push(RawEntry {
-                        name,
-                        path: full,
-                        modified: filetime_to_local_str(data.ftLastWriteTime),
-                        size_bytes: size,
-                    });
-                }
-            }
-            let ok = unsafe { FindNextFileW(h, &mut data).is_ok() };
-            if !ok {
-                break;
-            }
-        }
-        unsafe {
-            let _ = FindClose(h);
-        }
-
-        cur_files.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-        raw_entries.extend(cur_files);
-
-        if recursive && !sub_dirs.is_empty() {
-            sub_dirs.sort_by(|a, b| b.to_string_lossy().to_lowercase().cmp(&a.to_string_lossy().to_lowercase()));
-            stack.extend(sub_dirs);
-        }
-    }
-
-    // Parallel .lnk resolution with rayon (massive speedup on VPN mapped drives!)
-    raw_entries
-        .into_par_iter()
-        .map(|e| {
-            let is_lnk = e.name.to_ascii_lowercase().ends_with(".lnk");
-            let resolved = if is_lnk {
-                resolve_lnk_target(&e.path)
-            } else {
-                String::new()
-            };
-            let resolved_name = if resolved.is_empty() {
-                e.name.clone()
-            } else {
-                Path::new(&resolved)
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| e.name.clone())
-            };
-            ListedFile {
-                name: e.name,
-                path: e.path.to_string_lossy().into_owned(),
-                kind: "File".to_string(),
-                modified: e.modified,
-                size_kb: ((e.size_bytes as f64 / 1024.0) * 10.0).round() / 10.0,
-                is_lnk,
-                resolved_path: resolved,
-                resolved_name,
-            }
-        })
-        .collect()
+    crate::folder_scan::list_sync(dir, recursive)
 }
 
 /// Resolves a `.lnk` shortcut using Unicode COM IShellLinkW + IPersistFile
@@ -346,7 +230,72 @@ pub fn open_in_explorer(target: &str) -> Result<(), String> {
     }
 }
 
+// The HTTP server runs in the background. Give the picker the initiating
+// browser window as owner, and activate the actual dialog once it is created.
+// Do not keep it topmost or steal focus again when the user navigates folders.
+#[windows::core::implement(windows::Win32::UI::Shell::IFileDialogEvents)]
+struct PickerEvents {
+    activated: std::sync::atomic::AtomicBool,
+}
+
+impl PickerEvents {
+    fn activate_once(&self, dialog: Option<&windows::Win32::UI::Shell::IFileDialog>) {
+        use std::sync::atomic::Ordering;
+        use windows::Win32::System::Ole::IOleWindow;
+        use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetForegroundWindow, GetWindowThreadProcessId, IsIconic, SetForegroundWindow,
+            SetWindowPos, ShowWindow, HWND_TOP, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_RESTORE,
+        };
+        if self.activated.load(Ordering::Relaxed) { return; }
+        let Some(dialog) = dialog else { return; };
+        unsafe {
+            let Ok(window) = dialog.cast::<IOleWindow>().and_then(|window| window.GetWindow()) else { return; };
+            if window.0.is_null() || self.activated.swap(true, Ordering::Relaxed) { return; }
+            if IsIconic(window).as_bool() { let _ = ShowWindow(window, SW_RESTORE); }
+            let _ = SetWindowPos(window, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            if !SetForegroundWindow(window).as_bool() {
+                // Temporarily share the foreground input queue for this activation.
+                // Detach immediately; never attach for the lifetime of the modal dialog.
+                let current = GetCurrentThreadId();
+                let foreground = GetWindowThreadProcessId(GetForegroundWindow(), None);
+                let attached = foreground != 0 && foreground != current
+                    && AttachThreadInput(current, foreground, true).as_bool();
+                let _ = SetForegroundWindow(window);
+                if attached { let _ = AttachThreadInput(current, foreground, false); }
+            }
+        }
+    }
+}
+
+#[allow(non_snake_case)]
+impl windows::Win32::UI::Shell::IFileDialogEvents_Impl for PickerEvents_Impl {
+    fn OnFileOk(&self, _: Option<&windows::Win32::UI::Shell::IFileDialog>) -> windows::core::Result<()> { Ok(()) }
+    fn OnFolderChanging(&self, _: Option<&windows::Win32::UI::Shell::IFileDialog>, _: Option<&windows::Win32::UI::Shell::IShellItem>) -> windows::core::Result<()> { Ok(()) }
+    fn OnFolderChange(&self, dialog: Option<&windows::Win32::UI::Shell::IFileDialog>) -> windows::core::Result<()> { self.activate_once(dialog); Ok(()) }
+    fn OnSelectionChange(&self, dialog: Option<&windows::Win32::UI::Shell::IFileDialog>) -> windows::core::Result<()> { self.activate_once(dialog); Ok(()) }
+    fn OnShareViolation(&self, _: Option<&windows::Win32::UI::Shell::IFileDialog>, _: Option<&windows::Win32::UI::Shell::IShellItem>) -> windows::core::Result<windows::Win32::UI::Shell::FDE_SHAREVIOLATION_RESPONSE> { Ok(windows::Win32::UI::Shell::FDESVR_DEFAULT) }
+    fn OnTypeChange(&self, _: Option<&windows::Win32::UI::Shell::IFileDialog>) -> windows::core::Result<()> { Ok(()) }
+    fn OnOverwrite(&self, _: Option<&windows::Win32::UI::Shell::IFileDialog>, _: Option<&windows::Win32::UI::Shell::IShellItem>) -> windows::core::Result<windows::Win32::UI::Shell::FDE_OVERWRITE_RESPONSE> { Ok(windows::Win32::UI::Shell::FDEOR_DEFAULT) }
+}
+
+fn show_picker(dialog: &IFileOpenDialog, owner: usize) -> windows::core::Result<()> {
+    let events: windows::Win32::UI::Shell::IFileDialogEvents = PickerEvents {
+        activated: std::sync::atomic::AtomicBool::new(false),
+    }.into();
+    unsafe {
+        let cookie = dialog.Advise(&events).ok();
+        let result = dialog.Show(HWND(owner as *mut _));
+        if let Some(cookie) = cookie { let _ = dialog.Unadvise(cookie); }
+        result
+    }
+}
+
+static PICKER_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 pub fn browse_dialog(pick_folder: bool) -> String {
+    let _guard = PICKER_LOCK.lock();
+    let owner = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as usize };
     std::thread::spawn(move || unsafe {
         let com_ok = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
         let result = (|| -> Option<String> {
@@ -364,7 +313,7 @@ pub fn browse_dialog(pick_folder: bool) -> String {
                 "Chọn file"
             });
             let _ = dlg.SetTitle(PCWSTR(title.as_ptr()));
-            if dlg.Show(HWND::default()).is_err() {
+            if show_picker(&dlg, owner).is_err() {
                 return None;
             }
             let item = dlg.GetResult().ok()?;
@@ -382,16 +331,48 @@ pub fn browse_dialog(pick_folder: bool) -> String {
     .unwrap_or_default()
 }
 
+pub fn browse_pdf_files() -> Vec<String> {
+    let _guard = PICKER_LOCK.lock();
+    let owner = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as usize };
+    std::thread::spawn(move || unsafe {
+        use windows::Win32::UI::Shell::{FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST};
+        use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+        let com_ok = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let result = (|| -> Option<Vec<String>> {
+            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            dialog.SetOptions(dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST).ok()?;
+            let title = to_wide("Chọn file PDF (Ctrl / Shift để chọn nhiều file)");
+            dialog.SetTitle(PCWSTR(title.as_ptr())).ok()?;
+            let label = to_wide("PDF (*.pdf)");
+            let pattern = to_wide("*.pdf");
+            dialog.SetFileTypes(&[COMDLG_FILTERSPEC {pszName: PCWSTR(label.as_ptr()), pszSpec: PCWSTR(pattern.as_ptr())}]).ok()?;
+            show_picker(&dialog, owner).ok()?;
+            let items = dialog.GetResults().ok()?;
+            let mut paths = Vec::new();
+            for index in 0..items.GetCount().ok()? {
+                let item = items.GetItemAt(index).ok()?;
+                let raw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+                if let Ok(path) = raw.to_string() { paths.push(path); }
+                windows::Win32::System::Com::CoTaskMemFree(Some(raw.0 as *const _));
+            }
+            Some(paths)
+        })().unwrap_or_default();
+        if com_ok { CoUninitialize(); }
+        result
+    }).join().unwrap_or_default()
+}
+
 pub fn is_autostart_enabled() -> bool {
     unsafe {
         let sub = to_wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
-        let val = to_wide("VietNQFileBridge");
+        let val = to_wide("Tentamus Lab Assistant");
         let mut hkey = windows::Win32::System::Registry::HKEY::default();
         if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), 0, KEY_READ, &mut hkey).is_err() {
             return false;
         }
         let mut sz = 0u32;
-        let exists = RegQueryValueExW(hkey, PCWSTR(val.as_ptr()), None, None, None, Some(&mut sz)).is_ok();
+        let legacy = to_wide("VietNQFileBridge");
+        let exists = RegQueryValueExW(hkey, PCWSTR(val.as_ptr()), None, None, None, Some(&mut sz)).is_ok() || RegQueryValueExW(hkey, PCWSTR(legacy.as_ptr()), None, None, None, Some(&mut sz)).is_ok();
         let _ = RegCloseKey(hkey);
         exists
     }
@@ -400,20 +381,22 @@ pub fn is_autostart_enabled() -> bool {
 pub fn set_autostart(enable: bool) {
     unsafe {
         let sub = to_wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
-        let val = to_wide("VietNQFileBridge");
+        let val = to_wide("Tentamus Lab Assistant");
         let mut hkey = windows::Win32::System::Registry::HKEY::default();
         if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), 0, KEY_WRITE, &mut hkey).is_err() {
             return;
         }
         if enable {
             if let Ok(exe) = std::env::current_exe() {
-                let data = to_wide(&format!("\"{}\"", exe.display()));
+                let data = to_wide(&format!("\"{}\" --background", exe.display()));
                 let bytes = std::slice::from_raw_parts(data.as_ptr() as *const u8, data.len() * 2);
                 let _ = RegSetValueExW(hkey, PCWSTR(val.as_ptr()), 0, REG_SZ, Some(bytes));
             }
         } else {
             let _ = RegDeleteValueW(hkey, PCWSTR(val.as_ptr()));
         }
+        let legacy = to_wide("VietNQFileBridge");
+        let _ = RegDeleteValueW(hkey, PCWSTR(legacy.as_ptr()));
         let _ = RegCloseKey(hkey);
     }
 }

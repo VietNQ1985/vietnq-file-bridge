@@ -46,7 +46,7 @@ fn file_sig(actual_path: &Path) -> Option<(u64, u64)> {
         .modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
+        .map(|d| d.as_nanos().min(u64::MAX as u128) as u64)
         .unwrap_or(0);
     Some((meta.len(), mtime))
 }

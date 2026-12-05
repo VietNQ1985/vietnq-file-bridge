@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
-set "EXT_DIR=%~dp0VietNQ_Arito_Extension"
+set "EXT_DIR=%~dp0Tentamus_Lab_Assistant_Extension"
 echo %EXT_DIR%| clip
 echo =====================================================================
-echo   HUONG DAN CAI EXTENSION VIETNQ FILE TOOL LEN CHROME / EDGE
+echo   HUONG DAN CAI EXTENSION TENTAMUS LAB ASSISTANT LEN CHROME / EDGE
 echo =====================================================================
 echo.
 echo Da copy san duong dan thu muc Extension:
@@ -12,7 +12,7 @@ echo.
 echo   1. Bat "Developer mode" / "Che do danh cho nha phat trien" (goc tren phai).
 echo   2. Bam "Load unpacked" / "Tai tien ich da giai nen".
 echo   3. Nhan Ctrl+V dan duong dan -> bam "Select Folder".
-echo   (Hoac keo tha thu muc VietNQ_Arito_Extension vua mo vao trang Tien ich!)
+echo   (Hoac keo tha thu muc Tentamus_Lab_Assistant_Extension vua mo vao trang Tien ich!)
 echo.
 echo   Sau do F5 lai trang Arito!
 echo =====================================================================

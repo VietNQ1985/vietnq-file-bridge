@@ -1,0 +1,8 @@
+{
+  "DOCUMENT_TOKEN_RE": "(?<![A-Za-z0-9._/\\-()])([A-Za-z0-9][A-Za-z0-9._/\\-()]*\\d[A-Za-z0-9._/\\-()]*)(?![A-Za-z0-9._/\\-()])",
+  "DOCUMENT_STOP_RE": "(?:ngày|ngay|date|sample\\s*id|sample\\s*information|client'?s\\s*name|chỉ\\s*tiêu\\s*mẫu|chi\\s*tieu\\s*mau|thông\\s*tin\\s*mẫu|thong\\s*tin\\s*mau|analysis\\s*results|analysis\\s*method|method|mã\\s*số\\s*thuế|ma\\s*so\\s*thue|tax\\s*code|công\\s*ty|cong\\s*ty|company)",
+  "COMPANY_STOP_RE": "(?:địa\\s*chỉ|dia\\s*chi|address|sample|date|ngày|ngay|mã\\s*số\\s*thuế|ma\\s*so\\s*thue|tax\\s*code|sample\\s*information|thông\\s*tin\\s*mẫu|thong\\s*tin\\s*mau|sample\\s*id)",
+  "COMPANY_GENERIC_RE": "\\b(?:CONG\\s+TY|TNHH|MTV|MOT\\s+THANH\\s+VIEN|CO\\s+PHAN|CP|DNTN|DOANH\\s+NGHIEP\\s+TU\\s+NHAN|XUAT\\s+NHAP\\s+KHAU|XNK)\\b",
+  "VEHICLE_LABEL_RE": "(?:số\\s*xe\\s*/?\\s*truck\\s*plate\\s*number|số\\s*xe|truck\\s*plate\\s*number|vehicle\\s*(?:no\\.?|number)|bks|biển\\s*số(?:\\s*xe)?)",
+  "VEHICLE_CANDIDATE_RE": "(?<![A-Z0-9])\\d{2}\\s*[A-Z]{1,2}[\\s.-]*\\d{2,3}(?:[\\s.-]*\\d{2,3})?(?![A-Z0-9])"
+}

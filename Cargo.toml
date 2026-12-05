@@ -1,12 +1,20 @@
 [package]
 name = "vietnq-file-bridge"
-version = "4.4.1"
+version = "4.10.0"
 edition = "2021"
-description = "Tentamus Lab Assistant v4.2.0 by VietNQ - Hybrid Turbo OCR (Electronic PDF + Scan Vision + ISO 6346), Fast Win32 SMB/LNK viewer, Local VPN Cache, Gemini AI QA Audit, Dual-Monitor Sync & GitHub Auto-Update"
+description = "Tentamus Lab Assistant - Rust WebView, PDF v13, RustyFiles, Chrome/Edge and Arito"
 
 [[bin]]
-name = "VietNQFileBridge"
+name = "tentamus-lab-assistant"
 path = "src/main.rs"
+
+[[bin]]
+name = "tentamus-lab-assistant-launcher"
+path = "src/desktop_launcher.rs"
+
+[[bin]]
+name = "tentamus-lab-assistant-updater"
+path = "src/update_worker.rs"
 
 [dependencies]
 tiny_http = "0.12"
@@ -25,20 +33,36 @@ lopdf = { version = "0.38", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 anyhow = "1"
 uuid = { version = "1", features = ["v4"] }
+windows-core = "0.58"
 oxidize-pdf = { version = "5.5.7", default-features = false, features = ["compression", "signatures"] }
+libloading = "0.8"
+fancy-regex = "0.16"
+unicode-normalization = "0.1"
+webview2-com = "0.33.0"
+thiserror = "2"
+log = "0.4"
+calamine = { version = "0.39.0", default-features = false }
+quick-xml = "0.41"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [dependencies.windows]
 version = "0.58"
 features = [
+    "implement",
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
+    "Win32_System_Ole",
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_System_Registry",
     "Win32_Security",
     "Win32_System_Threading",
     "Win32_System_LibraryLoader",
+    "Win32_System_WinRT",
+    "Win32_System_IO",
+    "Win32_NetworkManagement_WNet",
+    "Win32_UI_HiDpi",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",

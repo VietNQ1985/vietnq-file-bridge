@@ -1,0 +1,99 @@
+{
+  "profile": "standard",
+  "max_pages": 1,
+  "ocr_language": "vie+eng",
+  "ocr_dpi": 130,
+  "ocr_top_ratio": 1.0,
+  "ocr_tesseract_config": "--psm 6",
+  "scan_workers": 2,
+  "scan_scope": "all",
+  "document_joiner": ", ",
+  "templates": {
+    "standard": "AR_{document_no}_{company}_FINAL",
+    "vehicle_report": "AR_{document_no}_{company}_{vehicle_no}_FINAL",
+    "customer_sample": "AR_{document_no}_{company}_{customer_sample_code}_FINAL"
+  },
+  "template": "AR_{document_no}_{company}_FINAL",
+  "no_vehicle_template": "AR_{document_no}_{company}_FINAL",
+  "no_customer_sample_template": "AR_{document_no}_{company}_FINAL",
+  "fallback_template": "{old_name}",
+  "company_remove_terms": [
+    "CONG TY CO PHAN CHE BIEN VA DICH VU",
+    "CONG TY TNHH KINH DOANH XUAT NHAP KHAU",
+    "CONG TY CO PHAN XUAT NHAP KHAU",
+    "CONG TY CO PHAN",
+    "CONG TY TNHH",
+    "CONG TY TRACH NHIEM HUU HAN",
+    "CONG TY",
+    "CO PHAN",
+    "TNHH MOT THANH VIEN",
+    "MOT THANH VIEN",
+    "TNHH",
+    "XUAT NHAP KHAU",
+    "DOANH NGHIEP TU NHAN",
+    "DNTN"
+  ],
+  "company_aliases": {},
+  "fields": {
+    "date": [
+      "(?:Ng\\u00e0y|Date)\\s*(?:/|:)?\\s*(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})",
+      "(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})"
+    ],
+    "document_no": [
+      "(?:Mã\\s*số\\s*PYC/\\s*Request\\s*No\\.|Báo\\s*cáo\\s*số\\s*/Report\\s*No\\.|Analysis\\s*Report\\s*No\\.|Test\\s*Report\\s*No\\.|Certificate\\s*No\\.|Report\\s*Number|Request\\s*No\\.|Báo\\s*cáo\\s*số|Report\\s*No\\.)\\s*[:\\-]?\\s*([A-Z0-9][^\\r\\n]{2,})"
+    ],
+    "tax_code": [
+      "(?:M\\u00e3 s\\u1ed1 thu\\u1ebf|MST|Tax\\s*code)\\s*[:\\-]?\\s*([0-9\\- ]{8,20})"
+    ],
+    "company": [
+      "(?:Tên\\s*khách\\s*hàng\\s*/\\s*Client[’']?s\\s*name|Client[’']?s\\s*name|Customer\\s*name|Tên\\s*khách\\s*hàng)[ \\t]*[:\\-]?[ \\t]*([^\\r\\n]{2,120})",
+      "(?:Công ty|CONG TY|Company)\\s*[:\\-]?\\s+([A-ZÀ-Ỹa-zà-ỹ0-9 .,&()\\\\-]{4,120})"
+    ],
+    "vehicle_no": [
+      "(?:S\\u1ed1\\s*xe\\s*/?\\s*Truck\\s*plate\\s*number|S\\u1ed1\\s*xe|Truck\\s*plate\\s*number|Vehicle\\s*(?:No\\.?|number)|BKS|Bi\\u1ec3n\\s*s\\u1ed1(?:\\s*xe)?)\\s*[:\\-]?\\s*([^\\r\\n]{4,30})"
+    ],
+    "customer_sample_code": [
+      "\\bTFR\\s*([A-Z0-9][A-Z0-9._/-]*)"
+    ]
+  },
+  "labels": {
+    "document_no": [
+      "Mã số PYC/ Request No.",
+      "Báo cáo số",
+      "Báo cáo số /Report No.",
+      "Request No.",
+      "Report No.",
+      "Analysis Report No.",
+      "Test Report No.",
+      "Certificate No.",
+      "Report Number"
+    ],
+    "company": [
+      "Tên khách hàng/Client's name",
+      "Tên khách hàng",
+      "Client's name",
+      "Customer name",
+      "Công ty",
+      "CONG TY",
+      "Company"
+    ],
+    "date": [
+      "Ngày",
+      "Date"
+    ],
+    "tax_code": [
+      "Mã số thuế",
+      "MST",
+      "Tax code"
+    ],
+    "vehicle_no": [
+      "Số xe/Truck plate number",
+      "Số xe",
+      "Truck plate number",
+      "Vehicle No.",
+      "Vehicle number",
+      "BKS",
+      "Biển số xe"
+    ]
+  }
+}

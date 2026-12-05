@@ -180,7 +180,7 @@
     const bar = document.createElement('div');
     bar.style.cssText = 'height:30px;display:flex;justify-content:space-between;align-items:center;padding:0 8px;cursor:move;touch-action:none;color:#fff;font:600 12.5px Segoe UI,sans-serif';
     const title = document.createElement('span');
-    title.textContent = 'VietNQ File Tool + Gemini AI (Extension · 127.0.0.1:47892)';
+    title.textContent = 'Tentamus Lab Assistant (Extension · 127.0.0.1:47892)';
 
     const btnWrap = document.createElement('div');
     btnWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
@@ -219,7 +219,7 @@
     };
 
     iframeEl = document.createElement('iframe');
-    iframeEl.title = 'VietNQ File Tool';
+    iframeEl.title = 'Tentamus Lab Assistant';
     iframeEl.style.cssText = 'display:block;width:100%;height:calc(100% - 30px);border:0;background:#f3f6fa';
     iframeEl.src = BRIDGE_ORIGIN + '/';
 
@@ -293,9 +293,19 @@
     return Boolean(document.querySelector('[id^="DIR_"][id*="m1a" i], [id^="DIR_"][id*="m7k" i]'));
   };
 
+  let desktopAvailable = false;
   const openMonitor2 = () => {
     pushSyncState(true);
     const url = isM1aOrDkknOpen() ? (BRIDGE_ORIGIN + '/?tab=m1a&sync=1') : (BRIDGE_ORIGIN + '/?sync=1');
+    if (desktopAvailable) {
+      fetch(BRIDGE_ORIGIN + '/api/desktop/open', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ view: isM1aOrDkknOpen() ? 'm1a' : 'search' })
+      }).then(r => r.json()).then(d => {
+        if (!d?.ok) { desktopAvailable = false; window.open(url, 'VietNQFileToolMonitor2', 'width=1360,height=860,resizable=yes,scrollbars=yes'); }
+      }).catch(() => { desktopAvailable = false; });
+      return;
+    }
     window.open(url, 'VietNQFileToolMonitor2', 'width=1360,height=860,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes');
   };
 
@@ -328,6 +338,7 @@
     }
   }
   fetch(BRIDGE_ORIGIN + '/api/ping').then(r => r.json()).then(d => {
+    desktopAvailable = Boolean(d?.ok && d.desktop);
     if (d && d.ok && d.openMode) applyOpenMode(d.openMode);
   }).catch(() => {});
 

@@ -1,0 +1,15 @@
+PDF processing and rules: VietNQ File Bridge Rust application.
+
+PDFium: Chromium PDFium project, BSD-style license and third-party notices
+included under licenses/pdfium-third-party. Windows x64 binary supplied by
+https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F8193
+SHA256: 7AF887B8D1644395B5B2F536C67E58C8901E6CD5D3AE78B6D1AA94E6CB92017F
+
+Tesseract OCR: Apache License 2.0, https://github.com/tesseract-ocr/tesseract
+Portable binaries and eng/vie/osd data retained from the owner's v13 package.
+Tesseract Windows build: https://github.com/UB-Mannheim/tesseract/wiki
+Leptonica: BSD 2-clause, http://www.leptonica.org/about-the-license.html
+The portable distribution also includes native dependencies from MSYS2.
+Their corresponding licenses and source are available through
+https://packages.msys2.org/ (match the DLL names and version information).
+These native PDF and OCR components do not include a Python interpreter.

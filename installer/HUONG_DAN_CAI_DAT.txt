@@ -1,25 +1,29 @@
-﻿=====================================================================
-  HƯỚNG DẪN CÀI ĐẶT & SỬ DỤNG VIETNQ FILE TOOL + GEMINI AI (v2.7)
+=====================================================================
+  HƯỚNG DẪN CÀI ĐẶT & SỬ DỤNG TENTAMUS LAB ASSISTANT (v4.10.0)
 =====================================================================
 
 1. CÀI ĐẶT NHANH (KHÔNG CẦN QUYỀN ADMIN — CHỈ LÀM 1 LẦN)
 ---------------------------------------------------------------------
-Bước 1: Giải nén file ZIP ra 1 thư mục bất kỳ.
-Bước 2: Nhấp đúp chạy file "1_Chay_Cai_Dat.bat".
+Bước 1: Tải file duy nhất "Tentamus_Lab_Assistant_v4.10.0_Lite_Setup.exe".
+Bước 2: Nhấp đúp Setup và cài bằng tài khoản Windows đang dùng.
+        Chọn thư mục lưu ứng dụng ở bước "Chọn thư mục cài đặt".
+        Mặc định: C:\Tentamus Lab Assistant; có thể chọn ổ/thư mục khác có quyền ghi.
+        Setup tạo Tentamus Lab Assistant.exe trên Desktop để mở ứng dụng.
         Phần mềm sẽ tự cài vào máy, tự bật khởi động cùng Windows,
-        tạo icon trên Desktop và hiện biểu tượng chữ V màu xanh lá
+        tạo icon trên Desktop và hiện logo Tentamus màu xanh lá
         ở khay hệ thống (góc phải dưới màn hình).
 Bước 3: Cài Extension vào Chrome hoặc Edge (chỉ làm 1 lần):
-        - Trên trang Tiện ích vừa mở (chrome://extensions hoặc edge://extensions),
+        - Mở trang Tiện ích (chrome://extensions hoặc edge://extensions),
           gạt bật "Chế độ dành cho nhà phát triển" (Developer mode) ở góc trên phải.
-        - Bấm "Tải tiện ích đã giải nén" (Load unpacked) -> nhấn Ctrl+V -> Select Folder.
-        - (Hoặc kéo thả thẳng thư mục VietNQ_Arito_Extension vào trang Tiện ích).
+        - Bấm "Tải tiện ích đã giải nén" (Load unpacked) và chọn thư mục:
+          <Thư mục đã chọn>\Tentamus_Lab_Assistant_Extension
+        - (Hoặc kéo thả thẳng thư mục Tentamus_Lab_Assistant_Extension vào trang Tiện ích).
         - Bấm F5 tải lại trang Arito là xong!
 
 2. CẤU HÌNH LẦN ĐẦU (FOLDER MẪU & GEMINI API KEY)
 ---------------------------------------------------------------------
-- Nhấp đúp vào biểu tượng chữ V màu xanh lá dưới khay hệ thống
-  (hoặc nhấp đúp icon "VietNQ File Tool (Cau hinh)" trên Desktop).
+- Nhấp đúp vào logo Tentamus màu xanh lá dưới khay hệ thống
+  (hoặc nhấp đúp icon "Tentamus Lab Assistant.exe" trên Desktop).
 - Tab "Cài đặt chung":
   + Chọn "Thư mục Folder mẫu" (vd: Y:\Sample Code 2026\26-000014\SG-LSG-VS).
   + Dán Gemini API Key (lấy miễn phí tại https://aistudio.google.com/apikey).
@@ -42,9 +46,14 @@ sẽ tự hiện 2 nút:
 4. CẬP NHẬT BẢN MỚI TỰ ĐỘNG QUA GITHUB
 ---------------------------------------------------------------------
 - Kho mã nguồn & bản phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
-- Nhấp đúp biểu tượng chữ V xanh dưới khay hệ thống -> Tab "Cài Extension & Cập nhật"
+- Nhấp đúp logo Tentamus màu xanh dưới khay hệ thống -> Tab "Cài Extension & Cập nhật"
   -> bấm "Kiểm tra cập nhật" -> nếu có bản mới, bấm "Tải & Cài bản mới ngay".
 - Mọi cấu hình cũ (Folder mẫu, API Key, 3 Prompt) được giữ nguyên tự động.
+- Setup tự cập nhật extension tại đường dẫn Chrome/Edge đang nạp, giữ nguyên ID;
+  không cần chọn lại thư mục sau mỗi lần nâng cấp.
+- Khi nâng từ bản cũ chưa có cơ chế tự cập nhật, mở popup extension hoặc khởi động
+  lại trình duyệt một lần. Từ lần sau, extension tự nhận bản mới sau khi Setup xong.
+- Lưu công việc đang làm rồi F5 trang Arito để nhận mã mới.
 
 5. LƯU Ý & MIỄN TRỪ TRÁCH NHIỆM VỀ KẾT QUẢ AI
 ---------------------------------------------------------------------
@@ -53,3 +62,38 @@ mang tính chất hỗ trợ tham khảo và có thể xảy ra sai sót (đặc
 chữ viết tay mờ, ký hiệu lạ hoặc bảng nhiều cột). Người sử dụng có trách
 nhiệm tự kiểm tra, đối chiếu lại với hồ sơ/sổ kiểm nghiệm gốc trước khi
 lưu hoặc phê duyệt kết quả trên hệ thống Arito ERP.
+
+
+BO SUNG v4.10.0 - RUSTYFILES, SETUP MOT FILE, GIU GIAO DIEN v13 VA ARITO
+0. Mo Tentamus Lab Assistant.exe: giao dien v13 nam trong cua so EXE, khong can mo tab Chrome.
+   Dong cua so se an vao khay; Bridge van chay nen cho tien ich Arito.
+   Nhan dup EXE/logo Tentamus de hien lai cua so dang lam.
+   Tat hoan toan bang menu khay > Thoat.
+   Windows startup dung --background; co the mo rieng --tab=rename/settings/m1a.
+   Ban Lite khong gop WebView2 Runtime. May da co thi dung ngay.
+   Neu thieu Runtime, Setup tu tai va cai tu Microsoft (can Internet).
+   Chi ban Full duoc build rieng moi kem Runtime offline.
+   Cai extension Chrome/Edge de dung day du lien ket Arito; cong cu PDF trong EXE chay doc lap.
+   Setup cap nhat thu muc extension da nap, giu ID; khong can chon lai thu muc.
+   Tu ban cu: mo popup extension/khoi dong lai trinh duyet mot lan; luu cong viec roi F5 Arito.
+   CSV xuat tu EXE luu vao Downloads cua Windows; khong bat bang tai xuong che giao dien.
+1. Mo http://127.0.0.1:47892/ > Cong cu PDF > Doi ten PDF tu dong.
+2. Chon thu muc hoac chon nhieu PDF, chon Nhom bao cao, bam Quet.
+3. Bam dong ket qua de xem PDF ben phai va nap du lieu vao phan chinh sua.
+4. Sua du lieu, Tao lai ten, Ap dung sua; bam Doi ten cac dong da chon / san sang.
+5. Sua rules, luu cai dat, xuat CSV va Hoan tac ngay tren trang.
+Bo xu ly Rust + PDFium/Tesseract native; bo cai khong chua Python.
+Khi nang cap, runtime cu duoc don va rules da sua duoc giu nguyen.
+Giu nguyen thu muc PDFRenamer canh Tentamus Lab Assistant.exe.
+
+File duoc hien dan khi doc folder va tim PDF; shortcut/OCR cap nhat tung dong.
+Doi folder se huy luot cu. Nut Quet chuyen thanh Dung quet trong luc xu ly PDF.
+Chi doi ten sau khi quet xong va kiem tra ten trung trong toan bo danh sach.
+
+NEU CAI DAT LOI TREN CLIENT:
+- Setup dung va ghi dung buoc/file bi loi, khong bao thanh cong khi EXE chua chay.
+- Log nam tai: %LOCALAPPDATA%\VietNQFileTool-SetupLogs
+- Neu Access is denied hoac file bien mat, gui log cho IT kiem tra quyen ghi va
+  chinh sach bao ve tren may client. Setup khong tu thay doi chinh sach bao ve.
+- Khong can chay bang tai khoan quan tri khac; moi tai khoan Windows co thu muc
+  LocalAppData rieng. Cau hinh va rules cu duoc giu khi nang cap cung tai khoan.

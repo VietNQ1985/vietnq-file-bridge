@@ -1,11 +1,11 @@
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const PORT: u16 = 47892;
-pub const APP_VERSION: &str = "4.4.1";
+pub const APP_VERSION: &str = "4.10.0";
 pub const APP_COPYRIGHT: &str = "© 2026 VietNQ · Tentamus Vietnam";
 pub const DEFAULT_TEMPLATE_FOLDER: &str = r"Z:\Sample Code 2026\26-000006\SG-LSG-HL";
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
@@ -34,6 +34,9 @@ pub fn read_ini(key: &str) -> String {
     let Ok(raw) = fs::read_to_string(&path) else {
         return String::new();
     };
+    read_value(&raw,key)
+}
+pub fn read_value(raw:&str,key:&str)->String{
     let content = raw.trim_start_matches('\u{feff}');
     let prefix = format!("{}=", key.to_ascii_lowercase());
     for line in content.lines() {
@@ -44,35 +47,83 @@ pub fn read_ini(key: &str) -> String {
     }
     String::new()
 }
+pub fn snapshot_bundle(path:&Path,rules_path:&Path)->Result<(Option<Vec<u8>>,Option<Vec<u8>>),String>{
+    let _guard=lock().lock();
+    Ok((optional_bytes(path)?,optional_bytes(rules_path)?))
+}
 
 pub fn write_ini(key: &str, value: &str) {
-    let _g = lock().lock();
-    let path = config_path();
-    let mut lines: Vec<String> = match fs::read_to_string(&path) {
-        Ok(raw) => raw
-            .trim_start_matches('\u{feff}')
-            .lines()
-            .map(|s| s.trim_end_matches('\r').to_string())
-            .collect(),
-        Err(_) => vec!["[Settings]".to_string()],
-    };
-    if lines.is_empty() {
-        lines.push("[Settings]".to_string());
+    if let Err(error) = update_ini(&[(key.into(), value.into())]) {
+        crate::app_log::event("ERROR", "config_save_failed", serde_json::json!({"error":error}));
     }
-    let prefix = format!("{}=", key.to_ascii_lowercase());
-    let mut found = false;
-    for line in &mut lines {
-        if line.to_ascii_lowercase().starts_with(&prefix) {
-            *line = format!("{}={}", key, value);
-            found = true;
-            break;
+}
+
+pub fn update_ini(updates: &[(String, String)]) -> Result<(), String> {
+    save_bundle(&config_path(), updates, None)
+}
+
+fn optional_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+fn prepare_ini(previous: Option<&[u8]>, updates: &[(String, String)]) -> Result<Vec<u8>, String> {
+    let raw = std::str::from_utf8(previous.unwrap_or_default()).map_err(|_| "config.ini không phải UTF-8.")?;
+    let mut lines: Vec<String> = raw.trim_start_matches('\u{feff}').lines().map(|s| s.trim_end_matches('\r').to_owned()).collect();
+    if lines.is_empty() { lines.push("[Settings]".into()); }
+    for (key, value) in updates {
+        if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || value.contains(['\r','\n','\0']) {
+            return Err(format!("Giá trị cấu hình {key} không hợp lệ."));
+        }
+        let prefix = format!("{}=", key.to_ascii_lowercase());
+        let first = lines.iter().position(|s| s.to_ascii_lowercase().starts_with(&prefix));
+        lines.retain(|s| !s.to_ascii_lowercase().starts_with(&prefix));
+        lines.insert(first.unwrap_or(lines.len()).min(lines.len()), format!("{key}={value}"));
+    }
+    Ok(format!("\u{feff}{}\r\n", lines.join("\r\n")).into_bytes())
+}
+
+/// Validate and back up both files before committing. A failed rules write
+/// restores the exact prior INI bytes; all writers share this lock.
+pub fn save_bundle(path: &Path, updates: &[(String, String)], rules: Option<(&Path, &[u8])>) -> Result<(), String> {
+    let _guard = lock().lock();
+    save_bundle_locked(path,updates,rules)
+}
+pub fn patch_rules(path:&Path, updates:&[(String,String)], rules_path:&Path, transform:impl FnOnce(Option<&[u8]>)->Result<Vec<u8>,String>) -> Result<(),String> {
+    let _guard=lock().lock();
+    let current=optional_bytes(rules_path)?;
+    let next=transform(current.as_deref())?;
+    save_bundle_locked(path,updates,Some((rules_path,&next)))
+}
+fn save_bundle_locked(path:&Path, updates:&[(String,String)], rules:Option<(&Path,&[u8])>) -> Result<(),String> {
+    let before = optional_bytes(path)?;
+    let next = prepare_ini(before.as_deref(), updates)?;
+    let old_rules = match rules { Some((path, _)) => optional_bytes(path)?, None => None };
+    if !updates.is_empty() {
+        if let Some(bytes) = &before { crate::storage::atomic_write(&path.with_extension("ini.bak"), bytes)?; }
+    }
+    if let (Some((path, _)), Some(bytes)) = (rules, old_rules.as_ref()) {
+        crate::storage::atomic_write(&path.with_extension("json.bak"), bytes)?;
+    }
+    if !updates.is_empty() { crate::storage::atomic_write(path, &next)?; }
+    if let Some((rules_path, bytes)) = rules {
+        if let Err(error) = crate::storage::atomic_write(rules_path, bytes) {
+            if !updates.is_empty() {
+                let rollback = match before { Some(bytes) => crate::storage::atomic_write(path, &bytes), None => fs::remove_file(path).map_err(|e| e.to_string()) };
+                if let Err(restore_error) = rollback {
+                    crate::app_log::event("ERROR", "config_rollback_failed", serde_json::json!({"error":restore_error}));
+                    return Err(format!("Không ghi được rules ({error}); phục hồi config lỗi ({restore_error}). Dùng bản .bak để phục hồi."));
+                }
+            }
+            return Err(format!("Không ghi được rules; đã giữ cấu hình cũ: {error}"));
         }
     }
-    if !found {
-        lines.push(format!("{}={}", key, value));
+    for (key, value) in updates {
+        if key.eq_ignore_ascii_case("GeminiApiKey") { crate::app_log::register_secret(value); }
     }
-    let out = format!("\u{feff}{}\r\n", lines.join("\r\n"));
-    let _ = fs::write(&path, out.as_bytes());
+    Ok(())
 }
 
 pub fn get_template_folder() -> String {

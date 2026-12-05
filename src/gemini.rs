@@ -1,4 +1,4 @@
-use crate::{config, file_cache, win_fs};
+use crate::{config, document_input, file_cache, win_fs};
 use base64::Engine;
 use parking_lot::Mutex;
 use regex::Regex;
@@ -18,6 +18,8 @@ struct ModelCache {
 }
 
 static MODEL_CACHE: OnceLock<Mutex<ModelCache>> = OnceLock::new();
+#[cfg(test)]
+thread_local! { static DENY_NETWORK:std::cell::Cell<bool>=const{std::cell::Cell::new(false)}; }
 
 fn mcache() -> &'static Mutex<ModelCache> {
     MODEL_CACHE.get_or_init(|| {
@@ -81,7 +83,7 @@ pub fn get_ocr_cache_path(actual_path: &Path) -> Option<PathBuf> {
         .modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
+        .map(|d| d.as_nanos())
         .unwrap_or(0);
     let sig = format!(
         "{}|{}|{}",
@@ -98,17 +100,95 @@ pub fn get_ocr_cache_path(actual_path: &Path) -> Option<PathBuf> {
 }
 
 fn is_inline_binary_ext(ext: &str) -> bool {
-    matches!(
-        ext,
-        "pdf" | "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp"
-    )
+    document_input::is_binary(ext)
 }
 
-fn is_plain_text_ext(ext: &str) -> bool {
-    matches!(
-        ext,
-        "txt" | "csv" | "tsv" | "json" | "xml" | "log" | "md" | "ini" | "html"
-    )
+fn source_key(path: &str) -> String {
+    format!("{:x}", Sha256::digest(path.trim().replace('/', "\\").to_lowercase().as_bytes()))
+}
+
+fn read_cached_text(path: &Path) -> Option<String> {
+    let size = fs::metadata(path).ok()?.len();
+    if size == 0 || size > 2 * 1024 * 1024 { return None; }
+    document_input::nonempty_text(&fs::read_to_string(path).ok()?).ok()
+}
+pub fn has_text_cache(path:&Path)->bool { read_cached_text(path).is_some() }
+pub fn forget_snapshot(requested:&str) {
+    let actual=win_fs::resolve_actual_path(requested);
+    for alias in [requested.to_string(),actual.to_string_lossy().into_owned()] {
+        let _=fs::remove_file(ocr_cache_dir().join(format!("source-{}.json",source_key(&alias))));
+    }
+}
+
+// This receipt links a path to the exact last verified text snapshot. It permits
+// an offline cache without guessing which document a random .txt cache belongs to.
+fn remember_snapshot(requested: &str, actual: &Path, cache: &Path) {
+    let Some(text) = read_cached_text(cache) else { return; };
+    let receipt = json!({"version":1,"cacheFile":cache.file_name().unwrap_or_default().to_string_lossy(),
+        "textHash":format!("{:x}",Sha256::digest(text.as_bytes())),
+        "name":actual.file_name().unwrap_or_default().to_string_lossy(),
+        "savedAt":chrono::Utc::now().to_rfc3339()});
+    let Ok(bytes) = serde_json::to_vec(&receipt) else { return; };
+    for alias in [requested.to_string(), actual.to_string_lossy().into_owned()] {
+        let path=ocr_cache_dir().join(format!("source-{}.json",source_key(&alias)));
+        let _=crate::storage::atomic_write(&path,&bytes);
+    }
+}
+
+fn offline_snapshot(requested: &str) -> Option<(String,String,String)> {
+    let path=ocr_cache_dir().join(format!("source-{}.json",source_key(requested)));
+    if fs::metadata(&path).ok()?.len()>4096 { return None; }
+    let receipt:Value=serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    if receipt["version"]!=1 { return None; }
+    let name=receipt["cacheFile"].as_str()?;
+    if !Regex::new(r"^[a-f0-9]{16}\.txt$").unwrap().is_match(name) { return None; }
+    let text=read_cached_text(&ocr_cache_dir().join(name))?;
+    if format!("{:x}",Sha256::digest(text.as_bytes()))!=receipt["textHash"].as_str()? { return None; }
+    Some((text,receipt["name"].as_str()?.to_string(),receipt["savedAt"].as_str()?.to_string()))
+}
+
+fn cache_text(requested: &str, actual: &Path, text: &str) {
+    if let Some(path)=get_ocr_cache_path(actual) {
+        if crate::storage::atomic_write(&path,text.as_bytes()).is_ok() { remember_snapshot(requested,actual,&path); }
+    }
+}
+
+pub fn input_status(body: &Value) -> Value {
+    let requested=body["filePath"].as_str().unwrap_or("").trim();
+    let preview=body["extractedText"].as_str().unwrap_or("");
+    let force=body["forceRescan"].as_bool().unwrap_or(false);
+    let use_cache=body["useCache"].as_bool().unwrap_or(true) && !force;
+    let result:Result<Value,String>=(|| {
+        if requested.is_empty() {
+            if body["fileName"].as_str().unwrap_or("").trim().is_empty() { return Err("Chưa chọn file và không có cache tài liệu để phân tích.".into()); }
+            document_input::nonempty_text(preview)?;
+            return Ok(json!({"source":"preview-text","cached":false,"resolvedName":body["fileName"]}));
+        }
+        let actual=win_fs::resolve_actual_path(requested);
+        if !actual.is_file() || document_input::extension(&actual)=="lnk" {
+            if use_cache {
+                if let Some((_,name,saved))=offline_snapshot(requested) { return Ok(json!({"source":"offline-cache","cached":true,"resolvedName":name,"savedAt":saved})); }
+            }
+            return Err("Không đọc được file gốc và không có cache hợp lệ của file này. Kiểm tra đường dẫn, quyền đọc hoặc ổ mạng; chưa gọi Gemini.".into());
+        }
+        let name=actual.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if use_cache {
+            if let Some(path)=get_ocr_cache_path(&actual) {
+                if let Some(text)=read_cached_text(&path) {
+                    remember_snapshot(requested,&actual,&path);
+                    return Ok(json!({"source":"cache","cached":true,"resolvedName":name,"chars":text.chars().count()}));
+                }
+            }
+        }
+        let bytes=document_input::read_bytes(&actual)?;
+        let ext=document_input::extension(&actual);
+        if is_inline_binary_ext(&ext) {document_input::validate_binary(&ext,&bytes)?;}else{document_input::read_text(&actual,&bytes)?;}
+        Ok(json!({"source":"file","cached":false,"resolvedName":name,"bytes":bytes.len(),"kind":if document_input::is_office(&ext){"office"}else if is_inline_binary_ext(&ext){"document"}else{"text"}}))
+    })();
+    match result {
+        Ok(mut value)=>{value["ok"]=json!(true);value["usable"]=json!(true);value}
+        Err(error)=>json!({"ok":false,"usable":false,"inputUnavailable":true,"error":error})
+    }
 }
 
 pub fn mime_for_ext(ext: &str) -> &'static str {
@@ -130,6 +210,8 @@ pub fn mime_for_ext(ext: &str) -> &'static str {
 }
 
 fn http_json(method: &str, url: &str, body: Option<&Value>, timeout_secs: u64) -> Result<Value, String> {
+    #[cfg(test)]
+    DENY_NETWORK.with(|deny|assert!(!deny.get(),"A document validation test tried to call Gemini"));
     let req = if method == "POST" {
         ureq::post(url)
     } else {
@@ -409,12 +491,7 @@ pub fn ensure_binary_cached(
     let cache_path = get_ocr_cache_path(actual_path);
     if !force_rescan {
         if let Some(cp) = &cache_path {
-            if let Ok(txt) = fs::read_to_string(cp) {
-                let clean = txt.trim_start_matches('\u{feff}').trim();
-                if !clean.is_empty() {
-                    return Ok((clean.to_string(), true, String::new()));
-                }
-            }
+            if let Some(text)=read_cached_text(cp) {return Ok((text,true,String::new()));}
         }
     }
 
@@ -428,12 +505,13 @@ pub fn ensure_binary_cached(
         ));
     }
 
-    let bytes = fs::read(&local_path).map_err(|e| format!("Lỗi đọc file: {}", e))?;
+    let bytes = document_input::read_bytes(&local_path)?;
     let ext = actual_path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+    document_input::validate_binary(&ext,&bytes)?;
 
     // Hybrid Tier 1 (<50ms, 100% exact, 0 tokens): pure electronic PDF text extraction!
     // Scanned/handwritten PDFs automatically return None and go straight to Gemini Vision.
@@ -475,6 +553,7 @@ pub fn ensure_binary_cached(
             let _ = fs::write(cp, format!("\u{feff}{}", extracted));
         }
     }
+    let extracted=document_input::nonempty_text(&extracted)?;
     Ok((extracted, false, used_model))
 }
 
@@ -488,6 +567,12 @@ pub fn get_document_text(
 ) -> Result<(Option<String>, String, bool), String> {
     if !file_path.trim().is_empty() {
         let actual = win_fs::resolve_actual_path(file_path);
+        if !actual.is_file() || document_input::extension(&actual)=="lnk" {
+            if use_cache && !force_rescan {
+                if let Some((text,name,_))=offline_snapshot(file_path) { return Ok((Some(text),name,true)); }
+            }
+            return Err("Không đọc được file gốc và không có cache hợp lệ của file này; chưa gọi Gemini.".into());
+        }
         if actual.is_file() {
             let fname = actual
                 .file_name()
@@ -498,30 +583,41 @@ pub fn get_document_text(
                 .and_then(|e| e.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
+            if use_cache && !force_rescan {
+                if let Some(cp)=get_ocr_cache_path(&actual) {
+                    if let Some(text)=read_cached_text(&cp) {
+                        remember_snapshot(file_path,&actual,&cp);
+                        return Ok((Some(text),fname,true));
+                    }
+                }
+            }
             if is_inline_binary_ext(&ext) {
                 if use_cache {
                     let (txt, from_cache, _) =
                         ensure_binary_cached(api_key, requested_model, &actual, force_rescan)?;
+                    let txt=document_input::nonempty_text(&txt)?;
+                    cache_text(file_path,&actual,&txt);
                     return Ok((Some(txt), fname, from_cache));
                 }
                 return Ok((None, fname, false));
             }
-            if is_plain_text_ext(&ext) {
-                let (local_p, _) = file_cache::get_or_cache(&actual);
-                let txt = fs::read_to_string(&local_p).unwrap_or_default();
-                let clipped: String = txt.chars().take(120_000).collect();
-                return Ok((Some(clipped), fname, false));
-            }
+            let (local_p, _) = file_cache::get_or_cache(&actual);
+            let bytes=document_input::read_bytes(&local_p)?;
+            let text=document_input::read_text(&actual,&bytes)?;
+            if use_cache { cache_text(file_path,&actual,&text); }
+            return Ok((Some(text),fname,false));
         }
     }
     if !extracted_text.trim().is_empty() {
         let clipped: String = extracted_text.chars().take(120_000).collect();
         return Ok((Some(clipped), String::new(), false));
     }
-    Ok((Some(String::new()), String::new(), false))
+    Err("Chưa chọn file và không có cache tài liệu để phân tích.".into())
 }
 
 pub fn handle_ask(body: &Value) -> Value {
+    let input=input_status(body);
+    if input["ok"]!=true { return input; }
     let api_key = config::read_ini("GeminiApiKey");
     if api_key.trim().is_empty() {
         return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key." });
@@ -553,7 +649,7 @@ pub fn handle_ask(body: &Value) -> Value {
                     user_parts.push(json!({
                         "text": format!("[Nội dung tài liệu: {}]\n{}", if resolved_name.is_empty() { "File đang xem" } else { &resolved_name }, doc_text)
                     }));
-                }
+                } else { return json!({"ok":false,"inputUnavailable":true,"error":"File hoặc cache không có nội dung; chưa gọi Gemini."}); }
             }
             Ok((None, rname, _)) => {
                 if !rname.is_empty() {
@@ -561,8 +657,8 @@ pub fn handle_ask(body: &Value) -> Value {
                 }
                 let actual = win_fs::resolve_actual_path(file_path);
                 let (local_p, _) = file_cache::get_or_cache(&actual);
-                match fs::read(&local_p) {
-                    Ok(bytes) if bytes.len() <= 18 * 1024 * 1024 => {
+                match document_input::read_bytes(&local_p) {
+                    Ok(bytes) => {
                         let ext = actual.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
                         let mime = mime_for_ext(&ext).split(';').next().unwrap_or("application/octet-stream");
                         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
@@ -608,6 +704,7 @@ pub fn handle_ask(body: &Value) -> Value {
             "model": used_model,
             "resolvedFileName": resolved_name,
             "fromCache": from_cache,
+            "inputSource": input["source"],
             "text": reply
         }),
         Err(e) => json!({ "ok": false, "error": e }),
@@ -636,6 +733,8 @@ fn parse_json_array_lenient(raw: &str) -> Value {
 }
 
 pub fn handle_extract_grid(body: &Value) -> Value {
+    let input=input_status(body);
+    if input["ok"]!=true { return input; }
     let api_key = config::read_ini("GeminiApiKey");
     if api_key.trim().is_empty() {
         return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key." });
@@ -686,6 +785,7 @@ Trả về DUY NHẤT mảng JSON hợp lệ:\n\
             "model": used_model,
             "resolvedFileName": resolved_name,
             "fromCache": from_cache,
+            "inputSource":input["source"],
             "items": parse_json_array_lenient(&raw)
         }),
         Err(e) => json!({ "ok": false, "error": e }),
@@ -753,14 +853,6 @@ pub fn handle_batch_audit(body: &Value) -> Value {
             } else {
                 PathBuf::from(&f.path)
             };
-            let ext = actual
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            if !is_inline_binary_ext(&ext) && !is_plain_text_ext(&ext) {
-                continue;
-            }
             if !actual.is_file() {
                 continue;
             }
@@ -777,10 +869,14 @@ pub fn handle_batch_audit(body: &Value) -> Value {
     }
 
     // Cap to 8 unique files per batch to stay fast
-    let unique_files: Vec<(PathBuf, Vec<Value>)> = file_to_rows.into_values().take(8).collect();
+    let mut discovered_files:Vec<(PathBuf,Vec<Value>)>=file_to_rows.into_values().collect();
+    discovered_files.sort_by_cached_key(|(path,_)|path.to_string_lossy().to_lowercase());
+    let limit_reached=discovered_files.len()>8;
+    let unique_files: Vec<(PathBuf, Vec<Value>)> = discovered_files.into_iter().take(8).collect();
     let mut findings: Vec<Value> = Vec::new();
     let mut scanned_files: Vec<String> = Vec::new();
     let mut used_model = String::new();
+    let mut file_errors:Vec<Value>=Vec::new();
 
     for (actual_path, file_rows) in unique_files {
         let fname = actual_path
@@ -788,12 +884,11 @@ pub fn handle_batch_audit(body: &Value) -> Value {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let path_str = actual_path.to_string_lossy().into_owned();
-        let Ok((Some(doc_text), _, from_cache)) =
-            get_document_text(&api_key, requested_model, &path_str, "", true, false)
-        else {
-            continue;
+        let (doc_text,from_cache)=match get_document_text(&api_key,requested_model,&path_str,"",true,false) {
+            Ok((Some(text),_,cached)) if !text.trim().is_empty()=>(text,cached),
+            Err(error)=>{file_errors.push(json!({"fileName":fname,"error":error}));continue;}
+            _=>{file_errors.push(json!({"fileName":fname,"error":"File không có nội dung đọc được."}));continue;}
         };
-        scanned_files.push(format!("{}{}", fname, if from_cache { " (cache)" } else { "" }));
 
         let audit_prompt = format!(
             "Bạn là QA đối chiếu kết quả kiểm nghiệm hàng loạt cho Arito ERP.\n\
@@ -811,8 +906,10 @@ Trả về DUY NHẤT mảng JSON:\n\
             "contents": [{ "role": "user", "parts": [{ "text": audit_prompt }] }],
             "generationConfig": { "responseMimeType": "application/json", "temperature": 0.1 }
         });
-        if let Ok((raw, m)) = call_with_fallback(&api_key, requested_model, &payload) {
+        match call_with_fallback(&api_key, requested_model, &payload) {
+          Ok((raw,m))=>{
             used_model = m;
+            scanned_files.push(format!("{}{}", fname, if from_cache { " (cache)" } else { "" }));
             if let Some(arr) = parse_json_array_lenient(&raw).as_array() {
                 for mut item in arr.clone() {
                     if let Some(obj) = item.as_object_mut() {
@@ -822,9 +919,14 @@ Trả về DUY NHẤT mảng JSON:\n\
                     findings.push(item);
                 }
             }
+          }
+          Err(error)=>file_errors.push(json!({"fileName":fname,"error":error})),
         }
     }
 
+    if scanned_files.is_empty() {
+        return json!({"ok":false,"inputUnavailable":true,"error":"Không có file/cache đọc và đối chiếu được; chưa có kết quả soát lỗi.","fileErrors":file_errors,"missingSamples":sample_missing_files});
+    }
     let mismatch_count = findings
         .iter()
         .filter(|f| {
@@ -840,6 +942,10 @@ Trả về DUY NHẤT mảng JSON:\n\
         "ok": true,
         "model": used_model,
         "scannedFiles": scanned_files,
+        "partial":limit_reached||!file_errors.is_empty()||!sample_missing_files.is_empty(),
+        "limitReached":limit_reached,
+        "fileLimit":8,
+        "fileErrors":file_errors,
         "missingSamples": sample_missing_files,
         "totalChecked": findings.len(),
         "mismatchCount": mismatch_count,
@@ -892,33 +998,23 @@ pub fn handle_compare_sample(body: &Value) -> Value {
         } else {
             PathBuf::from(&f.path)
         };
-        let ext = actual
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if !is_inline_binary_ext(&ext) && !is_plain_text_ext(&ext) {
-            continue;
-        }
         if !actual.is_file() {
             continue;
         }
         let key = actual.to_string_lossy().to_lowercase();
         if seen_paths.insert(key) {
-            unique_files.push(actual);
-            if unique_files.len() >= 10 {
-                break;
-            }
+            if unique_files.len()<10 {unique_files.push(actual);}
         }
     }
 
     if unique_files.is_empty() {
-        return json!({ "ok": false, "error": format!("Thư mục mẫu {} không có file PDF/ảnh/text nào để đối chiếu.", code) });
+        return json!({ "ok": false,"inputUnavailable":true, "error": format!("Thư mục mẫu {} không có tài liệu đọc được để đối chiếu.", code) });
     }
 
     let mut combined_docs = String::new();
     let mut scanned_names: Vec<String> = Vec::new();
     let mut cache_hits = 0usize;
+    let mut file_errors:Vec<Value>=Vec::new();
 
     for (idx, actual) in unique_files.iter().enumerate() {
         let fname = actual
@@ -935,12 +1031,13 @@ pub fn handle_compare_sample(body: &Value) -> Value {
                 let clipped: String = doc_text.chars().take(45_000).collect();
                 combined_docs.push_str(&format!("\n\n========== [FILE {}: {}] ==========\n{}", idx + 1, fname, clipped));
             }
-            _ => {}
+            Err(error)=>file_errors.push(json!({"fileName":fname,"error":error})),
+            _=>file_errors.push(json!({"fileName":fname,"error":"Không có nội dung đọc được."})),
         }
     }
 
     if combined_docs.trim().is_empty() {
-        return json!({ "ok": false, "error": "Không đọc được nội dung từ các file trong thư mục mẫu." });
+        return json!({ "ok": false,"inputUnavailable":true,"fileErrors":file_errors, "error": "Không đọc được nội dung từ các file trong thư mục mẫu; không gọi Gemini đối chiếu." });
     }
 
     let base_compare_rule = if !custom_prompt.is_empty() {
@@ -984,6 +1081,10 @@ BỔ SUNG KHI ĐỐI CHIẾU NHIỀU FILE:\n\
             "ok": true,
             "model": used_model,
             "fileCount": scanned_names.len(),
+            "partial":seen_paths.len()>10||!file_errors.is_empty(),
+            "limitReached":seen_paths.len()>10,
+            "fileLimit":10,
+            "fileErrors":file_errors,
             "cacheHits": cache_hits,
             "scannedFiles": scanned_names,
             "text": reply
@@ -1092,5 +1193,52 @@ pub fn handle_raw_generate(body: &Value) -> Value {
             json!({ "ok": true, "model": model, "payload": resp })
         }
         Err(e) => json!({ "ok": false, "model": model, "error": e }),
+    }
+}
+#[cfg(test)]
+mod document_guard_tests {
+    use super::*;
+    struct Offline;
+    impl Offline { fn new()->Self {DENY_NETWORK.with(|deny|deny.set(true));Self} }
+    impl Drop for Offline {fn drop(&mut self){DENY_NETWORK.with(|deny|deny.set(false));}}
+    #[test]
+    fn no_document_empty_file_and_bad_cache_never_call_gemini() {
+        let _offline=Offline::new();
+        let folder=std::env::temp_dir().join(format!("tentamus-input-{}",uuid::Uuid::new_v4()));fs::create_dir_all(&folder).unwrap();
+        let missing=folder.join("gone.xlsx").to_string_lossy().into_owned();
+        for body in [json!({"prompt":"Tóm tắt", "rowInfoText":"Arito row only", "history":[{"role":"model","text":"Old document"}]}),json!({"prompt":"Tóm tắt","filePath":missing,"fileName":"gone.xlsx","extractedText":"Stale text"})] {
+            assert_eq!(handle_ask(&body)["inputUnavailable"],true);
+            assert_eq!(handle_extract_grid(&body)["inputUnavailable"],true);
+        }
+        let blank=folder.join("blank.txt");fs::write(&blank,"   ").unwrap();
+        let cache=get_ocr_cache_path(&blank).unwrap();fs::write(&cache,"\u{feff} \r\n").unwrap();
+        assert!(!has_text_cache(&cache));
+        assert_eq!(input_status(&json!({"filePath":blank}))["usable"],false);
+        assert!(get_document_text("TEST-ONLY","test-model",blank.to_str().unwrap(),"",true,false).is_err());
+        let renamed=folder.join("not-a-pdf.pdf");fs::write(&renamed,b"not a PDF").unwrap();
+        assert_eq!(input_status(&json!({"filePath":renamed}))["usable"],false);
+        let _=fs::remove_file(cache);fs::remove_dir_all(folder).unwrap();
+    }
+    #[test]
+    fn cache_belongs_to_exact_file_and_offline_snapshot_is_verified() {
+        let _offline=Offline::new();
+        let folder=std::env::temp_dir().join(format!("tentamus-cache-{}",uuid::Uuid::new_v4()));fs::create_dir_all(&folder).unwrap();
+        let file=folder.join("lab.sql");let path=file.to_str().unwrap();fs::write(&file,"Kết quả: 12").unwrap();
+        assert_eq!(input_status(&json!({"filePath":path}))["source"],"file");
+        assert_eq!(get_document_text("TEST-ONLY","test-model",path,"",true,false).unwrap().0.unwrap(),"Kết quả: 12");
+        assert_eq!(input_status(&json!({"filePath":path}))["source"],"cache");
+        let cache=get_ocr_cache_path(&file).unwrap();fs::remove_file(&file).unwrap();
+        assert_eq!(input_status(&json!({"filePath":path}))["source"],"offline-cache");
+        assert!(get_document_text("TEST-ONLY","test-model",path,"",true,false).unwrap().2);
+        assert_eq!(input_status(&json!({"filePath":path,"forceRescan":true}))["usable"],false);
+        assert_eq!(input_status(&json!({"filePath":folder.join("other/lab.sql")}))["usable"],false);
+        fs::write(&cache,"CORRUPTED CACHE").unwrap();
+        assert_eq!(input_status(&json!({"filePath":path}))["usable"],false);
+        assert!(get_document_text("TEST-ONLY","test-model",path,"",true,false).is_err());
+        fs::write(&file,"Kết quả: 99").unwrap();
+        assert_eq!(input_status(&json!({"filePath":path}))["source"],"file");
+        assert_eq!(get_document_text("TEST-ONLY","test-model",path,"",true,false).unwrap().0.unwrap(),"Kết quả: 99");
+        let new_cache=get_ocr_cache_path(&file).unwrap();forget_snapshot(path);
+        let _=fs::remove_file(cache);let _=fs::remove_file(new_cache);fs::remove_dir_all(folder).unwrap();
     }
 }

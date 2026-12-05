@@ -1,0 +1,4 @@
+# PDF cross-reference offsets must survive Windows checkout byte for byte.
+tests/fixtures/*.pdf binary
+# The embedded gzip must match the HTML source byte for byte.
+assets/viewer_v2.html -text

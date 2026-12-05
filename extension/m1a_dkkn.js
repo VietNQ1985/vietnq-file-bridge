@@ -1,7 +1,7 @@
 // =============================================================================
 // Tentamus Lab Assistant v3.4.0 — M1A -> DKKN OCR & Screen 2 Dual-Monitor Sync
 // Copyright (c) 2026 Nguyen Quoc Viet (VietNQ) · Tentamus Vietnam
-// Integrated into VietNQ_Arito_Extension (read-only VIEW mode, shared config.ini key)
+// Integrated into Tentamus_Lab_Assistant_Extension (read-only VIEW mode, shared config.ini key)
 // =============================================================================
 (function bootstrapAritoM1AM7K(global) {
   'use strict';
@@ -181,7 +181,7 @@
               signal: options?.signal
             });
           } catch (netErr) {
-            throw new Error('Không kết nối được Tentamus Lab Assistant Bridge (127.0.0.1:47892). Hãy mở VietNQFileBridge.exe hoặc nhập key riêng bên dưới.');
+            throw new Error('Không kết nối được Tentamus Lab Assistant Bridge (127.0.0.1:47892). Hãy mở Tentamus Lab Assistant.exe hoặc nhập key riêng bên dưới.');
           }
           const bridgeData = await bridgeResp.json().catch(() => ({}));
           if (bridgeData && bridgeData.ok && bridgeData.payload) {

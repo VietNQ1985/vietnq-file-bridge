@@ -1,0 +1,1334 @@
+{
+  "cases": [
+    {
+      "id": "text-0-standard-all",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-0-standard-first",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-0-vehicle_report-all",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_HANG NGUYEN_51C12345_FINAL.pdf"
+    },
+    {
+      "id": "text-0-vehicle_report-first",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_HANG NGUYEN_51C12345_FINAL.pdf"
+    },
+    {
+      "id": "text-0-customer_sample-all",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_HANG NGUYEN_TFR26-D0165_FINAL.pdf"
+    },
+    {
+      "id": "text-0-customer_sample-first",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_HANG NGUYEN_TFR26-D0165_FINAL.pdf"
+    },
+    {
+      "id": "text-1-standard-all",
+      "text": "Report No.: 123456-01\nReport No.: 123456-02\nReport No.: SNL123456\nReport No.: 123456-02\nClient's name: CONG TY CO PHAN ABC\nAddress: Test",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01, 02",
+        "tax_code": "",
+        "company": "CONG TY CO PHAN ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01, 02_ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-1-standard-first",
+      "text": "Report No.: 123456-01\nReport No.: 123456-02\nReport No.: SNL123456\nReport No.: 123456-02\nClient's name: CONG TY CO PHAN ABC\nAddress: Test",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01",
+        "tax_code": "",
+        "company": "CONG TY CO PHAN ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01_ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-1-vehicle_report-all",
+      "text": "Report No.: 123456-01\nReport No.: 123456-02\nReport No.: SNL123456\nReport No.: 123456-02\nClient's name: CONG TY CO PHAN ABC\nAddress: Test",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01, 02",
+        "tax_code": "",
+        "company": "CONG TY CO PHAN ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01, 02_ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-1-vehicle_report-first",
+      "text": "Report No.: 123456-01\nReport No.: 123456-02\nReport No.: SNL123456\nReport No.: 123456-02\nClient's name: CONG TY CO PHAN ABC\nAddress: Test",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01",
+        "tax_code": "",
+        "company": "CONG TY CO PHAN ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01_ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-1-customer_sample-all",
+      "text": "Report No.: 123456-01\nReport No.: 123456-02\nReport No.: SNL123456\nReport No.: 123456-02\nClient's name: CONG TY CO PHAN ABC\nAddress: Test",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01, 02",
+        "tax_code": "",
+        "company": "CONG TY CO PHAN ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01, 02_ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-1-customer_sample-first",
+      "text": "Report No.: 123456-01\nReport No.: 123456-02\nReport No.: SNL123456\nReport No.: 123456-02\nClient's name: CONG TY CO PHAN ABC\nAddress: Test",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01",
+        "tax_code": "",
+        "company": "CONG TY CO PHAN ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01_ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-2-standard-all",
+      "text": "Test Report No.: 26-123456(SNI)\nTên khách hàng: CÔNG TY TNHH\nHÀNG NGUYÊN\nĐịa chỉ: 123\nBKS: 51C 123 45",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "26-123456(SN1)",
+        "tax_code": "",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_26-123456(SN1)_HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-2-standard-first",
+      "text": "Test Report No.: 26-123456(SNI)\nTên khách hàng: CÔNG TY TNHH\nHÀNG NGUYÊN\nĐịa chỉ: 123\nBKS: 51C 123 45",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "26-123456(SN1)",
+        "tax_code": "",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_26-123456(SN1)_HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-2-vehicle_report-all",
+      "text": "Test Report No.: 26-123456(SNI)\nTên khách hàng: CÔNG TY TNHH\nHÀNG NGUYÊN\nĐịa chỉ: 123\nBKS: 51C 123 45",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "26-123456(SN1)",
+        "tax_code": "",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_26-123456(SN1)_HANG NGUYEN_51C12345_FINAL.pdf"
+    },
+    {
+      "id": "text-2-vehicle_report-first",
+      "text": "Test Report No.: 26-123456(SNI)\nTên khách hàng: CÔNG TY TNHH\nHÀNG NGUYÊN\nĐịa chỉ: 123\nBKS: 51C 123 45",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "26-123456(SN1)",
+        "tax_code": "",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_26-123456(SN1)_HANG NGUYEN_51C12345_FINAL.pdf"
+    },
+    {
+      "id": "text-2-customer_sample-all",
+      "text": "Test Report No.: 26-123456(SNI)\nTên khách hàng: CÔNG TY TNHH\nHÀNG NGUYÊN\nĐịa chỉ: 123\nBKS: 51C 123 45",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "26-123456(SN1)",
+        "tax_code": "",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_26-123456(SN1)_HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-2-customer_sample-first",
+      "text": "Test Report No.: 26-123456(SNI)\nTên khách hàng: CÔNG TY TNHH\nHÀNG NGUYÊN\nĐịa chỉ: 123\nBKS: 51C 123 45",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "26-123456(SN1)",
+        "tax_code": "",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_26-123456(SN1)_HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-3-standard-all",
+      "text": "Request No.: 26 - 123456\nCustomer name: CÔNG TY TNHH A / A COMPANY LIMITED\nTax code: 0123456789\nDate: 1/2/26",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20260201",
+        "document_no": "123456",
+        "tax_code": "0123456789",
+        "company": "CONG TY TNHH A",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_A_FINAL.pdf"
+    },
+    {
+      "id": "text-3-standard-first",
+      "text": "Request No.: 26 - 123456\nCustomer name: CÔNG TY TNHH A / A COMPANY LIMITED\nTax code: 0123456789\nDate: 1/2/26",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20260201",
+        "document_no": "123456",
+        "tax_code": "0123456789",
+        "company": "CONG TY TNHH A",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_A_FINAL.pdf"
+    },
+    {
+      "id": "text-3-vehicle_report-all",
+      "text": "Request No.: 26 - 123456\nCustomer name: CÔNG TY TNHH A / A COMPANY LIMITED\nTax code: 0123456789\nDate: 1/2/26",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20260201",
+        "document_no": "123456",
+        "tax_code": "0123456789",
+        "company": "CONG TY TNHH A",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_A_FINAL.pdf"
+    },
+    {
+      "id": "text-3-vehicle_report-first",
+      "text": "Request No.: 26 - 123456\nCustomer name: CÔNG TY TNHH A / A COMPANY LIMITED\nTax code: 0123456789\nDate: 1/2/26",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20260201",
+        "document_no": "123456",
+        "tax_code": "0123456789",
+        "company": "CONG TY TNHH A",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_A_FINAL.pdf"
+    },
+    {
+      "id": "text-3-customer_sample-all",
+      "text": "Request No.: 26 - 123456\nCustomer name: CÔNG TY TNHH A / A COMPANY LIMITED\nTax code: 0123456789\nDate: 1/2/26",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20260201",
+        "document_no": "123456",
+        "tax_code": "0123456789",
+        "company": "CONG TY TNHH A",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_A_FINAL.pdf"
+    },
+    {
+      "id": "text-3-customer_sample-first",
+      "text": "Request No.: 26 - 123456\nCustomer name: CÔNG TY TNHH A / A COMPANY LIMITED\nTax code: 0123456789\nDate: 1/2/26",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20260201",
+        "document_no": "123456",
+        "tax_code": "0123456789",
+        "company": "CONG TY TNHH A",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_A_FINAL.pdf"
+    },
+    {
+      "id": "text-4-standard-all",
+      "text": "No.: 26-123456\nSố: 678901\nKý hiệu: AR123\nTên khách hàng: CONG TY ABC\nAddress: abc",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "CONG TY ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-4-standard-first",
+      "text": "No.: 26-123456\nSố: 678901\nKý hiệu: AR123\nTên khách hàng: CONG TY ABC\nAddress: abc",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "CONG TY ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-4-vehicle_report-all",
+      "text": "No.: 26-123456\nSố: 678901\nKý hiệu: AR123\nTên khách hàng: CONG TY ABC\nAddress: abc",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "CONG TY ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-4-vehicle_report-first",
+      "text": "No.: 26-123456\nSố: 678901\nKý hiệu: AR123\nTên khách hàng: CONG TY ABC\nAddress: abc",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "CONG TY ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-4-customer_sample-all",
+      "text": "No.: 26-123456\nSố: 678901\nKý hiệu: AR123\nTên khách hàng: CONG TY ABC\nAddress: abc",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "CONG TY ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-4-customer_sample-first",
+      "text": "No.: 26-123456\nSố: 678901\nKý hiệu: AR123\nTên khách hàng: CONG TY ABC\nAddress: abc",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "CONG TY ABC",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__ABC_FINAL.pdf"
+    },
+    {
+      "id": "text-5-standard-all",
+      "text": "Report Number: abc123\nCompany: TEST COMPANY LIMITED\nDate: 31/02/2026\nVehicle No.: container ABC",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "TEST COMPANY LIMITED",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__TEST COMPANY LIMITED_FINAL.pdf"
+    },
+    {
+      "id": "text-5-standard-first",
+      "text": "Report Number: abc123\nCompany: TEST COMPANY LIMITED\nDate: 31/02/2026\nVehicle No.: container ABC",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "TEST COMPANY LIMITED",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__TEST COMPANY LIMITED_FINAL.pdf"
+    },
+    {
+      "id": "text-5-vehicle_report-all",
+      "text": "Report Number: abc123\nCompany: TEST COMPANY LIMITED\nDate: 31/02/2026\nVehicle No.: container ABC",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "TEST COMPANY LIMITED",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__TEST COMPANY LIMITED_FINAL.pdf"
+    },
+    {
+      "id": "text-5-vehicle_report-first",
+      "text": "Report Number: abc123\nCompany: TEST COMPANY LIMITED\nDate: 31/02/2026\nVehicle No.: container ABC",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "TEST COMPANY LIMITED",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__TEST COMPANY LIMITED_FINAL.pdf"
+    },
+    {
+      "id": "text-5-customer_sample-all",
+      "text": "Report Number: abc123\nCompany: TEST COMPANY LIMITED\nDate: 31/02/2026\nVehicle No.: container ABC",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "TEST COMPANY LIMITED",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__TEST COMPANY LIMITED_FINAL.pdf"
+    },
+    {
+      "id": "text-5-customer_sample-first",
+      "text": "Report Number: abc123\nCompany: TEST COMPANY LIMITED\nDate: 31/02/2026\nVehicle No.: container ABC",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "TEST COMPANY LIMITED",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__TEST COMPANY LIMITED_FINAL.pdf"
+    },
+    {
+      "id": "text-6-standard-all",
+      "text": "Report No.: 26-001234\nClient's name: A&B JOINT STOCK COMPANY\nAddress: abc\nSố xe: 50LD-123456\nTFR26-D.123_4/5\nDate: 29/02/2024",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20240229",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "A&B JOINT STOCK COMPANY",
+        "vehicle_no": "50LD123456",
+        "customer_sample_code": "TFR26-D.123_4.5"
+      },
+      "newName": "AR_26-001234_A B JOINT STOCK COMPANY_FINAL.pdf"
+    },
+    {
+      "id": "text-6-standard-first",
+      "text": "Report No.: 26-001234\nClient's name: A&B JOINT STOCK COMPANY\nAddress: abc\nSố xe: 50LD-123456\nTFR26-D.123_4/5\nDate: 29/02/2024",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20240229",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "A&B JOINT STOCK COMPANY",
+        "vehicle_no": "50LD123456",
+        "customer_sample_code": "TFR26-D.123_4.5"
+      },
+      "newName": "AR_26-001234_A B JOINT STOCK COMPANY_FINAL.pdf"
+    },
+    {
+      "id": "text-6-vehicle_report-all",
+      "text": "Report No.: 26-001234\nClient's name: A&B JOINT STOCK COMPANY\nAddress: abc\nSố xe: 50LD-123456\nTFR26-D.123_4/5\nDate: 29/02/2024",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20240229",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "A&B JOINT STOCK COMPANY",
+        "vehicle_no": "50LD123456",
+        "customer_sample_code": "TFR26-D.123_4.5"
+      },
+      "newName": "AR_26-001234_A B JOINT STOCK COMPANY_50LD123456_FINAL.pdf"
+    },
+    {
+      "id": "text-6-vehicle_report-first",
+      "text": "Report No.: 26-001234\nClient's name: A&B JOINT STOCK COMPANY\nAddress: abc\nSố xe: 50LD-123456\nTFR26-D.123_4/5\nDate: 29/02/2024",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20240229",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "A&B JOINT STOCK COMPANY",
+        "vehicle_no": "50LD123456",
+        "customer_sample_code": "TFR26-D.123_4.5"
+      },
+      "newName": "AR_26-001234_A B JOINT STOCK COMPANY_50LD123456_FINAL.pdf"
+    },
+    {
+      "id": "text-6-customer_sample-all",
+      "text": "Report No.: 26-001234\nClient's name: A&B JOINT STOCK COMPANY\nAddress: abc\nSố xe: 50LD-123456\nTFR26-D.123_4/5\nDate: 29/02/2024",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20240229",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "A&B JOINT STOCK COMPANY",
+        "vehicle_no": "50LD123456",
+        "customer_sample_code": "TFR26-D.123_4.5"
+      },
+      "newName": "AR_26-001234_A B JOINT STOCK COMPANY_TFR26-D.123_4.5_FINAL.pdf"
+    },
+    {
+      "id": "text-6-customer_sample-first",
+      "text": "Report No.: 26-001234\nClient's name: A&B JOINT STOCK COMPANY\nAddress: abc\nSố xe: 50LD-123456\nTFR26-D.123_4/5\nDate: 29/02/2024",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20240229",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "A&B JOINT STOCK COMPANY",
+        "vehicle_no": "50LD123456",
+        "customer_sample_code": "TFR26-D.123_4.5"
+      },
+      "newName": "AR_26-001234_A B JOINT STOCK COMPANY_TFR26-D.123_4.5_FINAL.pdf"
+    },
+    {
+      "id": "text-7-standard-all",
+      "text": "Report No.: 123456\nReport No.: 123456-01\nReport No.: 123456-02\nClient's name: CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN\nAddress: abc",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01, 02",
+        "tax_code": "",
+        "company": "CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01, 02_THUONG MAI HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-7-standard-first",
+      "text": "Report No.: 123456\nReport No.: 123456-01\nReport No.: 123456-02\nClient's name: CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN\nAddress: abc",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456",
+        "tax_code": "",
+        "company": "CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_THUONG MAI HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-7-vehicle_report-all",
+      "text": "Report No.: 123456\nReport No.: 123456-01\nReport No.: 123456-02\nClient's name: CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN\nAddress: abc",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01, 02",
+        "tax_code": "",
+        "company": "CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01, 02_THUONG MAI HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-7-vehicle_report-first",
+      "text": "Report No.: 123456\nReport No.: 123456-01\nReport No.: 123456-02\nClient's name: CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN\nAddress: abc",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456",
+        "tax_code": "",
+        "company": "CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_THUONG MAI HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-7-customer_sample-all",
+      "text": "Report No.: 123456\nReport No.: 123456-01\nReport No.: 123456-02\nClient's name: CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN\nAddress: abc",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456-01, 02",
+        "tax_code": "",
+        "company": "CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456-01, 02_THUONG MAI HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-7-customer_sample-first",
+      "text": "Report No.: 123456\nReport No.: 123456-01\nReport No.: 123456-02\nClient's name: CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN\nAddress: abc",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "123456",
+        "tax_code": "",
+        "company": "CONG TY TNHH MOT THANH VIEN THUONG MAI XUAT NHAP KHAU HANG NGUYEN",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_123456_THUONG MAI HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "text-8-standard-all",
+      "text": "Client's name: NGUYỄN VĂN A\nSố xe: 51C-123.45 Số mooc: 52R-678.90\nMã mẫu: TFR26-D0165 No seal\nReport No.: 26-123456\nDate: 5/12/2026",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "",
+        "company": "NGUYEN VAN A",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_NGUYEN VAN A_FINAL.pdf"
+    },
+    {
+      "id": "text-8-standard-first",
+      "text": "Client's name: NGUYỄN VĂN A\nSố xe: 51C-123.45 Số mooc: 52R-678.90\nMã mẫu: TFR26-D0165 No seal\nReport No.: 26-123456\nDate: 5/12/2026",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "",
+        "company": "NGUYEN VAN A",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_NGUYEN VAN A_FINAL.pdf"
+    },
+    {
+      "id": "text-8-vehicle_report-all",
+      "text": "Client's name: NGUYỄN VĂN A\nSố xe: 51C-123.45 Số mooc: 52R-678.90\nMã mẫu: TFR26-D0165 No seal\nReport No.: 26-123456\nDate: 5/12/2026",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "",
+        "company": "NGUYEN VAN A",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_NGUYEN VAN A_51C12345_FINAL.pdf"
+    },
+    {
+      "id": "text-8-vehicle_report-first",
+      "text": "Client's name: NGUYỄN VĂN A\nSố xe: 51C-123.45 Số mooc: 52R-678.90\nMã mẫu: TFR26-D0165 No seal\nReport No.: 26-123456\nDate: 5/12/2026",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "",
+        "company": "NGUYEN VAN A",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_NGUYEN VAN A_51C12345_FINAL.pdf"
+    },
+    {
+      "id": "text-8-customer_sample-all",
+      "text": "Client's name: NGUYỄN VĂN A\nSố xe: 51C-123.45 Số mooc: 52R-678.90\nMã mẫu: TFR26-D0165 No seal\nReport No.: 26-123456\nDate: 5/12/2026",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "",
+        "company": "NGUYEN VAN A",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_NGUYEN VAN A_TFR26-D0165_FINAL.pdf"
+    },
+    {
+      "id": "text-8-customer_sample-first",
+      "text": "Client's name: NGUYỄN VĂN A\nSố xe: 51C-123.45 Số mooc: 52R-678.90\nMã mẫu: TFR26-D0165 No seal\nReport No.: 26-123456\nDate: 5/12/2026",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "",
+        "company": "NGUYEN VAN A",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_NGUYEN VAN A_TFR26-D0165_FINAL.pdf"
+    },
+    {
+      "id": "text-9-standard-all",
+      "text": "invalid blank form",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": null
+    },
+    {
+      "id": "text-9-standard-first",
+      "text": "invalid blank form",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": null
+    },
+    {
+      "id": "text-9-vehicle_report-all",
+      "text": "invalid blank form",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": null
+    },
+    {
+      "id": "text-9-vehicle_report-first",
+      "text": "invalid blank form",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": null
+    },
+    {
+      "id": "text-9-customer_sample-all",
+      "text": "invalid blank form",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": null
+    },
+    {
+      "id": "text-9-customer_sample-first",
+      "text": "invalid blank form",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": null
+    },
+    {
+      "id": "text-10-standard-all",
+      "text": "Report No.: 12\nReport No.: a12345\nReport No.: ABC1234\nTên khách hàng: Địa chỉ/Address: ABC\nCustomer name: REAL COMPANY\nAddress: abc",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "ABC1234",
+        "tax_code": "",
+        "company": "REAL COMPANY",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_ABC1234_REAL COMPANY_FINAL.pdf"
+    },
+    {
+      "id": "text-10-standard-first",
+      "text": "Report No.: 12\nReport No.: a12345\nReport No.: ABC1234\nTên khách hàng: Địa chỉ/Address: ABC\nCustomer name: REAL COMPANY\nAddress: abc",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "REAL COMPANY",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__REAL COMPANY_FINAL.pdf"
+    },
+    {
+      "id": "text-10-vehicle_report-all",
+      "text": "Report No.: 12\nReport No.: a12345\nReport No.: ABC1234\nTên khách hàng: Địa chỉ/Address: ABC\nCustomer name: REAL COMPANY\nAddress: abc",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "ABC1234",
+        "tax_code": "",
+        "company": "REAL COMPANY",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_ABC1234_REAL COMPANY_FINAL.pdf"
+    },
+    {
+      "id": "text-10-vehicle_report-first",
+      "text": "Report No.: 12\nReport No.: a12345\nReport No.: ABC1234\nTên khách hàng: Địa chỉ/Address: ABC\nCustomer name: REAL COMPANY\nAddress: abc",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "REAL COMPANY",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__REAL COMPANY_FINAL.pdf"
+    },
+    {
+      "id": "text-10-customer_sample-all",
+      "text": "Report No.: 12\nReport No.: a12345\nReport No.: ABC1234\nTên khách hàng: Địa chỉ/Address: ABC\nCustomer name: REAL COMPANY\nAddress: abc",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "ABC1234",
+        "tax_code": "",
+        "company": "REAL COMPANY",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR_ABC1234_REAL COMPANY_FINAL.pdf"
+    },
+    {
+      "id": "text-10-customer_sample-first",
+      "text": "Report No.: 12\nReport No.: a12345\nReport No.: ABC1234\nTên khách hàng: Địa chỉ/Address: ABC\nCustomer name: REAL COMPANY\nAddress: abc",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "",
+        "document_no": "",
+        "tax_code": "",
+        "company": "REAL COMPANY",
+        "vehicle_no": "",
+        "customer_sample_code": ""
+      },
+      "newName": "AR__REAL COMPANY_FINAL.pdf"
+    },
+    {
+      "id": "text-11-standard-all",
+      "text": "Report No.: 26-001234\nTên khách hàng: CÔNG TY TNHH QUỐC TẾ\nTHỰC PHẨM VIỆT NAM / VIETNAM INTERNATIONAL FOOD\nAddress: abc\nTruck plate number: 51D-555.55\nTFR26-D0166\nDate: 31-12-26",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261231",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "CONG TY TNHH QUOC TE THUC PHAM VIET NAM",
+        "vehicle_no": "51D55555",
+        "customer_sample_code": "TFR26-D0166"
+      },
+      "newName": "AR_26-001234_QUOC TE THUC PHAM VIET NAM_FINAL.pdf"
+    },
+    {
+      "id": "text-11-standard-first",
+      "text": "Report No.: 26-001234\nTên khách hàng: CÔNG TY TNHH QUỐC TẾ\nTHỰC PHẨM VIỆT NAM / VIETNAM INTERNATIONAL FOOD\nAddress: abc\nTruck plate number: 51D-555.55\nTFR26-D0166\nDate: 31-12-26",
+      "overrides": {
+        "profile": "standard",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261231",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "CONG TY TNHH QUOC TE THUC PHAM VIET NAM",
+        "vehicle_no": "51D55555",
+        "customer_sample_code": "TFR26-D0166"
+      },
+      "newName": "AR_26-001234_QUOC TE THUC PHAM VIET NAM_FINAL.pdf"
+    },
+    {
+      "id": "text-11-vehicle_report-all",
+      "text": "Report No.: 26-001234\nTên khách hàng: CÔNG TY TNHH QUỐC TẾ\nTHỰC PHẨM VIỆT NAM / VIETNAM INTERNATIONAL FOOD\nAddress: abc\nTruck plate number: 51D-555.55\nTFR26-D0166\nDate: 31-12-26",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261231",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "CONG TY TNHH QUOC TE THUC PHAM VIET NAM",
+        "vehicle_no": "51D55555",
+        "customer_sample_code": "TFR26-D0166"
+      },
+      "newName": "AR_26-001234_QUOC TE THUC PHAM VIET NAM_51D55555_FINAL.pdf"
+    },
+    {
+      "id": "text-11-vehicle_report-first",
+      "text": "Report No.: 26-001234\nTên khách hàng: CÔNG TY TNHH QUỐC TẾ\nTHỰC PHẨM VIỆT NAM / VIETNAM INTERNATIONAL FOOD\nAddress: abc\nTruck plate number: 51D-555.55\nTFR26-D0166\nDate: 31-12-26",
+      "overrides": {
+        "profile": "vehicle_report",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261231",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "CONG TY TNHH QUOC TE THUC PHAM VIET NAM",
+        "vehicle_no": "51D55555",
+        "customer_sample_code": "TFR26-D0166"
+      },
+      "newName": "AR_26-001234_QUOC TE THUC PHAM VIET NAM_51D55555_FINAL.pdf"
+    },
+    {
+      "id": "text-11-customer_sample-all",
+      "text": "Report No.: 26-001234\nTên khách hàng: CÔNG TY TNHH QUỐC TẾ\nTHỰC PHẨM VIỆT NAM / VIETNAM INTERNATIONAL FOOD\nAddress: abc\nTruck plate number: 51D-555.55\nTFR26-D0166\nDate: 31-12-26",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "all"
+      },
+      "fields": {
+        "date": "20261231",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "CONG TY TNHH QUOC TE THUC PHAM VIET NAM",
+        "vehicle_no": "51D55555",
+        "customer_sample_code": "TFR26-D0166"
+      },
+      "newName": "AR_26-001234_QUOC TE THUC PHAM VIET NAM_TFR26-D0166_FINAL.pdf"
+    },
+    {
+      "id": "text-11-customer_sample-first",
+      "text": "Report No.: 26-001234\nTên khách hàng: CÔNG TY TNHH QUỐC TẾ\nTHỰC PHẨM VIỆT NAM / VIETNAM INTERNATIONAL FOOD\nAddress: abc\nTruck plate number: 51D-555.55\nTFR26-D0166\nDate: 31-12-26",
+      "overrides": {
+        "profile": "customer_sample",
+        "scan_scope": "first"
+      },
+      "fields": {
+        "date": "20261231",
+        "document_no": "26-001234",
+        "tax_code": "",
+        "company": "CONG TY TNHH QUOC TE THUC PHAM VIET NAM",
+        "vehicle_no": "51D55555",
+        "customer_sample_code": "TFR26-D0166"
+      },
+      "newName": "AR_26-001234_QUOC TE THUC PHAM VIET NAM_TFR26-D0166_FINAL.pdf"
+    },
+    {
+      "id": "custom-72",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "company_aliases": {
+          "CÔNG TY TNHH HÀNG NGUYÊN": "HN"
+        }
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_HN_FINAL.pdf"
+    },
+    {
+      "id": "custom-73",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "company_remove_terms": []
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "AR_26-123456_HANG NGUYEN_FINAL.pdf"
+    },
+    {
+      "id": "custom-74",
+      "text": "Báo cáo số /Report No.: 26-123456\nTên khách hàng/Client's name: CÔNG TY TNHH HÀNG NGUYÊN\nĐịa chỉ/Address: ABC\nSố xe/Truck plate number: 51C-123.45\nMã mẫu: TFR26-D0165\nNgày: 05/12/2026\nMST: 0312345678",
+      "overrides": {
+        "template": "{date}_{report_no}_{company_full}_{tax_code}_{sample_code}_{old_name}"
+      },
+      "fields": {
+        "date": "20261205",
+        "document_no": "26-123456",
+        "tax_code": "0312345678",
+        "company": "CONG TY TNHH HANG NGUYEN",
+        "vehicle_no": "51C12345",
+        "customer_sample_code": "TFR26-D0165"
+      },
+      "newName": "20261205_26-123456_CONG TY TNHH HANG NGUYEN_0312345678_TFR26-D0165_Original document.pdf"
+    }
+  ],
+  "helpers": [
+    {
+      "value": "CÔNG TY TNHH HÀNG NGUYÊN",
+      "company": "CONG TY TNHH HANG NGUYEN",
+      "short": "HANG NGUYEN",
+      "filename": "CONG TY TNHH HANG NGUYEN"
+    },
+    {
+      "value": "NGUYỄN VĂN A",
+      "company": "NGUYEN VAN A",
+      "short": "NGUYEN VAN A",
+      "filename": "NGUYEN VAN A"
+    },
+    {
+      "value": "ABC / ABC COMPANY",
+      "company": "ABC",
+      "short": "ABC",
+      "filename": "ABC . ABC COMPANY"
+    },
+    {
+      "value": "/ Client’s name: ABC",
+      "company": "ABC",
+      "short": "ABC",
+      "filename": "Clients name-ABC"
+    },
+    {
+      "value": "ABC Address: 123",
+      "company": "",
+      "short": "",
+      "filename": "ABC Address-123"
+    },
+    {
+      "value": "CONG TY CO PHAN ABC COMPANY LIMITED",
+      "company": "CONG TY CO PHAN ABC COMPANY LIMITED",
+      "short": "ABC COMPANY LIMITED",
+      "filename": "CONG TY CO PHAN ABC COMPANY LIMITED"
+    },
+    {
+      "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "company": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "short": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "filename": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "value": "CÔNG TY TNHH",
+      "company": "CONG TY TNHH",
+      "short": "CONG TY TNHH",
+      "filename": "CONG TY TNHH"
+    },
+    {
+      "value": "A&B INTERNATIONAL (VIET NAM) COMPANY LIMITED",
+      "company": "A&B INTERNATIONAL (VIET NAM) COMPANY LIMITED",
+      "short": "A B INTERNATIONAL VIET NAM COMPANY LIMITED",
+      "filename": "A&B INTERNATIONAL (VIET NAM) COMPANY LIMITED"
+    }
+  ]
+}

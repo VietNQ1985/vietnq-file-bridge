@@ -1,0 +1,18 @@
+Microsoft Edge WebView2 Evergreen Standalone Installer (Windows x64, offline)
+Official download page: https://developer.microsoft.com/microsoft-edge/webview2/
+Official x64 link: https://go.microsoft.com/fwlink/?linkid=2124701
+Pinned download URL, size and SHA256: see runtime.json beside this file.
+SHA256: E5B687C6AC28691E4D367F2F697E702F387CAC7D41C3EACB28A81AF1661AD81B
+Authenticode signer: Microsoft Corporation; verified when this package was built.
+
+Setup installs Microsoft WebView2 Runtime only when missing, using Microsoft's
+/silent /install command. The complete runtime payload is bundled in Setup;
+no internet download is required on the user's machine for this installation.
+The Evergreen Runtime receives Microsoft's normal updates when online.
+See https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution
+WebView2 is subject to Microsoft's software license terms:
+https://www.microsoft.com/web/webview2/terms/
+
+Rust host uses webview2-com 0.33.0 (MIT): https://github.com/wravery/webview2-rs
+The WebView2 SDK static loader is linked in the MSVC executable.
+WebView2 Runtime is a Microsoft component, not Python.

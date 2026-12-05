@@ -1,15 +1,29 @@
 #![windows_subsystem = "windows"]
 
 mod config;
+mod app_log;
+mod storage;
+mod portable_config;
+mod ocr_provider;
+mod desktop;
 mod file_cache;
 mod gemini;
+mod document_input;
 mod ocr_opt;
 mod pdf_sign;
 mod pdf_tools;
+mod pdf_renamer;
+mod native_pdf;
+mod rename_rules;
 mod sync;
 mod tray;
 mod updater;
+mod version_store;
 mod win_fs;
+mod rustyfiles;
+mod scan_task;
+mod scan_jobs;
+mod folder_scan;
 
 use flate2::read::GzDecoder;
 use serde_json::{json, Value};
@@ -50,6 +64,13 @@ fn cors_headers() -> Vec<Header> {
 }
 
 fn respond_json(req: Request, status: u16, data: Value) {
+    if data["ok"] == false || status >= 400 {
+        let route = req.url().split('?').next().unwrap_or("");
+        let error = if route.starts_with("/api/gemini/") || route.starts_with("/api/sync/") {
+            "Gemini/Arito request failed; inspect the application message."
+        } else { data["error"].as_str().unwrap_or("Request failed") };
+        app_log::event("WARN", "api_failed", json!({"route":route,"httpStatus":status,"error":error}));
+    }
     let body = serde_json::to_vec(&data).unwrap_or_else(|_| b"{}".to_vec());
     let mut res = Response::from_data(body).with_status_code(StatusCode(status));
     res.add_header(Header::from_bytes("Content-Type", "application/json; charset=utf-8").unwrap());
@@ -75,10 +96,35 @@ fn parse_query(url: &str) -> (String, HashMap<String, String>) {
     (path_part.trim_end_matches('/').to_ascii_lowercase(), map)
 }
 
+fn respond_gemini_operation(mut req:Request,handler:fn(&Value)->Value) {
+    let route=req.url().split('?').next().unwrap_or("").to_string();
+    let started=std::time::Instant::now();
+    let body=read_json_body(&mut req);
+    let mut result=handler(&body);
+    let elapsed=started.elapsed().as_millis();
+    result["elapsedMs"]=json!(elapsed);
+    app_log::event(if result["ok"]==true{"INFO"}else{"WARN"},if result["inputUnavailable"]==true{"gemini_input_rejected"}else{"gemini_request_finished"},json!({
+        "route":route,"elapsedMs":elapsed,"ok":result["ok"],"source":result["inputSource"],"fromCache":result["fromCache"],"model":result["model"]
+    }));
+    respond_json(req,200,result);
+}
+
 fn read_json_body(req: &mut Request) -> Value {
     let mut s = String::new();
     let _ = req.as_reader().read_to_string(&mut s);
     serde_json::from_str(&s).unwrap_or_else(|_| json!({}))
+}
+fn read_config_body(req: &mut Request) -> Result<Value, String> {
+    let mut bytes = Vec::new();
+    req.as_reader().take(1024 * 1024 + 1).read_to_end(&mut bytes).map_err(|_| "Không đọc được yêu cầu cấu hình.")?;
+    if bytes.len() > 1024 * 1024 { return Err("Cấu hình quá lớn (tối đa 1 MB).".into()); }
+    serde_json::from_slice(&bytes).map_err(|_| "JSON cấu hình không hợp lệ.".into())
+}
+fn local_settings_origin(headers: &[Header]) -> bool {
+    if let Some(origin) = headers.iter().find(|h| h.field.equiv("Origin")) {
+        return [format!("http://127.0.0.1:{}",config::PORT),format!("http://localhost:{}",config::PORT)].iter().any(|allowed| origin.value.as_str() == allowed);
+    }
+    headers.iter().find(|h| h.field.equiv("Sec-Fetch-Site")).is_none_or(|h| ["none","same-origin"].contains(&h.value.as_str()))
 }
 
 fn handle_list(req: Request, q: &HashMap<String, String>) {
@@ -386,7 +432,14 @@ fn handle_request(mut req: Request) {
 
     let (path, q) = parse_query(req.url());
     let method = req.method().clone();
+    if (path.starts_with("/api/config/") || path.starts_with("/api/diagnostics") || path.starts_with("/api/update/") || (method == Method::Post && (path == "/api/settings" || path == "/api/gemini/config"))) && !local_settings_origin(req.headers()) {
+        respond_json(req,403,json!({"ok":false,"error":"Mở chức năng cấu hình/chẩn đoán từ giao diện Tentamus trên máy này."}));
+        return;
+    }
 
+    let _activity=if path.starts_with("/api/") && !path.starts_with("/api/update/") && !(method==Method::Get && (path=="/api/ping" || path.starts_with("/api/sync/"))) {
+        let Some(guard)=updater::activity() else {respond_json(req,409,json!({"ok":false,"error":"Ứng dụng đang khởi động lại"}));return;};Some(guard)
+    }else{None};
     match (method.clone(), path.as_str()) {
         (Method::Get, "") | (Method::Get, "/index.html") => {
             let mut res = Response::from_data(get_ui_html()).with_status_code(StatusCode(200));
@@ -400,12 +453,19 @@ fn handle_request(mut req: Request) {
             let gkey = config::read_ini("GeminiApiKey");
             let (fc_cnt, fc_mb) = file_cache::stats();
             let (oc_cnt, oc_kb) = gemini::ocr_cache_stats();
+            let (pdf_oc_cnt,pdf_oc_kb)=pdf_renamer::cache_stats();
             respond_json(
                 req,
                 200,
                 json!({
                     "ok": true,
                     "engine": "rust",
+                    "desktop": true,
+                    "desktopEngine": "webview2",
+                    "folderEngine": "rustyfiles",
+                    "installDirectory": config::base_dir().to_string_lossy(),
+                    "incrementalListing": true,
+                    "pdfScanCancellation": true,
                     "version": config::APP_VERSION,
                     "copyright": config::APP_COPYRIGHT,
                     "templateFolder": config::get_template_folder(),
@@ -422,79 +482,50 @@ fn handle_request(mut req: Request) {
                     "fileCacheMB": fc_mb,
                     "ocrCacheCount": oc_cnt,
                     "ocrCacheKB": oc_kb,
-                    "extDir": config::base_dir().join("VietNQ_Arito_Extension").to_string_lossy()
+                    "pdfOcrCacheCount":pdf_oc_cnt,
+                    "pdfOcrCacheKB":pdf_oc_kb,
+                    "extDir": config::base_dir().join("Tentamus_Lab_Assistant_Extension").to_string_lossy()
                 }),
             );
+        }
+        (Method::Get, "/api/desktop/status") => {
+            respond_json(req, 200, desktop::status());
+        }
+        (Method::Post, "/api/desktop/open") => {
+            let body = read_json_body(&mut req);
+            let result = desktop::View::parse(body["view"].as_str().unwrap_or("current")).and_then(desktop::open);
+            respond_json(req, 200, match result { Ok(()) => json!({"ok":true,"engine":"webview2"}), Err(error) => json!({"ok":false,"error":error}) });
         }
         (Method::Post, "/api/open-settings") => {
             respond_json(req, 200, json!({ "ok": true }));
             tray::open_settings_page();
         }
         (Method::Post, "/api/settings") => {
-            let body = read_json_body(&mut req);
-            if let Some(tpl) = body["templateFolder"].as_str() {
-                config::write_ini("TemplateFolder", tpl.trim().trim_matches('"'));
-            }
-            if let Some(key) = body["apiKey"].as_str() {
-                if !key.trim().is_empty() {
-                    config::write_ini("GeminiApiKey", key.trim());
-                    gemini::clear_model_cache();
-                }
-            }
-            if body["clearKey"].as_bool().unwrap_or(false) {
-                config::write_ini("GeminiApiKey", "");
-                gemini::clear_model_cache();
-            }
-            if let Some(m) = body["model"].as_str() {
-                if !m.trim().is_empty() {
-                    config::write_ini("GeminiModel", m.trim());
-                }
-            }
-            if let Some(sf) = body["showAutoFill"].as_bool() {
-                config::write_ini("ShowAutoFill", if sf { "1" } else { "0" });
-            }
-            if let Some(om) = body["openMode"].as_str() {
-                let clean = om.trim().to_ascii_lowercase();
-                if matches!(clean.as_str(), "both" | "popup" | "monitor2") {
-                    config::write_ini("OpenMode", &clean);
-                }
-            }
-            if let Some(repo) = body["githubRepo"].as_str() {
-                config::write_ini("GitHubRepo", repo.trim());
-            }
-            if let Some(auto) = body["autoStart"].as_bool() {
-                win_fs::set_autostart(auto);
-            }
-            if let Some(prompts) = body["quickPrompts"].as_array() {
-                for (i, p) in prompts.iter().take(3).enumerate() {
-                    let idx = i + 1;
-                    if let Some(lbl) = p["label"].as_str() {
-                        config::write_ini(&format!("Prompt{}Label", idx), lbl.trim());
-                    }
-                    if let Some(txt) = p["prompt"].as_str() {
-                        config::write_ini(&format!("Prompt{}Text", idx), &config::escape_ini_multiline(txt.trim()));
-                    }
-                }
-            }
-            if body["resetPrompts"].as_bool().unwrap_or(false) {
-                for (i, p) in config::default_quick_prompts().iter().enumerate() {
-                    let idx = i + 1;
-                    config::write_ini(&format!("Prompt{}Label", idx), &p.label);
-                    config::write_ini(&format!("Prompt{}Text", idx), &config::escape_ini_multiline(&p.prompt));
-                }
-            }
-            if body["clearOcrCache"].as_bool().unwrap_or(false) {
-                gemini::clear_all_ocr_cache();
-            }
-            if body["clearFileCache"].as_bool().unwrap_or(false) {
-                file_cache::clear_all();
-            }
-            respond_json(req, 200, json!({ "ok": true, "quickPrompts": config::get_quick_prompts() }));
+            let result=read_config_body(&mut req).and_then(|body| portable_config::save_settings(&body));
+            respond_json(req,200,result.unwrap_or_else(|error| json!({"ok":false,"error":error})));
+        }
+        (Method::Post, "/api/config/export") | (Method::Post, "/api/config/import/preview") | (Method::Post, "/api/config/import") => {
+            let result=read_config_body(&mut req).and_then(|body| match path.as_str() {
+                "/api/config/export"=>portable_config::export(&body),
+                "/api/config/import/preview"=>portable_config::preview(&body),
+                _=>portable_config::import(&body),
+            });
+            respond_json(req,200,result.unwrap_or_else(|error| json!({"ok":false,"error":error})));
+        }
+        (Method::Get, "/api/diagnostics") => {
+            let mut report=app_log::report(q.get("limit").and_then(|s|s.parse().ok()).unwrap_or(200));
+            report["geminiOcr"]=ocr_provider::health();
+            report["desktop"]=app_log::sanitize(&desktop::status());
+            respond_json(req,200,report);
+        }
+        (Method::Post, "/api/diagnostics/open") => {
+            let result=win_fs::open_in_explorer(&app_log::directory().to_string_lossy());
+            respond_json(req,200,result.map(|_|json!({"ok":true})).unwrap_or_else(|error|json!({"ok":false,"error":error})));
         }
         (Method::Post, "/api/open-browser-ext") => {
             let body = read_json_body(&mut req);
             let browser = body["browser"].as_str().unwrap_or("chrome");
-            let ext_dir = config::base_dir().join("VietNQ_Arito_Extension");
+            let ext_dir = config::base_dir().join("Tentamus_Lab_Assistant_Extension");
             win_fs::copy_to_clipboard(&ext_dir.to_string_lossy());
             if browser == "folder" {
                 let _ = win_fs::open_in_explorer(&ext_dir.to_string_lossy());
@@ -515,15 +546,7 @@ fn handle_request(mut req: Request) {
             let _ = req.respond(resp);
         }
         (Method::Get, "/favicon.ico") => {
-            // Wrap PNG inside a standard 22-byte Windows ICO header so Chrome popup windows render it crisply!
-            let png = EMBEDDED_FAVICON_PNG;
-            let mut ico = Vec::with_capacity(22 + png.len());
-            ico.extend_from_slice(&[0, 0, 1, 0, 1, 0]); // ICONDIR (1 image)
-            ico.extend_from_slice(&[128, 128, 0, 0, 1, 0, 32, 0]); // ICONDIRENTRY 128x128 32bpp
-            ico.extend_from_slice(&(png.len() as u32).to_le_bytes()); // bytes in res
-            ico.extend_from_slice(&22u32.to_le_bytes()); // image offset
-            ico.extend_from_slice(png);
-            let mut resp = Response::from_data(ico).with_status_code(StatusCode(200));
+            let mut resp = Response::from_data(include_bytes!("../assets/tentamus.ico").to_vec()).with_status_code(StatusCode(200));
             resp.add_header(Header::from_bytes(&b"Content-Type"[..], &b"image/x-icon"[..]).unwrap());
             resp.add_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-cache"[..]).unwrap());
             resp.add_header(Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap());
@@ -538,6 +561,30 @@ fn handle_request(mut req: Request) {
             let _ = req.respond(resp);
         }
         (Method::Get, "/api/list") => handle_list(req, &q),
+        (Method::Post, "/api/list/start") => {let body=read_json_body(&mut req);respond_json(req,200,folder_scan::start(body));}
+        (Method::Get, "/api/list/job") => respond_json(req,200,folder_scan::status(q.get("id").map(String::as_str).unwrap_or(""),q.get("cursor").and_then(|s|s.parse().ok()))),
+        (Method::Post, "/api/list/cancel") => {let body=read_json_body(&mut req);respond_json(req,200,folder_scan::cancel(&body));}
+        (Method::Get, "/assets/scan-client.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/scan_client.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);
+        }
+        (Method::Get, "/assets/status-bar.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/status_bar.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            for header in cors_headers(){response.add_header(header);}
+            let _=req.respond(response);
+        }
+        (Method::Get, "/assets/updates.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/updates.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);
+        }
+        (Method::Get, "/assets/preferences.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/preferences.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);
+        }
         (Method::Get, "/api/file") => handle_file(req, &q),
         (Method::Post, "/api/open") => {
             let body = read_json_body(&mut req);
@@ -563,6 +610,9 @@ fn handle_request(mut req: Request) {
             let p = win_fs::browse_dialog(true);
             respond_json(req, 200, json!({ "ok": true, "path": p }));
         }
+        (Method::Get, "/api/pdf/rename/pick-files") => {
+            respond_json(req, 200, json!({"ok": true, "paths": win_fs::browse_pdf_files()}));
+        }
         (Method::Get, "/api/browse-file") | (Method::Get, "/api/pick-file") => {
             let p = win_fs::browse_dialog(false);
             respond_json(req, 200, json!({ "ok": true, "path": p }));
@@ -570,20 +620,8 @@ fn handle_request(mut req: Request) {
         (Method::Post, "/api/tool") => handle_tool(req),
         (Method::Get, "/api/gemini/config") | (Method::Post, "/api/gemini/config") => {
             if method == Method::Post {
-                let body = read_json_body(&mut req);
-                if body["clearKey"].as_bool().unwrap_or(false) {
-                    config::write_ini("GeminiApiKey", "");
-                    gemini::clear_model_cache();
-                } else if let Some(k) = body["apiKey"].as_str() {
-                    if !k.trim().is_empty() {
-                        config::write_ini("GeminiApiKey", k.trim());
-                        gemini::clear_model_cache();
-                    }
-                }
-                if let Some(m) = body["model"].as_str() {
-                    if !m.trim().is_empty() {
-                        config::write_ini("GeminiModel", m.trim());
-                    }
+                if let Err(error)=read_config_body(&mut req).and_then(|body|portable_config::save_settings(&body)) {
+                    respond_json(req,200,json!({"ok":false,"error":error}));return;
                 }
             }
             let k = config::read_ini("GeminiApiKey");
@@ -620,9 +658,11 @@ fn handle_request(mut req: Request) {
             }
         }
         (Method::Post, "/api/gemini/ask") => {
+            respond_gemini_operation(req,gemini::handle_ask);
+        }
+        (Method::Post, "/api/gemini/input") => {
             let body = read_json_body(&mut req);
-            let res = gemini::handle_ask(&body);
-            respond_json(req, 200, res);
+            respond_json(req, 200, gemini::input_status(&body));
         }
         (Method::Get, "/api/gemini/cache") | (Method::Post, "/api/gemini/cache") => {
             let fp = if method == Method::Post {
@@ -631,6 +671,7 @@ fn handle_request(mut req: Request) {
                 q.get("path").cloned().unwrap_or_default()
             };
             let actual = win_fs::resolve_actual_path(&fp);
+            if method==Method::Post { gemini::forget_snapshot(&fp); }
             let rname = actual
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
@@ -641,7 +682,7 @@ fn handle_request(mut req: Request) {
                     respond_json(req, 200, json!({ "ok": true, "cached": false, "cleared": true, "resolvedName": rname }));
                     return;
                 }
-                if let Ok(m) = fs::metadata(&cp) {
+                if let Some(m) = fs::metadata(&cp).ok().filter(|_|gemini::has_text_cache(&cp)) {
                     let ts = m
                         .modified()
                         .ok()
@@ -660,19 +701,13 @@ fn handle_request(mut req: Request) {
             respond_json(req, 200, json!({ "ok": true, "cached": false, "resolvedName": rname }));
         }
         (Method::Post, "/api/gemini/extract-grid") => {
-            let body = read_json_body(&mut req);
-            let res = gemini::handle_extract_grid(&body);
-            respond_json(req, 200, res);
+            respond_gemini_operation(req,gemini::handle_extract_grid);
         }
         (Method::Post, "/api/gemini/batch-audit") => {
-            let body = read_json_body(&mut req);
-            let res = gemini::handle_batch_audit(&body);
-            respond_json(req, 200, res);
+            respond_gemini_operation(req,gemini::handle_batch_audit);
         }
         (Method::Post, "/api/gemini/compare-sample") => {
-            let body = read_json_body(&mut req);
-            let res = gemini::handle_compare_sample(&body);
-            respond_json(req, 200, res);
+            respond_gemini_operation(req,gemini::handle_compare_sample);
         }
         (Method::Post, "/api/gemini/raw") => {
             let body = read_json_body(&mut req);
@@ -736,19 +771,37 @@ fn handle_request(mut req: Request) {
         }
         (Method::Post, "/api/pdf/rename/scan") => {
             let body = read_json_body(&mut req);
-            let folder = body["folder"].as_str().unwrap_or("");
-            let profile = body["profile"].as_str().unwrap_or("standard");
-            let template = body["template"].as_str().unwrap_or("");
-            let remove_terms: Vec<String> = body["removeTerms"]
-                .as_array()
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let res = pdf_tools::scan_rename_folder(folder, profile, template, &remove_terms);
+            let res = pdf_renamer::request(&body);
             respond_json(req, 200, res);
+        }
+        (Method::Get, "/api/pdf/rename/rules") => {
+            respond_json(req, 200, pdf_renamer::request(&json!({"action": "rules"})));
+        }
+        (Method::Get, "/api/pdf/rename/ocr-status") => { respond_json(req,200,json!({"ok":true,"gemini":ocr_provider::health()})); }
+        (Method::Post, "/api/pdf/rename/rules") => {
+            let body = read_json_body(&mut req);
+            respond_json(req, 200, pdf_renamer::request(&json!({"action": "saveRules", "rules": body["rules"]})));
+        }
+        (Method::Post, "/api/pdf/rename/rebuild") => {
+            let mut body = read_json_body(&mut req);
+            body["action"] = json!("rebuild");
+            respond_json(req, 200, pdf_renamer::request(&body));
+        }
+        (Method::Post, "/api/pdf/rename/preview") => {
+            let mut body = read_json_body(&mut req);
+            body["action"] = json!("preview");
+            respond_json(req, 200, pdf_renamer::request(&body));
+        }
+        (Method::Post, "/api/pdf/rename/start") => {
+            let body = read_json_body(&mut req);
+            respond_json(req, 200, pdf_renamer::start_scan(body));
+        }
+        (Method::Get, "/api/pdf/rename/job") => {
+            respond_json(req, 200, pdf_renamer::scan_status_cursor(q.get("id").map(String::as_str).unwrap_or(""),q.get("cursor").and_then(|s|s.parse().ok())));
+        }
+        (Method::Post, "/api/pdf/rename/cancel") => {let body=read_json_body(&mut req);respond_json(req,200,pdf_renamer::cancel_scan(&body));}
+        (Method::Get, "/api/pdf/rename/undo") => {
+            respond_json(req, 200, pdf_tools::rename_undo_status());
         }
         (Method::Post, "/api/pdf/rename/apply") => {
             let body = read_json_body(&mut req);
@@ -765,10 +818,12 @@ fn handle_request(mut req: Request) {
                 })
                 .unwrap_or_default();
             let res = pdf_tools::apply_renames(&pairs);
+            app_log::event("INFO","pdf_rename_applied",json!({"requested":pairs.len(),"renamed":res["renamed"],"errorCount":res["errors"].as_array().map_or(0,Vec::len)}));
             respond_json(req, 200, res);
         }
         (Method::Post, "/api/pdf/rename/undo") => {
             let res = pdf_tools::undo_last_renames();
+            app_log::event("INFO","pdf_rename_undone",json!({"restored":res["restored"],"canUndo":res["canUndo"]}));
             respond_json(req, 200, res);
         }
         (Method::Get, "/api/esign/certs") => {
@@ -898,29 +953,38 @@ fn handle_request(mut req: Request) {
             sync::complete_apply(&req_id, body);
             respond_json(req, 200, json!({ "ok": true }));
         }
-        (Method::Get, "/api/update/check") => {
-            respond_json(req, 200, updater::check_update());
-        }
-        (Method::Post, "/api/update/install") => {
-            let body = read_json_body(&mut req);
-            let url = body["downloadUrl"].as_str().unwrap_or("");
-            respond_json(req, 200, updater::install_update(url));
+        (Method::Get, "/api/update/check") => respond_json(req,200,updater::check_update(q.get("refresh").is_some_and(|v|v=="1"))),
+        (Method::Get, "/api/update/versions") => respond_json(req,200,updater::versions()),
+        (Method::Post, "/api/update/save") => respond_json(req,200,updater::save()),
+        (Method::Post, "/api/update/install" | "/api/update/rollback") => {
+            let body=read_json_body(&mut req);let action=path.rsplit('/').next().unwrap_or("");respond_json(req,200,updater::change(action,&body));
         }
         _ => respond_json(req, 404, json!({ "ok": false, "error": "Not found" })),
     }
 }
 
 fn main() {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if arguments.iter().any(|argument|argument=="--version") {println!("{}",config::APP_VERSION);return;}
+    let background = arguments.iter().any(|arg| arg == "--background");
+    let requested_view = arguments.iter().find_map(|arg| arg.strip_prefix("--view=").or_else(|| arg.strip_prefix("--tab=")));
+    let initial_view = requested_view.and_then(|view| desktop::View::parse(view).ok()).unwrap_or(desktop::View::Rename);
     let Some(_guard) = win_fs::acquire_single_instance("VietNQFileBridge_47892_SingleInstance") else {
-        // Đã chạy rồi -> gửi tín hiệu mở trang Cấu hình rồi thoát êm
-        let _ = ureq::post(&format!("http://127.0.0.1:{}/api/open-settings", config::PORT))
-            .timeout(std::time::Duration::from_secs(2))
-            .call();
+        if !background {
+            let view = requested_view.unwrap_or("current");
+            let result = ureq::post(&format!("http://127.0.0.1:{}/api/desktop/open", config::PORT))
+                .timeout(std::time::Duration::from_secs(3)).send_json(json!({"view":view}));
+            if result.is_err() {
+                let _ = ureq::post(&format!("http://127.0.0.1:{}/api/open-settings", config::PORT)).timeout(std::time::Duration::from_secs(2)).call();
+            }
+        }
         return;
     };
 
     let addr = format!("127.0.0.1:{}", config::PORT);
+    app_log::init();
     let Ok(server) = Server::http(&addr) else {
+        app_log::event("ERROR","server_bind_failed",json!({"port":config::PORT}));
         return;
     };
 
@@ -931,5 +995,17 @@ fn main() {
         }
     });
 
-    tray::run_tray_loop();
+    tray::run_tray_loop(!background, initial_view);
+}
+
+#[cfg(test)] mod config_origin_tests {
+    use super::*;
+    #[test] fn secret_export_and_import_only_accept_the_local_application_origin() {
+        let origin=|value:&str|vec![Header::from_bytes("Origin",value).unwrap()];
+        assert!(local_settings_origin(&origin("http://127.0.0.1:47892")));
+        assert!(local_settings_origin(&origin("http://localhost:47892")));
+        assert!(local_settings_origin(&[]));
+        for untrusted in ["https://evil.example","http://127.0.0.1:47892.evil.example","null","http://127.0.0.1:1234"] {assert!(!local_settings_origin(&origin(untrusted)));}
+        assert!(!local_settings_origin(&[Header::from_bytes("Sec-Fetch-Site","cross-site").unwrap()]));
+    }
 }

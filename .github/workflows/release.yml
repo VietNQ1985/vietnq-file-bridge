@@ -1,10 +1,15 @@
-name: Build & Release VietNQ File Bridge (Rust)
+name: Build & Release Tentamus Lab Assistant (Rust)
 
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      include_webview2:
+        description: Bundle the full WebView2 offline installer
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -18,26 +23,57 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build VietNQFileBridge.exe (Release)
-        run: cargo build --release
+      - name: Build tentamus-lab-assistant.exe (Release)
+        run: cargo build --release --locked
 
-      - name: Package Release ZIP
+      - name: Prepare native PDFium and offline OCR (no interpreter)
+        shell: pwsh
+        run: ./pdf-renamer/build.ps1
+
+      - name: Check v13 naming parity and native PDF/OCR
+        run: cargo test --locked
+
+      - name: Prepare verified Microsoft WebView2 offline installer
+        if: github.event_name == 'workflow_dispatch' && inputs.include_webview2
+        shell: pwsh
+        run: ./installer/prepare_webview2.ps1
+
+      - name: Check WebView2 installer branches without changing the machine
+        shell: pwsh
+        run: ./tests/webview2-installer.ps1
+
+      - name: Check streaming client and central installer failures
         shell: pwsh
         run: |
-          $ver = "${{ github.ref_name }}"
-          if (-not $ver.StartsWith("v")) { $ver = "v3.0.0" }
-          $dir = "dist/VietNQ_FileTool_$ver"
-          New-Item -ItemType Directory -Force -Path "$dir/VietNQ_Arito_Extension" | Out-Null
-          Copy-Item "target/release/VietNQFileBridge.exe" "$dir/VietNQFileBridge.exe"
-          Copy-Item "extension/*" "$dir/VietNQ_Arito_Extension/" -Recurse -Force
-          Copy-Item "installer/*" "$dir/" -Recurse -Force
-          Compress-Archive -Path "$dir" -DestinationPath "dist/VietNQ_FileTool_${ver}_Setup.zip" -Force
+          node ./tests/ui-assets.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'UI asset checks failed.' }
+          node ./tests/scan-client.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Scan client tests failed.' }
+          ./tests/setup-installer.ps1
+          ./tests/extension-update.ps1
+          node ./tests/extension-update.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Extension update tests failed.' }
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      - name: Build Lite Setup (offline Runtime only when explicitly selected)
+        shell: pwsh
+        run: |
+          $includeRuntime = '${{ inputs.include_webview2 }}' -eq 'true'
+          ./installer/build_setup.ps1 -IncludeWebView2:$includeRuntime
+
+      - name: Publish a new tag if a release has not already been prepared
         if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: |
-            dist/*.zip
-            target/release/VietNQFileBridge.exe
-          generate_release_notes: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $existing = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" --jq .tag_name 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0) {
+            Write-Output "Release $tag already exists. Keeping its notes and verified installer."
+            exit 0
+          }
+          if ($existing -notmatch 'HTTP 404') { throw $existing }
+          $setup = @(Get-ChildItem -LiteralPath dist -File -Filter '*_Setup.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one Setup executable.' }
+          gh release create $tag $setup[0].FullName --verify-tag --generate-notes --repo $env:GITHUB_REPOSITORY
+          exit $LASTEXITCODE

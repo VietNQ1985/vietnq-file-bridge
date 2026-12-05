@@ -1,15 +1,171 @@
-# VietNQ File Bridge (Rust Edition)
+# Tentamus Lab Assistant
 
 Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` ↔ `Y:\`), xem trước nhanh với Local SSD Cache, tích hợp **Gemini AI** (tự nhận model mới, đối chiếu từng chỉ tiêu, đối chiếu tất cả file của mã mẫu, soát lỗi hàng loạt cả lưới, tự điền kết quả an toàn), đồng bộ **2 màn hình hai chiều** với Arito ERP (không cần sửa XML trên server) và **tự động cập nhật qua GitHub Releases**.
 
 ## Cài đặt nhanh cho người dùng cuối
-1. Tải file `VietNQ_FileTool_v*_Setup.zip` mới nhất tại mục **Releases**.
-2. Giải nén và chạy **`1_Chay_Cai_Dat.bat`** (không cần quyền Admin).
-3. Cài Extension `VietNQ_Arito_Extension` theo hướng dẫn 3 bước tự mở sẵn.
-4. Nhấp đúp biểu tượng chữ **V xanh** dưới khay hệ thống để cấu hình Folder mẫu & Gemini API Key.
+1. Tải **`Tentamus_Lab_Assistant_v4.10.0_Lite_Setup.exe`**: chứa ứng dụng, PDF/OCR và extension. Bản Lite không gộp Runtime: máy đã có WebView2 thì dùng ngay; nếu thiếu, tự tải và cài từ Microsoft (cần Internet).
+2. Chạy Setup bằng tài khoản Windows đang sử dụng và **chọn thư mục cài đặt** (mặc định `C:\Tentamus Lab Assistant`). Giữ config/rules cũ, kể cả khi đổi thư mục.
+3. Nạp Extension từ thư mục con `Tentamus_Lab_Assistant_Extension` trong nơi đã chọn một lần trên Chrome/Edge theo hướng dẫn trong ứng dụng.
+4. Mở **`Tentamus Lab Assistant.exe` trên Desktop** hoặc nhấp đúp **logo Tentamus** dưới khay để mở cửa sổ EXE WebView. Vào **Cấu hình & Cập nhật** để sửa Folder mẫu & Gemini API Key.
+
+## Quản lý phiên bản
+
+Trong thanh bên, chọn **Xem thay đổi** để đọc changelog GitHub trước khi cập nhật. **Phiên bản đã lưu** cho phép lưu thủ công hoặc chọn bản để khôi phục. Setup lưu bản cài có danh sách file vào thư mục VersionHistory trước khi nâng cấp. Các phiên bản dùng chung file có cùng SHA-256. Cấu hình, API key, rules và tài liệu luôn nằm ngoài bản lưu. Khi quay về bản cũ chưa có mục quản lý phiên bản, chạy lại Setup mới để nâng cấp.
+
+## Kiểm tra nguồn và thời gian thực hiện (v4.10.0)
+
+- AI chỉ chạy khi có tài liệu đọc được hoặc cache đúng file còn hợp lệ. Không có
+  file/cache, file rỗng hoặc lỗi định dạng thì dừng trước khi gọi Google; dữ liệu
+  dòng Arito và lịch sử trò chuyện không thay thế nội dung file.
+- Hỗ trợ PDF/ảnh, Word DOCX, Excel XLS/XLSX/XLSM/XLSB/ODS, PowerPoint PPTX, ODT
+  và text UTF-8/UTF-16 (kể cả SQL/YAML hoặc đuôi tùy ý nếu nội dung là văn bản).
+  Định dạng nhị phân chưa có bộ đọc sẽ báo rõ. Giới hạn đọc AI là 18 MB/file;
+  Office không chạy macro/liên kết ngoài. Đọc text tối đa 120.000 ký tự.
+- Khi file gốc offline, chỉ dùng bản text cache có receipt đúng đường dẫn và hash
+  còn khớp, ghi rõ **Cache khi offline**. Không có cache hợp lệ thì dừng.
+  Chọn đọc lại bắt buộc cần file gốc; không âm thầm dùng cache khi ép đọc lại.
+- Thanh trạng thái chung ở đáy cửa sổ hiển thị tác vụ, tiến độ, nguồn, model và
+  thời gian chạy cho tất cả tab. **Lịch sử thời gian** giữ tối đa 100 lượt trong
+  phiên, so thời gian lần trước cùng tác vụ/tab, xuất JSON để phân tích. Lượt lỗi,
+  bị chặn và hủy có trạng thái riêng; health/sync polling không làm nhiễu lịch sử.
+
+## OCR Gemini, dự phòng và cấu hình di động (v4.9.0)
+
+- Trong PDF → Đổi tên, chọn **OCR trên máy**, **Tự động Gemini → OCR máy** hoặc
+  **Ưu tiên Gemini → OCR máy**. Mặc định giữ OCR máy để không tự gửi tài liệu khi nâng cấp.
+  Auto đọc chữ PDF trước; dùng Gemini cho trang scan, profile cần OCR hoặc thiếu trường đặt tên.
+- Gemini dùng chung API key/model hiện có, gửi ảnh trang đã chọn theo cấu hình crop/DPI.
+  Chỉ lấy JSON phiên âm (`text`, `uncertain`); rules v13 vẫn trích trường và tạo tên.
+  Nội dung PDF được coi là dữ liệu, không phải lệnh. Kết quả AI đánh dấu chưa rõ cần kiểm tra.
+- Mặc định chờ 25 giây/trang, tối đa 3 trang Gemini/PDF, tối đa 2 kết nối đồng thời.
+  Có một lần thử lại ngắn khi lỗi mạng/429/5xx; API key sai, hết quota, timeout,
+  phản hồi lỗi hoặc nội dung bị chặn sẽ dùng chữ PDF/Tesseract. Circuit breaker
+  tạm ngừng gọi lại khi dịch vụ đang lỗi. Hủy quét bỏ kết quả HTTP cũ ngay, không chặn lượt mới.
+- Cache ghi rõ nguồn/model, trạng thái dự phòng và mã log. Kết quả dự phòng do lỗi
+  không được cache lâu dài; có thể bỏ chọn **Dùng cache OCR** để đọc lại.
+- **Cấu hình → Sao lưu & Log** xuất/nhập JSON có phiên bản, gồm thư mục mẫu,
+  model, prompt, rules và tùy chọn copy. Mặc định không xuất API key; có tùy chọn
+  kèm key dạng rõ khi người dùng chủ động chọn. Máy nhận giữ key hiện tại trừ khi
+  chọn thay key; có thể giữ đường dẫn máy hiện tại. Không chuyển quyền thư mục,
+  cache, dữ liệu Arito hoặc thiết lập tự khởi động Windows.
+- File nhập được kiểm tra trước khi ghi. Lưu config/rules theo file nguyên tử,
+  có bản `.bak`; nếu ghi rules lỗi thì khôi phục config cũ. Lưu cài đặt chung chỉ
+  cập nhật các trường OCR đã chọn, giữ custom template/regex/alias hiện tại.
+- Log JSONL tại `%LOCALAPPDATA%\Tentamus Lab Assistant\logs`, tối đa 5 file × 2 MB.
+  Ghi lỗi, fallback, thời gian, lượt quét, đổi tên/hoàn tác và ID đối chiếu trong CSV.
+  Không ghi nội dung OCR, API key hay đường dẫn tài liệu đầy đủ. Có lọc/xem và
+  xuất chẩn đoán JSON; chức năng chuyển cấu hình/log chỉ nhận origin của giao diện local.
+
+Tài liệu giao thức: [Gemini generateContent](https://aistudio.google.com/api-reference/generate-content),
+[ảnh đầu vào](https://aistudio.google.com/docs/image-understanding),
+[cấu trúc JSON](https://aistudio.google.com/docs/structured-output).
+
+## EXE Rust WebView (v4.7.0)
+
+EXE mở giao diện v13 trong cửa sổ Windows riêng bằng Microsoft WebView2, mặc định
+vào Đổi tên PDF. Giao diện HTML/CSS, các API localhost và bộ xử lý Rust được
+dùng chung với bản web. Không có Python/PyInstaller.
+
+Từ v4.7.1, CSV xuất trong EXE được lưu vào thư mục Downloads của Windows,
+không bật bảng tải xuống che thanh công cụ. File trùng tên được thêm số thứ tự.
+
+- Đóng cửa sổ sẽ ẩn vào khay, giữ Bridge chạy nền cho Arito/Chrome/Edge.
+- Nhấp đúp EXE khi đã chạy sẽ hiện lại cửa sổ hiện có, giữ dữ liệu đang làm.
+- `--background`: chỉ chạy nền, dùng cho Windows startup. `--tab=rename`,
+  `--tab=settings`, `--tab=m1a` mở màn hình tương ứng.
+- Tiện ích giữ popup/Alt+Q, M1A/ĐKKN và đồng bộ hai chiều như trước. Bản mới
+  thêm nút mở EXE; nút Màn hình 2 ưu tiên EXE khi Bridge hỗ trợ. Bản tiện ích
+  cũ vẫn kết nối các API 127.0.0.1:47892. Setup cập nhật thư mục đã nạp; lưu công việc
+  rồi F5 Arito để dùng mã mới.
+- WebView2 dùng profile riêng tại `WebView2Data` cạnh EXE; không dùng tài khoản,
+  cookie hoặc tiện ích trong profile Chrome/Edge. Tiện ích Arito tiếp tục chạy trong trình duyệt.
+- Trong giai đoạn kiểm thử, mặc định build **Lite** dùng WebView2 đã có trên máy.
+  Nếu thiếu Runtime, Setup tải Evergreen Bootstrapper chính thức, kiểm tra chữ ký
+  Microsoft, cài im lặng và xác nhận Runtime có thật trước khi thay đổi ứng dụng.
+  Lỗi mạng/cài đặt dừng Setup, ghi log; không báo cài xong khi Runtime chưa có.
+  Chỉ bản **Full** được build với `-IncludeWebView2` mới kèm bộ cài offline x64.
+  Giữ extension Chrome/Edge để liên kết với Arito.
+- Máy mới nạp `Tentamus_Lab_Assistant_Extension` một lần. Khi nâng cấp, Setup đọc
+  đăng ký extension Chrome/Edge và cập nhật đúng thư mục đã nạp, kể cả đường dẫn
+  cũ hoặc khi đổi nơi cài EXE. Không sửa Preferences, chính sách hay trạng thái
+  bật/tắt extension. Đường dẫn và key hiện có được giữ để ID không thay đổi.
+- Extension kiểm tra bản mới mỗi phút, tự tải lại sau khi Setup hoàn tất. Với bản
+  cũ chưa có cơ chế này, mở popup extension hoặc mở lại trình duyệt một lần để
+  kích hoạt. Trang Arito đang mở cần F5 sau khi lưu công việc; không tự tải lại
+  trang có thể đang nhập dữ liệu. Các API đồng bộ giữ nguyên.
+
+Build vẫn chỉ cần Rust/Cargo + PowerShell. Loader WebView2 được liên kết tĩnh
+vào EXE MSVC. Bộ cài giữ PDFium, Tesseract và dữ liệu OCR để bảo toàn chức năng v13.
 
 ## Build từ mã nguồn
 ```bash
 cargo build --release
+./pdf-renamer/build.ps1
 ```
-Binary đầu ra: `target/release/VietNQFileBridge.exe`
+Binary đầu ra: `target/release/tentamus-lab-assistant.exe`
+
+Lệnh `prepare_webview2.ps1` tải bộ cài offline trên máy build và kiểm tra SHA256,
+kích thước, chữ ký Microsoft theo `installer/WebView2/runtime.json`. File Runtime
+lớn không lưu trong Git; chỉ chạy lệnh này khi chủ động build Full.
+Người dùng cài bằng Setup.exe; không cần chạy BAT hay PowerShell.
+
+## Quét thư mục RustyFiles (v4.9.0)
+
+Phần liệt kê, xử lý đường dẫn dài và kiểm tra máy chủ SMB được port từ RustyFiles
+commit `a1743d787f0b54d3b5958ac93910b7233410dba9` theo giấy phép MIT;
+xem `src/rustyfiles/PROVENANCE.md` và `LICENSE` trong cùng thư mục.
+Folder mẫu/Arito và tìm PDF v13 dùng chung bộ liệt kê Win32 theo lô.
+Danh sách xuất hiện dần; kết quả shortcut và OCR cập nhật từng dòng. Khi đổi
+folder hoặc bấm Dừng quét, client hủy request, backend hủy công việc theo mã
+trang/lượt và bỏ kết quả cũ. Mỗi cửa sổ có mã riêng nên không hủy lượt của cửa sổ khác.
+Việc hủy có kiểm tra giữa các bước, ngắt I/O đồng bộ khi driver hỗ trợ và dừng
+Tesseract của lượt cũ. Lệnh PDFium native đang thực thi kết thúc trước khi nhả
+khóa; không cưỡng bức kết thúc luồng hoặc tiến trình ứng dụng.
+Quét đệ quy không đi vào junction/symlink thư mục để tránh vòng lặp. Bộ xử lý
+đặt tên, kiểm tra trùng và đổi tên/hoàn tác v13 được giữ lại; chỉ cho đổi tên sau
+khi lượt quét hoàn tất và đã kiểm tra xung đột toàn bộ kết quả.
+
+## Build bộ cài một file
+
+Sau `cargo build --release --locked`, chuẩn bị native như trên rồi chạy:
+
+```powershell
+./installer/build_setup.ps1
+```
+
+Script tải compiler NSIS 3.13 đã ghim SHA256 trên máy build, tạo manifest kiểm tra
+từng file và xuất `dist/Tentamus_Lab_Assistant_v4.10.0_Lite_Setup.exe`. Máy client không cần
+Rust, NSIS hoặc Python. Build Full có Runtime offline bằng `./installer/build_setup.ps1 -IncludeWebView2`.
+`-CompatibilityZip` tạo thêm ZIP dành cho bộ tự cập nhật phiên bản cũ.
+Script cài đặt chỉ giải nén vào thư mục tạm và được NSIS dọn sau khi chạy. Thư mục
+ứng dụng không chứa BAT, PS1 hay cấu hình mẫu. Helpers cũ trong danh sách file đã
+cài được chuyển về thư mục log dự phòng; giữ nguyên config, rules và dữ liệu.
+Gỡ ứng dụng qua Windows Installed Apps hoặc `Uninstall.exe`, giữ cấu hình/dữ liệu.
+Setup kiểm tra quyền ghi, dừng đúng EXE đang cài và chờ thoát, kiểm tra file sau
+khi chép và xác nhận API đúng phiên bản đã chạy. Lỗi file/quyền/chính sách dừng
+cài đặt, ghi rõ bước và đường dẫn vào `%LOCALAPPDATA%\VietNQFileTool-SetupLogs`;
+không báo thành công khi EXE chưa chép hoặc chưa chạy được. EXE trên Desktop được tạo và kiểm tra trước khi báo thành công. Registry startup
+là bước tùy chọn: nếu bị chính sách chặn, log ghi cảnh báo riêng.
+Bộ cài không thay đổi chính sách bảo vệ của Windows hay phần mềm bảo mật.
+
+
+## Đổi tên PDF trên giao diện 127.0.0.1 (v4.6.0, Rust)
+
+Vào **Công cụ PDF → Đổi tên PDF tự động** tại http://127.0.0.1:47892/.
+Giao diện có bố cục 4 phần như LocalPDFRenamer v13:
+1. Chọn thư mục hoặc nhiều file PDF, quét thư mục con và chọn nhóm báo cáo.
+2. Mẫu tên, số trang, ngôn ngữ OCR, luồng xử lý; sửa rules và xuất CSV.
+3. Bảng kết quả bên trái; PDF bên phải với chuyển trang, zoom và vạch kéo đổi độ rộng.
+4. Sửa tên, ngày, số báo cáo, khách hàng, số xe, TFR, mã số thuế; tạo lại tên và áp dụng sửa.
+
+Tiến độ và thời gian quét hiển thị trên trang. Đổi tên/hoàn tác cũng thực hiện
+ngay tại đây. Quét, đọc text, quy tắc v13, cache, dựng ảnh xem trước và gọi OCR
+được triển khai trong Rust. PDFium native đọc/dựng PDF, Tesseract native OCR
+tiếng Việt/Anh trên máy; bộ cài không chứa Python, bytecode hoặc PyInstaller.
+
+Rules nằm tại PDFRenamer/rules.json; nhật ký hoàn tác web là rename_undo.json.
+Lần đầu nâng từ v4.4.1 phải dùng Setup đầy đủ để bổ sung PDFRenamer.
+Để build: chạy ./pdf-renamer/build.ps1 và cargo build --release --locked.
+Đóng gói target/native/PDFRenamer thành thư mục PDFRenamer cạnh exe.
+Chạy cargo test --locked để kiểm tra dữ liệu đối chiếu v13 và PDF/OCR native.
+Xem pdf-renamer/PROVENANCE.md về dữ liệu đối chiếu và thư viện native.

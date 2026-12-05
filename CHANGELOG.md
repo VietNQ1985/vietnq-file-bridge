@@ -6,6 +6,100 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.10.0] — 2026-12-05
+
+- Xem bản phát hành GitHub và changelog trong thanh bên. Người dùng chọn thời điểm cập nhật.
+- Lưu chương trình, PDF/OCR và extension trước khi đổi phiên bản. Khôi phục bản đã lưu ngay trên máy và giữ cấu hình, rules hiện tại.
+- Bao gồm kiểm tra nguồn tài liệu và thanh trạng thái chung của v4.9.1.
+
+## [v4.9.1] — 2026-12-05 (Kiểm tra nguồn AI và thanh trạng thái chung)
+- Chặn hỏi/trích xuất khi không có tài liệu đọc được hoặc cache hợp lệ; dòng Arito, lịch sử chat và text cũ của file mất không thay thế tài liệu. Kiểm tra ở UI và Rust trước khi gọi Gemini, kể cả file rỗng/định dạng lỗi/cache rỗng.
+- Đọc Word DOCX, Excel XLS/XLSX/XLSM/XLSB/ODS, PowerPoint PPTX, ODT và văn bản UTF-8/UTF-16 bằng Rust; giữ PDF/ảnh. File nhị phân chưa có bộ đọc báo lỗi rõ, không gửi câu hỏi thiếu nội dung.
+- Cache gắn với đúng đường dẫn, kích thước và thời gian sửa có độ chính xác nano giây; bản cache offline có receipt/hash kiểm tra, báo rõ nguồn. Đổi file bỏ lịch sử chat của file trước; phản hồi cũ không được dùng cho tài liệu mới.
+- Thanh trạng thái dưới cùng hiện ở mọi tab: tác vụ, nguồn file/cache, tiến độ, model và đồng hồ chạy. Hủy/lỗi dừng đồng hồ, polling nền không tạo lịch sử; theo dõi cả tác vụ M1A/ĐKKN do Arito báo busy.
+- Lịch sử tối đa 100 lượt trong phiên, đối chiếu thời gian lần trước, xuất JSON không có nội dung/đường dẫn tài liệu. API Gemini trả elapsedMs và ghi thời gian vào log; soát lỗi không còn báo thành công khi không đọc/đối chiếu được file nào.
+
+## [v4.9.0] — 2026-12-05 (Gemini OCR, chẩn đoán và cấu hình di động)
+- Thêm 3 chế độ đọc PDF để đặt tên: local, auto và Gemini ưu tiên; giữ rules/giao diện v13 và mặc định local. Gemini trả JSON phiên âm, hỗ trợ cache, kiểm tra dữ liệu chưa rõ, timeout và giới hạn trang.
+- Fallback chữ PDF/Tesseract khi thiếu key, quota, mạng, JSON lỗi hoặc nội dung bị chặn; retry có giới hạn, cooldown, tối đa 2 kết nối. Hủy quét bỏ kết quả HTTP cũ ngay; không cache cố định kết quả dự phòng do lỗi.
+- Log JSONL xoay vòng 5 × 2 MB, mã đối chiếu mỗi PDF, xem/lọc/xuất chẩn đoán trong ứng dụng; che credentials, đường dẫn và không ghi nội dung OCR.
+- Xuất/nhập cấu hình JSON có schema, kiểm tra trước khi ghi, lựa chọn giữ key/đường dẫn máy nhận. Mặc định không xuất key; không chuyển cache/dữ liệu Arito/quyền thư mục/Windows startup.
+- Lưu file nguyên tử, có `.bak`, phục hồi config khi ghi rules lỗi, báo lỗi thật khi lưu; giới hạn origin cho API chuyển cấu hình/log. Cập nhật OCR từ Cài đặt chung không ghi đè custom rules.
+
+## [v4.8.4] — 2026-12-05 (Extension cập nhật tại chỗ)
+- Setup đọc đường dẫn extension đã nạp trong Chrome/Edge và cập nhật tại chỗ, giữ ID/key, không sửa thiết lập hoặc policy trình duyệt. Giữ tương thích đường dẫn cũ và nơi cài EXE đã thay đổi.
+- Thêm MV3 worker kiểm tra bản mới mỗi phút và tự reload sau khi Setup cập nhật xong; popup cũng nhận cập nhật. Bản cũ mở popup hoặc khởi động lại trình duyệt một lần, không chọn lại thư mục.
+- Ghi file nguyên tử, công bố bản cập nhật sau cùng và khôi phục khi file bị khóa/lỗi; kiểm tra profile riêng và không sửa dữ liệu Arito đang nhập.
+
+## [v4.8.3] — 2026-12-05 (Lite tự cài WebView2, đổi tên extension)
+- Bản Lite dùng Runtime sẵn có; nếu thiếu, tự tải Evergreen Bootstrapper từ Microsoft, kiểm tra chữ ký, cài im lặng và đọc lại Runtime. Lỗi mạng, chữ ký hoặc cài đặt không làm mất bản ứng dụng cũ.
+- Đổi thư mục extension thành Tentamus_Lab_Assistant_Extension trong EXE, Setup, API và hướng dẫn; lưu dự phòng file extension cũ theo receipt. Chrome/Edge cần nạp lại đường dẫn mới một lần, giữ nguyên giao thức Arito.
+- Giữ bộ cài nhẹ, không gộp Runtime offline, không chép BAT/PS1 ra thư mục chạy; giữ giao diện PDF v13, RustyFiles, logo và EXE Desktop.
+
+## [v4.8.2] — 2026-12-05 (Tên, logo và EXE Desktop)
+- Bản Lite mặc định không kèm/tải WebView2 Runtime; Full chỉ build khi chọn `-IncludeWebView2`. Setup kiểm tra Runtime sẵn có trước khi thay đổi ứng dụng.
+- Tách file hỗ trợ cài khỏi file ứng dụng: không chép BAT, PS1 hay config mẫu vào thư mục chạy; lưu dự phòng helpers cũ theo receipt và giữ dữ liệu người dùng. Thêm Uninstall.exe/Windows Installed Apps thay BAT gỡ cài.
+- Thống nhất tên ứng dụng, EXE, Setup và tiện ích thành Tentamus Lab Assistant; giữ tương thích kết nối Arito và bản cài cũ.
+- Nhúng logo Tentamus nhiều kích thước và thông tin sản phẩm vào EXE chính, EXE Desktop và Setup; biểu tượng cửa sổ/khay dùng cùng logo.
+- Tạo và kiểm tra EXE trên đúng Desktop Windows, kể cả Desktop chuyển sang OneDrive; sửa trường hợp file cũ bị ẩn/chỉ đọc. Đường dẫn mở ứng dụng theo thư mục đã chọn.
+- Mặc định cài vào C:\Tentamus Lab Assistant; chuyển cấu hình/rules từ bản cũ và giữ WebView2 offline, giao diện PDF v13 cùng RustyFiles.
+
+## [v4.8.1] — 2026-12-05 (Setup tiếng Việt, chọn thư mục)
+- Mặc định cài vào C:\VietNQFileTool, tạo EXE mở ứng dụng trên Desktop và tự nhận đúng bản Bridge đang giữ cổng 47892 dù nằm ở thư mục khác.
+- OCR dùng đường dẫn tessdata tương đối để chạy được khi thư mục cài có dấu; thêm kiểm tra hồi quy với đường dẫn tiếng Việt.
+- Biên dịch NSIS với đầu vào UTF-8 để chữ tiếng Việt trong Setup không bị lỗi; thêm bước chọn thư mục và nhớ nơi cài cho lần nâng cấp sau.
+- Giữ cấu hình/rules khi đổi nơi cài, kiểm tra đúng thư mục EXE đang chạy; cập nhật giữ nguyên thư mục đã chọn. Gỡ cài đặt theo danh sách file, giữ dữ liệu người dùng.
+- Đổi folder PDF xóa ngay kết quả cũ sau khi hủy lượt quét. Giữ extension Arito, giao diện v13 và bộ cài WebView2 offline.
+
+## [v4.8.0] — 2026-12-05 (RustyFiles và bộ cài tập trung)
+- Tích hợp bộ liệt kê thư mục theo lô, đường dẫn dài và kiểm tra SMB từ RustyFiles (MIT), dùng chung cho folder Arito và tìm PDF v13.
+- Hiện file dần, cập nhật shortcut/OCR từng dòng; hủy lượt cũ theo client/generation khi đổi folder, ngắt I/O khi hỗ trợ và dừng Tesseract cũ. Giữ giao diện và API extension cũ.
+- Giữ kiểm tra tên trùng toàn danh sách trước khi cho phép đổi tên; giữ rules, cache và nhật ký hoàn tác.
+- Một Setup.exe chứa đầy đủ ứng dụng, PDF/OCR, extension và WebView2 offline. Xác minh manifest, kiểm tra quyền ghi và khởi động; lỗi chép file dừng cài đặt và có log, không báo thành công sai.
+- Bộ tự cập nhật mới nhận diện đúng Setup.exe; giữ ZIP tương thích cho bản cũ, không chọn nhầm ZIP mã nguồn.
+
+## [v4.7.1] — 2026-12-05 (Tải CSV không che giao diện)
+- Giữ extension Chrome/Edge và liên kết Arito; Setup kèm WebView2 Runtime offline x64, tự cài khi thiếu và bỏ qua khi đã có, không cần mạng để cài Runtime.
+- Xác minh bộ cài Runtime bằng SHA256, kích thước và chữ ký Microsoft; CI tải file đã ghim thay vì lưu binary lớn trong Git.
+- Ẩn bảng Downloads mặc định khi xuất file từ EXE; file vẫn tải về thư mục Downloads và tránh ghi đè tên có sẵn.
+- Đóng bảng tải xuống khi ẩn/mở lại cửa sổ để không còn panel nổi hoặc panel trắng che thanh công cụ v13.
+
+## [v4.7.0] — 2026-12-05 (Cửa sổ EXE Rust WebView)
+- Nhúng nguyên giao diện v13/HTML hiện tại trong cửa sổ WebView2, có resize, DPI, hộp chọn file/thư mục, tải CSV và xem PDF/blob.
+- EXE mở mặc định Đổi tên PDF; chạy lại hiện cửa sổ đang có. Đóng cửa sổ ẩn vào khay; `--background` giữ API/Arito hoạt động khi Windows khởi động.
+- Giữ toàn bộ API localhost, popup/Alt+Q, M1A/ĐKKN và sync hai chiều của tiện ích cũ. Tiện ích mới thêm nút mở EXE và Màn hình 2 ưu tiên WebView khi được hỗ trợ.
+- Setup kiểm tra/cài Microsoft WebView2 Runtime bằng bootstrapper có chữ ký Microsoft; không thêm Python.
+
+## [v4.6.0] — 2026-12-05 (Đổi tên PDF bằng Rust, bỏ Python)
+- Chuyển bộ xử lý v13 sang Rust: đọc PDF, OCR, trích trường, mẫu tên, rules/bí danh/từ bỏ qua, cache, quét nhiều luồng, tiến độ, chỉnh tên và xem trước.
+- Giữ giao diện localhost 4 phần và hộp chọn file/thư mục hiện trước trình duyệt; giữ cơ chế đổi tên không ghi đè và hoàn tác lưu trên đĩa.
+- Thay PyInstaller bằng PDFium/Tesseract native, bỏ Python, marshal và worker khỏi mã nguồn/bộ cài; build bằng Cargo + PowerShell.
+- Cài đặt/cập nhật dọn runtime cũ và giữ rules người dùng. Đối chiếu quy tắc bằng fixtures từ v13 gốc, kiểm tra PDF text/scan và các profile.
+
+## [v4.5.2] — 2026-12-05 (Hộp chọn hiện trước trình duyệt)
+- Gắn cửa sổ đang thao tác làm chủ hộp chọn thư mục/file/PDF, kích hoạt hộp chọn đúng một lần khi tạo.
+- Khôi phục hộp chọn nếu bị thu nhỏ; không ghim topmost và không giành lại focus khi người dùng chuyển cửa sổ.
+- Ngăn bấm chọn lặp trong lúc hộp chọn đang mở và dùng chung xử lý cho tất cả hộp chọn.
+
+---
+
+## [v4.5.1] — 2026-12-04 (Giao diện v13 ngay trên localhost)
+- Thiết kế lại tab Đổi tên PDF theo bố cục 4 phần của UI v13: chọn đầu vào, rules/OCR, bảng kết quả cạnh PDF, chỉnh dữ liệu.
+- Chọn nhiều PDF một lần, xem trang/zoom ngay cạnh bảng, chỉnh từng dòng, tạo lại tên, sửa rules theo tab và xuất CSV trên web.
+- Quét nền với tiến độ số file và thời gian chạy; giữ thao tác đổi tên và hoàn tác trên localhost.
+- Bỏ nút, route và script mở giao diện desktop v13 riêng. OCR chạy ngầm qua PDFRenameEngine.exe, không yêu cầu người dùng chạy file Python.
+
+---
+
+## [v4.5.0] — 2026-12-04 (LocalPDFRenamer UI v13 đầy đủ)
+- Dùng lại bộ xử lý gốc UI v13: PyMuPDF, OCR Tesseract vie+eng, cache local, 3 profile, số báo cáo nhiều mã, công ty xuống dòng, số xe và TFR.
+- Mở nguyên giao diện v13 từ Công cụ PDF → Đổi tên PDF: chọn nhiều file, xem trang/zoom, sửa trường dữ liệu, tạo lại tên, sửa nhãn/regex, lưu rules, xuất CSV và Undo.
+- Giao diện web bổ sung quét thư mục con, chọn file riêng, tùy chỉnh OCR, sửa từ bỏ qua/bí danh/JSON, xem PDF, sửa trường và xuất CSV.
+- Đổi tên trên web không ghi đè file có sẵn; lưu nhật ký hoàn tác qua lần khởi động; báo lỗi và giữ lại những mục hoàn tác chưa thành công.
+- Bộ cài và cập nhật tự động kèm PDFRenamer và OCR; giữ rules.json người dùng đã sửa. Người dùng không cần cài Python.
+
+---
+
 ## [v4.4.0] — 2026-12-04 (Bộ Công cụ PDF: Nối file PDF & Đổi tên PDF tự động)
 ### Tính năng mới
 - **Hợp nhất thành phân hệ `📑 Công cụ PDF` (`Alt+4`) với 3 công cụ chạy 100% cục bộ bằng Rust (`src/pdf_tools.rs`):**
