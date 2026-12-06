@@ -6,6 +6,15 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.16.2] — 2026-12-06
+
+### ✨ Tái thiết kế giao diện Xem quan trắc gốc gọn gàng & thoáng rộng
+- **Bố cục 3 vùng hiện đại:** Gom toàn bộ tiêu đề & tìm kiếm vào 1 thanh lệnh trên cùng (`.ro-topbar`), 1 dải pill thống kê & lọc nhanh (`.ro-strip`), nhường hơn 80% chiều cao cửa sổ cho bảng danh sách và khung xem trước.
+- **Đưa cấu hình thư mục nguồn & thống kê chi tiết vào hộp thoại / ngăn thu gọn:** Danh sách khai báo nhiều thư mục mở bằng hộp thoại modal `#roSourcesDialog`; bảng phân bổ theo nguồn/loại hồ sơ/độ phủ mã mẫu nằm trong ngăn `#roSummaryDrawer` (bật/tắt khi cần); chi tiết QA & ghi chú `#roMetaBox` gập gọn giúp PDF/Excel/Ảnh hiển thị trọn khung ngay khi bấm chọn.
+- **Loại bỏ cuộn ngang bảng danh sách:** Rút gọn thành 4 cột cố định (`Chọn` · `Hồ sơ & Nguồn` · `Cỡ / Sửa` · `Mở`), huy hiệu QA và SHA-256 gọn ngay dưới tên file.
+
+---
+
 ## [v4.16.1] — 2026-12-06
 
 ### 🛠 Sửa lỗi & Tối ưu tab Xem quan trắc gốc (ISO/IEC 17025)

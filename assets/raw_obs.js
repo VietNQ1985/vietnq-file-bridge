@@ -1,4 +1,4 @@
-/* ISO/IEC 17025 Raw Observations Viewer ("Xem quan trắc gốc") */
+/* Clean 3-Zone ISO/IEC 17025 Raw Observations Viewer ("Xem quan trắc gốc") */
 (() => {
   const el = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,9 +30,9 @@
   const QA_FLAG_META = {
     broken_link: { label: 'Link .lnk hỏng', cls: 'flag-red' },
     empty_file: { label: 'File rỗng (0 KB)', cls: 'flag-red' },
-    modified_after_create: { label: 'Sửa sau ngày tạo >24h', cls: 'flag-amber' },
-    draft_suspect: { label: 'Nghi bản nháp/copy', cls: 'flag-amber' },
-    duplicate_name: { label: 'Trùng tên giữa nguồn', cls: 'flag-info' }
+    modified_after_create: { label: 'Sửa sau tạo >24h', cls: 'flag-amber' },
+    draft_suspect: { label: 'Nghi bản nháp', cls: 'flag-amber' },
+    duplicate_name: { label: 'Trùng tên', cls: 'flag-info' }
   };
 
   let sources = [];
@@ -40,6 +40,7 @@
   let summary = null;
   let lastQuery = '';
   let lastFilterMode = 'all';
+  let lastPrintHtml = '';
   let filteredItems = [];
   let selectedPaths = new Set();
   let activePath = '';
@@ -47,7 +48,6 @@
   let qaNotes = {};
   let previewObjectUrl = '';
   let previewToken = 0;
-  let scanning = false;
 
   try {
     const savedNotes = JSON.parse(localStorage.getItem(NOTE_STORE_KEY) || '{}');
@@ -79,7 +79,7 @@
 
   function updateSourcesBadge() {
     const enabledCount = sources.filter(s => s.enabled).length;
-    el('roSourcesBadge').textContent = `${enabledCount}/${sources.length} nguồn bật`;
+    el('roSourcesBadge').textContent = `${enabledCount}/${sources.length}`;
   }
 
   function collectSourcesFromDom() {
@@ -102,7 +102,7 @@
     tbody.replaceChildren();
     if (!sources.length) {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="6" style="text-align:center;color:#62786c;padding:12px">Chưa khai báo thư mục nào. Bấm <b>+ Chọn thêm thư mục…</b> để khai báo các kho quan trắc gốc.</td>';
+      tr.innerHTML = '<td colspan="6" style="text-align:center;color:#62786c;padding:16px">Chưa khai báo thư mục nào. Bấm <b>+ Chọn thư mục…</b> để thêm nguồn quan trắc gốc.</td>';
       tbody.append(tr);
       updateSourcesBadge();
       return;
@@ -116,7 +116,7 @@
         `<option value="${k}"${src.scanMode === k ? ' selected' : ''}>${esc(v)}</option>`).join('');
       tr.innerHTML = `
         <td style="text-align:center"><input type="checkbox" class="ro-src-en"${src.enabled ? ' checked' : ''} title="Bật/tắt nguồn này khi quét"></td>
-        <td><input type="text" class="ro-src-label" value="${esc(src.label)}" placeholder="Tên nguồn (vd: Dữ liệu ICP)"></td>
+        <td><input type="text" class="ro-src-label" value="${esc(src.label)}" placeholder="Tên nguồn"></td>
         <td><div class="ro-sources-path-cell"><input type="text" class="ro-src-path" value="${esc(src.path)}" placeholder="\\\\Server\\Share\\Folder"><button type="button" class="btn sm ro-src-browse" title="Chọn thư mục">…</button></div></td>
         <td><select class="ro-src-cat">${catOpts}</select></td>
         <td><select class="ro-src-mode">${modeOpts}</select></td>
@@ -160,21 +160,21 @@
     const data = await api('/api/raw-obs/sources', { sources });
     sources = data.sources || [];
     renderSources();
-    el('roSourcesStatus').textContent = `Đã lưu ${sources.length} thư mục nguồn vào cấu hình.`;
-    setStatus('Đã lưu danh sách thư mục nguồn quan trắc.');
+    el('roSourcesStatus').textContent = `✓ Đã lưu ${sources.length} thư mục nguồn vào config.ini.`;
+    setStatus('Đã lưu danh sách thư mục nguồn.');
   }
 
   function populateFilterDropdowns() {
     const srcSel = el('roFilterSource');
     const prevSrc = srcSel.value;
-    srcSel.innerHTML = '<option value="">Tất cả thư mục nguồn</option>';
+    srcSel.innerHTML = '<option value="">Tất cả nguồn</option>';
     const uniqSrc = [...new Map(items.map(i => [i.sourceId, i.sourceLabel])).entries()];
-    for (const [id, label] of uniqSrc) srcSel.add(new Option(`${label}`, id));
+    for (const [id, label] of uniqSrc) srcSel.add(new Option(label, id));
     if ([...srcSel.options].some(o => o.value === prevSrc)) srcSel.value = prevSrc;
 
     const catSel = el('roFilterCategory');
     const prevCat = catSel.value;
-    catSel.innerHTML = '<option value="">Tất cả loại hồ sơ</option>';
+    catSel.innerHTML = '<option value="">Tất cả loại</option>';
     for (const cat of new Set(items.map(i => i.isoCategory))) {
       catSel.add(new Option(CATEGORY_LABELS[cat] || cat, cat));
     }
@@ -190,53 +190,45 @@
   }
 
   function renderSummary() {
-    const wrap = el('roSummaryWrap');
-    const tBtn = el('roToggleSummaryBtn');
+    const pillsWrap = el('roStatPills');
+    const emptyHint = el('roStripEmpty');
+    const drawer = el('roSummaryDrawer');
     if (!summary) {
-      wrap.hidden = true;
-      if (tBtn) tBtn.hidden = true;
+      pillsWrap.hidden = true;
+      emptyHint.hidden = false;
+      drawer.hidden = true;
       return;
     }
-    wrap.hidden = false;
-    if (tBtn) {
-      tBtn.hidden = false;
-      tBtn.textContent = '📊 Thu gọn tổng hợp';
-    }
+    pillsWrap.hidden = false;
+    emptyHint.hidden = true;
+
     const flags = summary.qaFlags || {};
     const totalWarnings = (flags.brokenLinks || 0) + (flags.emptyFiles || 0) + (flags.draftSuspects || 0) +
       (flags.duplicateNames || 0) + (flags.modifiedAfterCreate || 0);
-    const qList = Array.isArray(summary.byQuery) ? summary.byQuery : [];
-    const matchedQueries = qList.filter(q => q.count > 0).length;
     const totalKB = summary.totalSizeKB ?? summary.totalSizeKb ?? 0;
 
-    el('roKpiFiles').textContent = String(summary.totalFiles ?? items.length);
-    el('roKpiFilesSub').textContent = `Quét ${summary.scannedFiles ?? 0} file / ${summary.elapsedMs ?? 0} ms`;
+    el('roPillFiles').textContent = `${summary.totalFiles ?? items.length} file · ${totalKB} KB`;
 
-    const mb = (totalKB / 1024).toFixed(2);
-    el('roKpiSize').textContent = `${totalKB} KB`;
-    el('roKpiSizeSub').textContent = `≈ ${mb} MB tổng dung lượng`;
+    const pillSrc = el('roPillSources');
+    pillSrc.textContent = summary.sourcesOffline > 0
+      ? `${summary.sourcesOnline ?? 0}/${summary.sourcesTotal ?? 0} nguồn (⚠ ${summary.sourcesOffline} lỗi)`
+      : `${summary.sourcesOnline ?? 0}/${summary.sourcesTotal ?? 0} nguồn`;
+    pillSrc.classList.toggle('danger', (summary.sourcesOffline || 0) > 0);
 
-    el('roKpiSources').textContent = `${summary.sourcesOnline ?? 0}/${summary.sourcesTotal ?? 0} Online`;
-    el('roKpiSourcesCard').classList.toggle('danger', (summary.sourcesOffline || 0) > 0);
-    el('roKpiSourcesSub').textContent = summary.sourcesOffline > 0
-      ? `⚠ ${summary.sourcesOffline} nguồn lỗi / offline`
-      : 'Tất cả nguồn sẵn sàng';
+    const pillFlags = el('roPillFlags');
+    const onlyFlagged = el('roOnlyFlagged').checked;
+    pillFlags.textContent = totalWarnings > 0 ? `⚠ ${totalWarnings} cảnh báo QA` : '✓ Đạt toàn vẹn';
+    pillFlags.classList.toggle('warn', totalWarnings > 0);
+    pillFlags.classList.toggle('active', onlyFlagged);
 
-    el('roKpiFlags').textContent = String(totalWarnings);
-    el('roKpiFlagsCard').classList.toggle('warn', totalWarnings > 0);
-    el('roKpiFlagsSub').textContent = totalWarnings > 0
-      ? `${flags.brokenLinks || 0} hỏng · ${flags.emptyFiles || 0} rỗng · ${flags.draftSuspects || 0} nháp · ${flags.duplicateNames || 0} trùng`
-      : 'Đạt toàn vẹn cơ bản (ISO 17025)';
+    const pillMiss = el('roPillMissing');
+    const missingCount = flags.missingQueries || 0;
+    pillMiss.hidden = missingCount === 0;
+    if (missingCount > 0) pillMiss.textContent = `❌ ${missingCount} mã thiếu`;
 
-    el('roKpiCoverage').textContent = qList.length ? `${matchedQueries}/${qList.length} mã` : '—';
-    el('roKpiCoverageCard').classList.toggle('warn', (flags.missingQueries || 0) > 0);
-    el('roKpiCoverageSub').textContent = flags.missingQueries > 0
-      ? `⚠ ${flags.missingQueries} mã chưa có hồ sơ`
-      : '100% mã đã truy xuất có file';
-
-    // Source breakdown chips
+    // Source breakdown chips inside collapsible drawer
     const srcWrap = el('roSourceChips');
-    srcWrap.innerHTML = '<span class="ro-chips-title">Theo thư mục:</span>';
+    srcWrap.innerHTML = '<span class="ro-chips-title">Thư mục:</span>';
     for (const s of (summary.bySource || [])) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -246,7 +238,7 @@
       const srcKB = s.totalSizeKB ?? s.totalSizeKb ?? 0;
       btn.textContent = isOff
         ? `⚠ ${s.label}: Offline`
-        : `${s.label}: ${s.matchedCount} (${srcKB} KB)` + (s.truncated ? ' [Giới hạn]' : '');
+        : `${s.label}: ${s.matchedCount} (${srcKB} KB)`;
       btn.onclick = () => {
         if (isOff) { setStatus(s.error || `Không mở được ${s.path}`, true); return; }
         el('roFilterSource').value = el('roFilterSource').value === s.sourceId ? '' : s.sourceId;
@@ -258,12 +250,13 @@
 
     // Category breakdown chips
     const catWrap = el('roCategoryChips');
-    catWrap.innerHTML = '<span class="ro-chips-title">Theo hồ sơ:</span>';
+    catWrap.innerHTML = '<span class="ro-chips-title">Hồ sơ ISO:</span>';
     for (const c of (summary.byCategory || [])) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ro-chip' + (el('roFilterCategory').value === c.category ? ' active' : '');
-      btn.textContent = `${CATEGORY_LABELS[c.category] || c.category}: ${c.count} (${c.totalSizeKB} KB)`;
+      const catKB = c.totalSizeKB ?? c.totalSizeKb ?? 0;
+      btn.textContent = `${CATEGORY_LABELS[c.category] || c.category}: ${c.count} (${catKB} KB)`;
       btn.onclick = () => {
         el('roFilterCategory').value = el('roFilterCategory').value === c.category ? '' : c.category;
         applyFilters();
@@ -274,7 +267,7 @@
 
     // Extension breakdown chips
     const extWrap = el('roExtChips');
-    extWrap.innerHTML = '<span class="ro-chips-title">Theo định dạng:</span>';
+    extWrap.innerHTML = '<span class="ro-chips-title">Định dạng:</span>';
     for (const e of (summary.byExtension || [])) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -291,15 +284,14 @@
     // Per-query completeness matrix
     const matrixBody = el('roMatrixBody');
     matrixBody.replaceChildren();
-    for (const q of qList) {
+    for (const q of (summary.byQuery || [])) {
       const tr = document.createElement('tr');
       if (q.count === 0) tr.className = 'ro-row-miss';
       const cats = (q.categories || []).map(c => CATEGORY_LABELS[c] || c).join(', ') || '—';
       const stText = q.count === 0 ? '❌ Thiếu hồ sơ (0 file)' : (q.hasWarning ? '⚠ Có cảnh báo QA' : '✅ Đầy đủ');
-      tr.innerHTML = `<td><b>${esc(q.query)}</b></td><td>${q.count}</td><td>${q.totalSizeKB} KB</td><td>${esc(cats)}</td><td>${stText}</td>`;
+      tr.innerHTML = `<td><b>${esc(q.query)}</b></td><td>${q.count}</td><td>${q.totalSizeKB ?? 0} KB</td><td>${esc(cats)}</td><td>${stText}</td>`;
       matrixBody.append(tr);
     }
-    el('roMatrixDetails').open = (flags.missingQueries || 0) > 0;
   }
 
   function applyFilters() {
@@ -331,7 +323,7 @@
   function updateSelectionUi() {
     const visibleSelected = filteredItems.filter(i => selectedPaths.has(i.path));
     el('roSelectAll').checked = filteredItems.length > 0 && visibleSelected.length === filteredItems.length;
-    el('roSelectionInfo').textContent = `Đang hiển thị ${filteredItems.length}/${items.length} file · Đã chọn ${selectedPaths.size} file`;
+    el('roSelectionInfo').textContent = `${filteredItems.length} file · Chọn ${selectedPaths.size}`;
     const activeItem = items.find(i => i.path === activePath);
     const hasTargets = selectedPaths.size > 0 || filteredItems.length > 0;
     el('roHashBtn').disabled = !hasTargets;
@@ -341,6 +333,7 @@
       .filter(i => i.ext === 'pdf' || (i.resolvedName || '').toLowerCase().endsWith('.pdf'));
     el('roSendToMergeBtn').disabled = targetPdfs.length === 0;
     el('roSendToGeminiBtn').disabled = !activeItem;
+    el('roToggleMetaBtn').disabled = !activeItem;
   }
 
   function renderTable() {
@@ -349,7 +342,7 @@
     el('roFilteredCount').textContent = `${filteredItems.length} / ${items.length} file`;
     if (!filteredItems.length) {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="7" style="text-align:center;color:#62786c;padding:24px">Chưa có kết quả phù hợp. Nhập Sample Code / Sample ID ở trên rồi bấm <b>Tìm quan trắc gốc</b>.</td>';
+      tr.innerHTML = '<td colspan="4" class="ro-empty-cell">Chưa có kết quả phù hợp.</td>';
       tbody.append(tr);
       updateSelectionUi();
       return;
@@ -359,28 +352,28 @@
     for (const item of filteredItems) {
       const tr = document.createElement('tr');
       if (item.path === activePath) tr.className = 'active';
+
       const flagsHtml = (item.qaFlags || []).map(f => {
         const m = QA_FLAG_META[f] || { label: f, cls: 'flag-info' };
         return `<span class="ro-pill ${m.cls}">${esc(m.label)}</span>`;
-      }).join('') || '<span style="color:#145735;font-size:11px">✓ Hợp lệ</span>';
+      }).join('');
       const hashInfo = hashes.get(item.path);
       const hashHtml = hashInfo?.sha256
-        ? `<span class="ro-hash-code" title="Bấm để copy SHA-256 đầy đủ: ${esc(hashInfo.sha256)}">${esc(hashInfo.sha256.slice(0, 12))}…</span>`
-        : (hashInfo?.error ? `<span class="ro-pill flag-red" title="${esc(hashInfo.error)}">Lỗi</span>` : '<span style="color:#8a9c91">—</span>');
-      const noteMark = qaNotes[item.path] ? ' <span title="Đã có ghi chú QA">📝</span>' : '';
+        ? `<span class="ro-hash-code" title="Click copy SHA-256: ${esc(hashInfo.sha256)}">#${esc(hashInfo.sha256.slice(0, 8))}</span>`
+        : '';
+      const noteMark = qaNotes[item.path] ? ' 📝' : '';
+      const extText = item.ext ? item.ext.toUpperCase() : 'FILE';
+      const shortDate = (item.modified && item.modified.length >= 10) ? item.modified.slice(5, 16) : (item.modified || '—');
 
       tr.innerHTML = `
         <td><input type="checkbox" class="ro-row-chk"${selectedPaths.has(item.path) ? ' checked' : ''}></td>
         <td>
           <div class="ro-file-name">${esc(item.name)}${noteMark}</div>
-          <div class="ro-rel-path">${esc(item.sourceLabel)} › ${esc(item.relPath)}</div>
-          <div style="margin-top:2px"><span class="ro-pill cat">${esc(CATEGORY_LABELS[item.isoCategory] || item.isoCategory)}</span><span class="ro-pill ext">${esc(item.ext ? item.ext.toUpperCase() : 'FILE')}</span>${item.isLnk ? '<span class="ro-pill flag-info">.lnk</span>' : ''}</div>
+          <div class="ro-rel-path" title="${esc(item.sourceLabel)} › ${esc(item.relPath)}">${esc(item.sourceLabel)} › ${esc(item.relPath)}</div>
+          <div class="ro-badges-row"><span class="ro-pill ext">${esc(extText)}</span>${flagsHtml}${hashHtml}</div>
         </td>
-        <td>${item.sizeKB ?? item.sizeKb ?? 0} KB</td>
-        <td style="white-space:nowrap"><div>Sửa: ${esc(item.modified)}</div><div style="color:#62786c;font-size:11px">Tạo: ${esc(item.created)}</div></td>
-        <td>${flagsHtml}</td>
-        <td>${hashHtml}</td>
-        <td style="white-space:nowrap"><button type="button" class="btn sm ro-row-open" title="Mở bằng ứng dụng mặc định">Mở</button> <button type="button" class="btn sm ro-row-exp" title="Mở vị trí trong Explorer">Thư mục</button></td>
+        <td class="ro-size-cell">${item.sizeKB ?? item.sizeKb ?? 0} KB<small>${esc(shortDate)}</small></td>
+        <td><div class="ro-act-cell"><button type="button" class="btn sm ro-row-open" title="Mở file">↗</button><button type="button" class="btn sm ro-row-exp" title="Mở thư mục">📁</button></div></td>
       `;
 
       tr.querySelector('.ro-row-chk').onclick = ev => {
@@ -394,7 +387,7 @@
         hashBadge.onclick = ev => {
           ev.stopPropagation();
           navigator.clipboard?.writeText(hashInfo.sha256).catch(() => {});
-          setStatus(`Đã copy SHA-256 của ${item.name}: ${hashInfo.sha256}`);
+          setStatus(`Đã copy SHA-256: ${hashInfo.sha256}`);
         };
       }
       tr.querySelector('.ro-row-open').onclick = ev => {
@@ -419,6 +412,22 @@
     }
   }
 
+  function renderActiveMeta(item) {
+    if (!item) return;
+    const hInfo = hashes.get(item.path);
+    const flagsTxt = (item.qaFlags || []).map(f => QA_FLAG_META[f]?.label || f).join(', ') || '✓ Hợp lệ';
+    el('roMetaGrid').innerHTML = `
+      <div><b>Nguồn:</b> ${esc(item.sourceLabel)} (${esc(CATEGORY_LABELS[item.isoCategory] || item.isoCategory)})</div>
+      <div><b>Trạng thái QA:</b> ${esc(flagsTxt)}</div>
+      <div><b>Tạo:</b> ${esc(item.created)} · <b>Sửa:</b> ${esc(item.modified)}</div>
+      <div><b>Cỡ:</b> ${item.sizeKB ?? item.sizeKb ?? 0} KB · <b>SHA-256:</b> ${hInfo?.sha256 ? esc(hInfo.sha256.slice(0, 16) + '…') : 'Chưa tính'}</div>
+      <div style="grid-column:1/-1;word-break:break-all"><b>Đường dẫn gốc:</b> ${esc(item.isLnk && item.resolvedPath ? item.resolvedPath : item.path)}</div>
+    `;
+    el('roQaNoteInput').value = qaNotes[item.path] || '';
+    const hasWarnOrNote = (item.qaFlags?.length || 0) > 0 || !!qaNotes[item.path];
+    el('roToggleMetaBtn').textContent = hasWarnOrNote ? 'ℹ Chi tiết & QA •' : 'ℹ Chi tiết & QA';
+  }
+
   async function previewItem(item) {
     activePath = item.path;
     renderTable();
@@ -431,22 +440,13 @@
     el('roOpenNativeBtn').disabled = item.brokenLink;
     el('roExplorerBtn').disabled = false;
 
-    const metaBox = el('roMetaBox');
-    metaBox.hidden = false;
-    const hInfo = hashes.get(item.path);
-    el('roMetaGrid').innerHTML = `
-      <div><b>Nguồn:</b> ${esc(item.sourceLabel)} (${esc(CATEGORY_LABELS[item.isoCategory] || item.isoCategory)})</div>
-      <div><b>Khớp truy vấn:</b> ${esc((item.matchedQueries || []).join(', ') || '—')} (${esc(item.matchIn)})</div>
-      <div><b>Tạo lúc:</b> ${esc(item.created)} · <b>Sửa lúc:</b> ${esc(item.modified)}</div>
-      <div><b>Thuộc tính:</b> ${item.sizeKB ?? item.sizeKb ?? 0} KB · ${item.readonly ? 'Chỉ đọc (NTFS)' : 'Ghi chú chỉ đọc'} · <b>SHA-256:</b> ${hInfo?.sha256 ? esc(hInfo.sha256.slice(0, 16) + '…') : 'Chưa tính'}</div>
-      <div style="grid-column:1/-1;word-break:break-all"><b>Đường dẫn gốc:</b> ${esc(item.isLnk && item.resolvedPath ? item.resolvedPath : item.path)}</div>
-    `;
-    el('roQaNoteInput').value = qaNotes[item.path] || '';
+    renderActiveMeta(item);
     el('roSaveNoteBtn').onclick = () => {
       const note = el('roQaNoteInput').value.trim();
       if (note) qaNotes[item.path] = note;
       else delete qaNotes[item.path];
       saveNotes();
+      renderActiveMeta(item);
       renderTable();
       setStatus(`Đã lưu ghi chú QA cho ${item.name}.`);
     };
@@ -456,7 +456,7 @@
       body.innerHTML = '<div class="ro-preview-empty" style="color:#b42318">⚠ Shortcut <code>.lnk</code> bị hỏng hoặc file đích trên mạng không tồn tại.</div>';
       return;
     }
-    body.innerHTML = '<div class="ro-preview-empty"><span class="spinner"></span> Đang tải bản xem trước chỉ đọc…</div>';
+    body.innerHTML = '<div class="ro-preview-empty"><span class="spinner"></span> Đang tải xem trước chỉ đọc…</div>';
 
     try {
       const res = await fetch(`${BRIDGE_URL}/api/file?path=${encodeURIComponent(item.path)}&resolveLnk=1`);
@@ -498,7 +498,7 @@
       }
       if (/\.(xlsx|xls|xlsm|xlsb|ods)$/i.test(rName) && typeof ensureXlsxLoaded === 'function') {
         if (blob.size > 25 * 1024 * 1024) {
-          body.innerHTML = '<div class="ro-preview-empty">File bảng tính lớn hơn 25 MB. Bấm <b>Mở ứng dụng</b> để xem bằng Excel.</div>';
+          body.innerHTML = '<div class="ro-preview-empty">File bảng tính > 25 MB. Bấm <b>↗</b> ở góc trên để mở bằng Excel.</div>';
           return;
         }
         await ensureXlsxLoaded();
@@ -530,7 +530,7 @@
         renderSheet(sheets[0]);
         return;
       }
-      body.innerHTML = `<div class="ro-preview-empty">Định dạng <b>.${esc(item.ext || 'file')}</b> không xem trực tiếp trên trình duyệt.<br>Bấm <b>Mở ứng dụng</b> ở góc trên để mở an toàn.</div>`;
+      body.innerHTML = `<div class="ro-preview-empty">Định dạng <b>.${esc(item.ext || 'file')}</b> không xem trực tiếp.<br>Bấm nút <b>↗</b> ở góc trên để mở bằng ứng dụng Windows.</div>`;
     } catch (e) {
       if (tok === previewToken) {
         body.innerHTML = `<div class="ro-preview-empty" style="color:#b42318">Lỗi xem trước: ${esc(e.message)}</div>`;
@@ -556,16 +556,16 @@
     activePath = '';
     clearPreviewObject();
     el('roMetaBox').hidden = true;
+    el('roToggleMetaBtn').textContent = 'ℹ Chi tiết & QA';
     el('roPreviewTitle').textContent = 'Chưa chọn hồ sơ';
-    el('roPreviewBody').innerHTML = '<div class="ro-preview-empty">Chọn một file ở danh sách bên trái để xem nội dung gốc (PDF, Excel, hình ảnh, log/CSV) ở chế độ <b>chỉ đọc</b>.</div>';
+    el('roPreviewBody').innerHTML = '<div class="ro-preview-empty">Chọn một file ở danh sách bên trái để xem nội dung gốc ở chế độ <b>chỉ đọc</b>.</div>';
     renderSummary();
     renderTable();
 
-    scanning = true;
     el('roScanBtn').disabled = true;
     el('roStopBtn').hidden = false;
-    el('roProgressText').textContent = 'Đang khởi tạo quét đa thư mục…';
-    setStatus('Đang quét các thư mục nguồn quan trắc…');
+    el('roProgressText').textContent = 'Đang quét…';
+    setStatus('Đang quét các thư mục nguồn…');
 
     try {
       const res = await client.run({
@@ -591,17 +591,16 @@
         populateFilterDropdowns();
         applyFilters();
         renderSummary();
-        el('roProgressText').textContent = `Hoàn tất: ${items.length} file trong ${summary?.elapsedMs ?? 0} ms`;
-        setStatus(`Đã tổng hợp ${items.length} hồ sơ quan trắc từ ${summary?.sourcesOnline ?? 0}/${summary?.sourcesTotal ?? 0} nguồn.`);
+        el('roProgressText').textContent = `Xong (${summary?.elapsedMs ?? 0} ms)`;
+        setStatus(`Tìm thấy ${items.length} file từ ${summary?.sourcesOnline ?? 0}/${summary?.sourcesTotal ?? 0} nguồn.`);
       } else if (res && !res.cancelled) {
-        el('roProgressText').textContent = res.error || 'Quét thất bại.';
+        el('roProgressText').textContent = 'Lỗi';
         setStatus(res.error || 'Không quét được thư mục quan trắc.', true);
       }
     } catch (e) {
-      el('roProgressText').textContent = e.message;
+      el('roProgressText').textContent = 'Lỗi';
       setStatus(e.message, true);
     } finally {
-      scanning = false;
       el('roScanBtn').disabled = false;
       el('roStopBtn').hidden = true;
     }
@@ -619,14 +618,8 @@
       for (const r of (data.results || [])) hashes.set(r.path, r);
       renderTable();
       const activeItem = items.find(i => i.path === activePath);
-      if (activeItem) {
-        const hInfo = hashes.get(activeItem.path);
-        const grid = el('roMetaGrid');
-        if (grid && hInfo?.sha256) {
-          grid.innerHTML = grid.innerHTML.replace(/Chưa tính/, esc(hInfo.sha256.slice(0, 16) + '…'));
-        }
-      }
-      setStatus(`Đã tính xong SHA-256 lúc ${data.hashedAt || ''} cho ${targets.length} file.`);
+      if (activeItem) renderActiveMeta(activeItem);
+      setStatus(`Đã tính SHA-256 cho ${targets.length} file.`);
     } catch (e) {
       setStatus(e.message, true);
     } finally {
@@ -667,10 +660,8 @@
     a.download = `RawObs_ISO17025_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setStatus(`Đã xuất CSV kiểm kê (${filteredItems.length} dòng).`);
+    setStatus(`Đã xuất CSV (${filteredItems.length} dòng).`);
   }
-
-  let lastPrintHtml = '';
 
   function printRegister() {
     if (!summary) return;
@@ -736,56 +727,62 @@
     if (!el('tab-rawobs')) return;
 
     el('roToggleSources').onclick = () => {
-      const p = el('roSourcesPanel');
-      p.hidden = !p.hidden;
+      loadSources();
+      el('roSourcesDialog')?.showModal();
     };
-    const toggleSumBtn = el('roToggleSummaryBtn');
-    if (toggleSumBtn) {
-      toggleSumBtn.onclick = () => {
-        const w = el('roSummaryWrap');
-        if (!w || !summary) return;
-        w.hidden = !w.hidden;
-        toggleSumBtn.textContent = w.hidden ? '📊 Hiện tổng hợp' : '📊 Thu gọn tổng hợp';
-      };
-    }
-    const wideBtn = el('roWidePreviewBtn');
-    if (wideBtn) {
-      wideBtn.onclick = () => {
-        const wide = el('tab-rawobs')?.classList.toggle('ro-wide-preview');
-        wideBtn.textContent = wide ? '⤡ Hiện danh sách' : '⤢ Phóng rộng';
-      };
-    }
-    const printNowBtn = el('roPrintNowBtn');
-    if (printNowBtn) {
-      printNowBtn.onclick = () => {
-        const frame = el('roPrintFrame');
-        try {
-          frame?.contentWindow?.focus();
-          frame?.contentWindow?.print();
-        } catch (e) { setStatus('Không mở được hộp thoại in: ' + e.message, true); }
-      };
-    }
-    const dlHtmlBtn = el('roDownloadHtmlBtn');
-    if (dlHtmlBtn) {
-      dlHtmlBtn.onclick = () => {
-        if (!lastPrintHtml) return;
-        const url = URL.createObjectURL(new Blob([lastPrintHtml], { type: 'text/html;charset=utf-8' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `BienBan_QuanTracGoc_ISO17025_${new Date().toISOString().slice(0, 10)}.html`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      };
-    }
-    const printCloseBtn = el('roPrintCloseBtn');
-    if (printCloseBtn) {
-      printCloseBtn.onclick = () => el('roPrintDialog')?.close();
-    }
+    el('roSourcesCloseBtn').onclick = () => el('roSourcesDialog')?.close();
+
+    const toggleDrawer = forceOpen => {
+      const d = el('roSummaryDrawer');
+      if (!d || !summary) return;
+      const open = typeof forceOpen === 'boolean' ? forceOpen : d.hidden;
+      d.hidden = !open;
+      el('roToggleSummaryBtn').textContent = open ? '📊 Tổng hợp ▴' : '📊 Tổng hợp ▾';
+    };
+    el('roToggleSummaryBtn').onclick = () => toggleDrawer();
+    el('roPillSources').onclick = () => toggleDrawer();
+    el('roPillMissing').onclick = () => toggleDrawer(true);
+    el('roPillFlags').onclick = () => {
+      el('roOnlyFlagged').checked = !el('roOnlyFlagged').checked;
+      applyFilters();
+      renderSummary();
+    };
+    el('roMoreFiltersBtn').onclick = () => {
+      const adv = el('roAdvFilters');
+      adv.hidden = !adv.hidden;
+    };
+    el('roToggleMetaBtn').onclick = () => {
+      const box = el('roMetaBox');
+      if (!box || !activePath) return;
+      box.hidden = !box.hidden;
+    };
+    el('roWidePreviewBtn').onclick = () => {
+      const wide = el('tab-rawobs')?.classList.toggle('ro-wide-preview');
+      el('roWidePreviewBtn').textContent = wide ? '⤡ Danh sách' : '⤢ Rộng';
+    };
+
+    el('roPrintNowBtn').onclick = () => {
+      try {
+        el('roPrintFrame')?.contentWindow?.focus();
+        el('roPrintFrame')?.contentWindow?.print();
+      } catch (e) { setStatus('Không mở được hộp thoại in: ' + e.message, true); }
+    };
+    el('roDownloadHtmlBtn').onclick = () => {
+      if (!lastPrintHtml) return;
+      const url = URL.createObjectURL(new Blob([lastPrintHtml], { type: 'text/html;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `BienBan_QuanTracGoc_ISO17025_${new Date().toISOString().slice(0, 10)}.html`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    el('roPrintCloseBtn').onclick = () => el('roPrintDialog')?.close();
+
     el('roAddSourceBtn').onclick = () => {
       sources = collectSourcesFromDom();
       sources.push({ id: '', label: '', path: '', category: 'raw_record', scanMode: 'recursive', enabled: true });
       renderSources();
-      el('roSourcesStatus').textContent = 'Đã thêm dòng mới. Chọn đường dẫn rồi bấm Lưu thư mục nguồn.';
+      el('roSourcesStatus').textContent = 'Đã thêm dòng mới. Chọn đường dẫn rồi bấm Lưu cấu hình.';
     };
     el('roBrowseAddBtn').onclick = async () => {
       try {
@@ -795,8 +792,8 @@
         const label = data.path.split(/[\\/]/).filter(Boolean).pop() || data.path;
         sources.push({ id: '', label, path: data.path, category: 'raw_record', scanMode: 'recursive', enabled: true });
         renderSources();
-        el('roSourcesStatus').textContent = 'Đã thêm thư mục. Bấm Lưu thư mục nguồn để ghi nhớ.';
-      } catch (e) { setStatus(e.message, true); }
+        el('roSourcesStatus').textContent = 'Đã thêm thư mục. Bấm Lưu cấu hình để ghi nhớ.';
+      } catch (e) { el('roSourcesStatus').textContent = e.message; }
     };
     el('roSaveSourcesBtn').onclick = () => saveSources().catch(e => {
       el('roSourcesStatus').textContent = e.message;
@@ -811,7 +808,7 @@
     };
     el('roQueryInput').onkeydown = e => { if (e.key === 'Enter') runScan(); };
     el('roScanBtn').onclick = runScan;
-    el('roStopBtn').onclick = () => { client?.cancel(); setStatus('Đã dừng lượt quét quan trắc gốc.'); };
+    el('roStopBtn').onclick = () => { client?.cancel(); setStatus('Đã dừng quét.'); };
 
     for (const id of ['roFilterSource', 'roFilterCategory', 'roFilterExt', 'roDateFrom', 'roDateTo', 'roOnlyFlagged']) {
       el(id).onchange = () => { applyFilters(); renderSummary(); };

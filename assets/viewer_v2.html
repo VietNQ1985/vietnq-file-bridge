@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.16.1 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.16.2 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -597,7 +597,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.16.1</b></div>
+      <div class="vc-current">Đang dùng <b>v4.16.2</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -609,7 +609,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.16.1</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.16.2</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -742,91 +742,67 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 
 <!-- ================= TAB: XEM QUAN TRẮC GỐC (ISO/IEC 17025) ================= -->
 <section id="tab-rawobs" class="panel">
-  <div class="ro-head">
-    <div class="ro-title-wrap">
-      <h2>🔬 Xem quan trắc gốc <span id="roIsoBadge" class="ro-iso-badge">🔒 Chỉ đọc · ISO/IEC 17025 §7.5 &amp; §7.11</span></h2>
-      <p>Truy xuất đa thư mục theo Sample Code / Sample ID · Kiểm tra toàn vẹn · Tổng hợp số lượng · Lưu vết biên bản QA</p>
+  <div class="ro-topbar">
+    <div class="ro-brand">
+      <strong>🔬 Quan trắc gốc</strong>
+      <span id="roIsoBadge" class="ro-iso-badge" title="Chế độ chỉ đọc theo ISO/IEC 17025 §7.5 & §7.11">🔒 ISO 17025</span>
     </div>
-    <div class="ro-head-actions">
-      <button id="roToggleSummaryBtn" type="button" class="btn sm" hidden>📊 Thu gọn tổng hợp</button>
-      <button id="roToggleSources" type="button" class="btn sm">📁 Khai báo thư mục nguồn (<span id="roSourcesBadge">0/0 nguồn bật</span>)</button>
-    </div>
-  </div>
-
-  <div id="roSourcesPanel" class="ro-sources-box" hidden>
-    <div class="ro-sources-top">
-      <strong>Danh sách thư mục quan trắc gốc (Lưu bền vững trong config.ini)</strong>
-      <div class="row" style="gap:6px;flex-wrap:wrap">
-        <button id="roBrowseAddBtn" type="button" class="btn sm">+ Chọn thêm thư mục…</button>
-        <button id="roAddSourceBtn" type="button" class="btn sm">+ Thêm dòng trống</button>
-        <button id="roSaveSourcesBtn" type="button" class="btn sm primary">💾 Lưu thư mục nguồn</button>
-      </div>
-    </div>
-    <div class="ro-sources-table-wrap">
-      <table class="ro-sources-table">
-        <thead>
-          <tr><th style="width:44px;text-align:center">Bật</th><th style="width:180px">Tên hiển thị</th><th>Đường dẫn thư mục (Local / UNC)</th><th style="width:190px">Phân loại hồ sơ ISO 17025</th><th style="width:190px">Kiểu quét</th><th style="width:44px;text-align:center">Xóa</th></tr>
-        </thead>
-        <tbody id="roSourcesList"></tbody>
-      </table>
-    </div>
-    <span id="roSourcesStatus" class="hint" role="status"></span>
-  </div>
-
-  <div class="ro-query-bar">
-    <input id="roQueryInput" class="ro-query-input" type="text" placeholder="Nhập Sample Code hoặc Sample ID (hỗ trợ nhiều mã cách nhau dấu phẩy/chấm phẩy, vd: 26-000006, 26-000007-01)">
-    <button id="roFromAritoBtn" type="button" class="btn sm" title="Lấy mã mẫu đang chọn trên Arito / Tab Hồ sơ">🔗 Lấy mã Arito</button>
+    <input id="roQueryInput" class="ro-query-input" type="text" placeholder="Nhập Sample Code hoặc Sample ID (nhiều mã cách nhau dấu phẩy, vd: 26-000006, 26-000007-01)">
     <select id="roFilterMode" title="Chế độ lọc">
       <option value="all">Tất cả (Code + ID)</option>
-      <option value="sample_code">Theo Sample Code</option>
-      <option value="sample_id">Chính xác Sample ID</option>
+      <option value="sample_code">Sample Code</option>
+      <option value="sample_id">Sample ID chính xác</option>
     </select>
-    <label class="ro-check-inline" title="Bỏ qua ký tự phân cách -, _, khoảng trắng khi lọc Sample Code / Tất cả"><input id="roFlexSep" type="checkbox" checked> Khớp linh hoạt (-/_)</label>
-    <label class="ro-check-inline" title="Hiển thị cả file khóa tạm ~$ của Office"><input id="roIncludeTemp" type="checkbox"> Gồm file tạm (~$)</label>
-    <button id="roScanBtn" type="button" class="btn primary">🔍 Tìm quan trắc gốc</button>
-    <button id="roStopBtn" type="button" class="btn warn" hidden>⏹ Dừng</button>
-    <span id="roProgressText" class="hint"></span>
+    <button id="roScanBtn" type="button" class="btn sm primary">🔍 Tìm</button>
+    <button id="roStopBtn" type="button" class="btn sm warn" hidden>⏹ Dừng</button>
+    <button id="roFromAritoBtn" type="button" class="btn sm" title="Lấy mã mẫu đang chọn trên Arito / Tab Hồ sơ">🔗 Arito</button>
+    <button id="roToggleSources" type="button" class="btn sm" title="Khai báo & quản lý nhiều thư mục nguồn quan trắc">⚙ Thư mục (<span id="roSourcesBadge">0/0</span>)</button>
   </div>
 
-  <div id="roSummaryWrap" hidden>
-    <div class="ro-kpi-grid">
-      <div class="ro-kpi"><div class="ro-kpi-label">Tổng số file tìm thấy</div><div id="roKpiFiles" class="ro-kpi-val">0</div><div id="roKpiFilesSub" class="ro-kpi-sub">—</div></div>
-      <div class="ro-kpi"><div class="ro-kpi-label">Tổng dung lượng</div><div id="roKpiSize" class="ro-kpi-val">0 KB</div><div id="roKpiSizeSub" class="ro-kpi-sub">—</div></div>
-      <div id="roKpiSourcesCard" class="ro-kpi"><div class="ro-kpi-label">Phạm vi thư mục</div><div id="roKpiSources" class="ro-kpi-val">0/0</div><div id="roKpiSourcesSub" class="ro-kpi-sub">—</div></div>
-      <div id="roKpiFlagsCard" class="ro-kpi"><div class="ro-kpi-label">Cảnh báo ISO 17025</div><div id="roKpiFlags" class="ro-kpi-val">0</div><div id="roKpiFlagsSub" class="ro-kpi-sub">—</div></div>
-      <div id="roKpiCoverageCard" class="ro-kpi"><div class="ro-kpi-label">Độ phủ mã mẫu</div><div id="roKpiCoverage" class="ro-kpi-val">—</div><div id="roKpiCoverageSub" class="ro-kpi-sub">—</div></div>
+  <div class="ro-strip">
+    <div id="roStatPills" class="ro-stat-pills" hidden>
+      <span id="roPillFiles" class="ro-stat-pill">0 file</span>
+      <button id="roPillSources" type="button" class="ro-stat-pill ro-pill-btn" title="Xem tình trạng từng thư mục nguồn">0/0 nguồn</button>
+      <button id="roPillFlags" type="button" class="ro-stat-pill ro-pill-btn" title="Bấm để lọc nhanh các file có cảnh báo ISO 17025">✓ 0 cảnh báo</button>
+      <button id="roPillMissing" type="button" class="ro-stat-pill ro-pill-btn danger" hidden title="Xem danh sách mã chưa có hồ sơ">0 mã thiếu</button>
+      <button id="roToggleSummaryBtn" type="button" class="ro-stat-pill ro-pill-btn">📊 Tổng hợp ▾</button>
     </div>
+    <span id="roStripEmpty" class="hint">Nhập mã mẫu rồi bấm <b>🔍 Tìm</b> để gom hồ sơ từ nhiều thư mục nguồn.</span>
+    <div class="ro-inline-filters">
+      <select id="roFilterSource" title="Lọc theo thư mục nguồn"><option value="">Tất cả nguồn</option></select>
+      <select id="roFilterCategory" title="Lọc theo loại hồ sơ ISO"><option value="">Tất cả loại</option></select>
+      <input id="roFilterText" type="text" placeholder="Lọc tên file…">
+      <button id="roMoreFiltersBtn" type="button" class="btn sm" title="Mở bộ lọc định dạng, ngày, tùy chọn khớp">🎚 Lọc thêm</button>
+    </div>
+  </div>
 
-    <div class="ro-breakdown-row" style="margin-top:8px">
+  <div id="roAdvFilters" class="ro-adv-row" hidden>
+    <select id="roFilterExt"><option value="">Tất cả định dạng</option></select>
+    <label class="ro-check-inline">Từ <input id="roDateFrom" type="date"></label>
+    <label class="ro-check-inline">Đến <input id="roDateTo" type="date"></label>
+    <label class="ro-check-inline" title="Bỏ qua dấu -, _, khoảng trắng khi lọc Sample Code / Tất cả"><input id="roFlexSep" type="checkbox" checked> Khớp linh hoạt (-/_)</label>
+    <label class="ro-check-inline"><input id="roIncludeTemp" type="checkbox"> Gồm file tạm (~$)</label>
+    <label class="ro-check-inline"><input id="roOnlyFlagged" type="checkbox"> Chỉ xem file có cảnh báo QA</label>
+    <button id="roClearFilterBtn" type="button" class="btn sm">Xóa lọc</button>
+  </div>
+
+  <div id="roSummaryDrawer" class="ro-summary-drawer" hidden>
+    <div class="ro-drawer-chips">
       <div id="roSourceChips" class="ro-chips-line"></div>
       <div id="roCategoryChips" class="ro-chips-line"></div>
       <div id="roExtChips" class="ro-chips-line"></div>
     </div>
-
-    <details id="roMatrixDetails" class="ro-matrix-details" style="margin-top:8px">
-      <summary>📊 Bảng tổng hợp theo từng Sample Code / ID (kiểm tra thiếu hồ sơ)</summary>
-      <table class="ro-matrix-table">
-        <thead><tr><th>Mã truy vấn</th><th>Số file</th><th>Tổng dung lượng</th><th>Loại hồ sơ có mặt</th><th>Đánh giá đầy đủ</th></tr></thead>
-        <tbody id="roMatrixBody"></tbody>
-      </table>
-    </details>
-  </div>
-
-  <div class="ro-filter-bar">
-    <select id="roFilterSource"><option value="">Tất cả thư mục nguồn</option></select>
-    <select id="roFilterCategory"><option value="">Tất cả loại hồ sơ</option></select>
-    <select id="roFilterExt"><option value="">Tất cả định dạng</option></select>
-    <input id="roFilterText" type="text" placeholder="Lọc nhanh tên file / đường dẫn…" style="min-width:170px;flex:1">
-    <label class="ro-check-inline">Từ <input id="roDateFrom" type="date"></label>
-    <label class="ro-check-inline">Đến <input id="roDateTo" type="date"></label>
-    <label class="ro-check-inline"><input id="roOnlyFlagged" type="checkbox"> Chỉ xem file có cảnh báo QA</label>
-    <button id="roClearFilterBtn" type="button" class="btn sm">Xóa lọc</button>
+    <table class="ro-matrix-table">
+      <thead><tr><th>Mã truy vấn</th><th>Số file</th><th>Dung lượng</th><th>Loại hồ sơ có mặt</th><th>Độ phủ ISO 17025</th></tr></thead>
+      <tbody id="roMatrixBody"></tbody>
+    </table>
   </div>
 
   <div class="ro-split">
     <div class="ro-table-card">
       <div class="ro-card-head">
-        <strong>Danh sách file quan trắc liên quan</strong>
+        <strong>Danh sách file</strong>
+        <span id="roProgressText" class="hint" style="flex:1;text-align:center"></span>
         <span id="roFilteredCount" class="hint">0 / 0 file</span>
       </div>
       <div class="ro-table-scroll">
@@ -834,36 +810,47 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <thead>
             <tr>
               <th style="width:28px"><input id="roSelectAll" type="checkbox" title="Chọn tất cả đang hiển thị"></th>
-              <th>Tên file · Nguồn · Đường dẫn tương đối</th>
-              <th style="width:72px">Cỡ</th>
-              <th style="width:132px">Thời gian (Tạo / Sửa)</th>
-              <th style="width:135px">Cờ ISO 17025</th>
-              <th style="width:105px">SHA-256</th>
-              <th style="width:106px">Thao tác</th>
+              <th>Hồ sơ &amp; Thư mục nguồn</th>
+              <th style="width:94px">Cỡ / Sửa</th>
+              <th style="width:62px">Mở</th>
             </tr>
           </thead>
           <tbody id="roTableBody">
-            <tr><td colspan="7" style="text-align:center;color:#62786c;padding:24px">Nhập Sample Code / Sample ID ở trên rồi bấm <b>Tìm quan trắc gốc</b>.</td></tr>
+            <tr><td colspan="4" class="ro-empty-cell">Nhập Sample Code / Sample ID ở thanh trên rồi bấm <b>🔍 Tìm</b>.</td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="ro-left-foot">
+        <div class="ro-left-foot-info">
+          <span id="roSelectionInfo">0 file · Chọn 0</span>
+          <span id="roStatusText" class="hint" role="status"></span>
+        </div>
+        <div class="ro-left-foot-actions">
+          <button id="roHashBtn" type="button" class="btn sm" disabled title="Tính SHA-256 kiểm toàn vẹn (ISO 17025 §7.11)">🔐 SHA-256</button>
+          <button id="roExportCsvBtn" type="button" class="btn sm" disabled title="Xuất danh mục hồ sơ ra CSV UTF-8">📥 CSV</button>
+          <button id="roPrintRegisterBtn" type="button" class="btn sm" disabled title="Xem trước & in Biên bản kiểm kê ISO 17025">🖨 Biên bản</button>
+          <button id="roSendToMergeBtn" type="button" class="btn sm" disabled title="Chuyển các PDF đang chọn sang Nối PDF">📑 Nối PDF</button>
+        </div>
       </div>
     </div>
 
     <div class="ro-preview-card">
       <div class="ro-card-head">
         <strong id="roPreviewTitle">Chưa chọn hồ sơ</strong>
-        <div class="row" style="gap:6px">
-          <button id="roWidePreviewBtn" type="button" class="btn sm" title="Phóng rộng khung xem trước / hiện lại danh sách">⤢ Phóng rộng</button>
-          <button id="roOpenNativeBtn" type="button" class="btn sm" disabled>↗ Mở ứng dụng</button>
-          <button id="roExplorerBtn" type="button" class="btn sm" disabled>📁 Explorer</button>
+        <div class="ro-preview-actions">
+          <button id="roToggleMetaBtn" type="button" class="btn sm" disabled title="Xem chi tiết nguồn, ngày tạo/sửa, SHA-256 & nhập ghi chú QA">ℹ Chi tiết &amp; QA</button>
+          <button id="roSendToGeminiBtn" type="button" class="btn sm primary" disabled title="Gửi file này sang Gemini AI đối chiếu">🤖 Gemini</button>
+          <button id="roWidePreviewBtn" type="button" class="btn sm" title="Phóng rộng khung xem trước / hiện lại danh sách">⤢ Rộng</button>
+          <button id="roOpenNativeBtn" type="button" class="btn sm" disabled title="Mở bằng ứng dụng Windows">↗</button>
+          <button id="roExplorerBtn" type="button" class="btn sm" disabled title="Mở thư mục chứa file">📁</button>
         </div>
       </div>
       <div id="roMetaBox" class="ro-meta-box" hidden>
         <div id="roMetaGrid" class="ro-meta-grid"></div>
         <div class="ro-meta-note">
-          <label for="roQaNoteInput" style="font-weight:600;white-space:nowrap">Ghi chú QA:</label>
-          <input id="roQaNoteInput" type="text" placeholder="Nhập ghi chú kiểm tra / đánh giá ISO 17025 cho file này…">
-          <button id="roSaveNoteBtn" type="button" class="btn sm">Lưu ghi chú</button>
+          <label for="roQaNoteInput">Ghi chú QA:</label>
+          <input id="roQaNoteInput" type="text" placeholder="Nhập ghi chú đánh giá ISO 17025 cho file này…">
+          <button id="roSaveNoteBtn" type="button" class="btn sm">Lưu</button>
         </div>
       </div>
       <div id="roPreviewBody" class="ro-preview-body">
@@ -871,21 +858,30 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       </div>
     </div>
   </div>
+</section>
 
-  <div class="ro-foot">
-    <div>
-      <div id="roSelectionInfo" style="font-weight:600;font-size:12px;color:#244435">Đang hiển thị 0/0 file · Đã chọn 0 file</div>
-      <div id="roStatusText" class="hint" role="status"></div>
-    </div>
-    <div class="ro-foot-actions">
-      <button id="roHashBtn" type="button" class="btn sm" disabled title="Tính hàm băm SHA-256 kiểm toàn vẹn file gốc (ISO 17025 §7.11)">🔐 Tính SHA-256</button>
-      <button id="roExportCsvBtn" type="button" class="btn sm" disabled>📥 Xuất CSV (ISO 17025)</button>
-      <button id="roPrintRegisterBtn" type="button" class="btn sm" disabled>🖨 In Biên bản kiểm kê</button>
-      <button id="roSendToMergeBtn" type="button" class="btn sm" disabled>📑 Gửi PDF sang Nối PDF</button>
-      <button id="roSendToGeminiBtn" type="button" class="btn sm primary" disabled>🤖 Gửi sang Gemini AI</button>
+<dialog id="roSourcesDialog" aria-labelledby="roSourcesDlgTitle">
+  <div class="ro-print-dlg-head">
+    <strong id="roSourcesDlgTitle">📁 Khai báo thư mục nguồn quan trắc gốc (Lưu trong config.ini)</strong>
+    <div class="ro-print-dlg-actions">
+      <button id="roBrowseAddBtn" type="button" class="btn sm">+ Chọn thư mục…</button>
+      <button id="roAddSourceBtn" type="button" class="btn sm">+ Dòng trống</button>
+      <button id="roSaveSourcesBtn" type="button" class="btn sm primary">💾 Lưu cấu hình</button>
+      <button id="roSourcesCloseBtn" type="button" class="btn sm">✕ Đóng</button>
     </div>
   </div>
-</section>
+  <div class="ro-sources-dlg-body">
+    <div class="ro-sources-table-wrap">
+      <table class="ro-sources-table">
+        <thead>
+          <tr><th style="width:42px;text-align:center">Bật</th><th style="width:170px">Tên hiển thị</th><th>Đường dẫn (Local / UNC)</th><th style="width:175px">Loại hồ sơ ISO 17025</th><th style="width:175px">Kiểu quét</th><th style="width:42px;text-align:center">Xóa</th></tr>
+        </thead>
+        <tbody id="roSourcesList"></tbody>
+      </table>
+    </div>
+    <div id="roSourcesStatus" class="hint" role="status" style="margin-top:8px"></div>
+  </div>
+</dialog>
 
 <dialog id="roPrintDialog" aria-labelledby="roPrintDlgTitle">
   <div class="ro-print-dlg-head">
