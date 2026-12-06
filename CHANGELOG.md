@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.14.2] — 2026-12-06
+
+- Đồng bộ đầy đủ nhánh `main` trên GitHub theo bản `v4.14.1` và nâng cấp tiếp tối ưu AI/OCR cho `v4.14.2`.
+- Tối ưu ảnh trang PDF gửi lên Gemini trong Excel–PDF / `template_draft`: tự nén JPEG (`1400px`, tăng nhẹ tương phản) giúp dung lượng nhẹ hơn 5–8 lần và phản hồi nhanh hơn.
+- Cải thiện kiểm chứng mã mẫu cho PDF scan thuần (không có text gốc): hỗ trợ đối chiếu các ký tự OCR dễ nhầm (`O/0`, `I/L/1`, `S/5`, `B/8`, sai khác tối đa 1 ký tự với mã >= 6 ký tự) để tránh từ chối nhầm kết quả đọc đúng từ Gemini Vision trong khi vẫn chặn mã bịa.
+- Tự động dùng `gemini-2.5-flash` (có fallback về model đang cấu hình) khi tạo bản nháp JSON cấu hình mẫu (`template_draft`) để suy luận bảng phức tạp chính xác hơn.
+
 ## [v4.14.1] — 2026-12-06
 
 - Sửa hướng dẫn Công cụ File theo trạng thái thực tế: EXE/Bridge đang kết nối tạo .lnk thật; web độc lập dùng .url và quyền ghi của trình duyệt.

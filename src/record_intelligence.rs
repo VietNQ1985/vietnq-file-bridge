@@ -67,6 +67,72 @@ struct Suggestion {
     #[serde(default)]
     range: Option<String>,
 }
+fn encode_page_image(png: &[u8]) -> Value {
+    if let Some((bytes, mime)) = crate::ocr_opt::optimize_image_for_ocr(png, 1400, true) {
+        json!({"inlineData":{"mimeType":mime,"data":STANDARD.encode(bytes)}})
+    } else {
+        json!({"inlineData":{"mimeType":"image/png","data":STANDARD.encode(png)}})
+    }
+}
+fn ocr_confusable_char(c: char) -> char {
+    match c.to_ascii_uppercase() {
+        'O' | 'Q' | 'D' => '0',
+        'I' | 'L' | '|' => '1',
+        'Z' => '2',
+        'S' => '5',
+        'B' => '8',
+        other => other,
+    }
+}
+fn ocr_confusable_key(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(ocr_confusable_char)
+        .collect()
+}
+fn normalize_ocr_confusable_tokens(observed: &str) -> String {
+    observed
+        .split_whitespace()
+        .map(|tok| {
+            let digits = tok.chars().filter(|c| c.is_ascii_digit()).count();
+            if tok.contains('-') && digits >= 4 {
+                tok.chars().map(ocr_confusable_char).collect::<String>()
+            } else {
+                tok.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+fn edit_distance_le_one(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let (la, lb) = (ab.len(), bb.len());
+    if la.abs_diff(lb) > 1 {
+        return false;
+    }
+    if la == lb {
+        return ab.iter().zip(bb.iter()).filter(|(x, y)| x != y).count() <= 1;
+    }
+    let (shorter, longer) = if la < lb { (ab, bb) } else { (bb, ab) };
+    let (mut i, mut j, mut diffs) = (0usize, 0usize, 0usize);
+    while i < shorter.len() && j < longer.len() {
+        if shorter[i] == longer[j] {
+            i += 1;
+            j += 1;
+        } else {
+            diffs += 1;
+            if diffs > 1 {
+                return false;
+            }
+            j += 1;
+        }
+    }
+    true
+}
 #[cfg(test)]
 fn parse(value: Value, observed: &str, required: &Value) -> Result<Suggestion> {
     parse_with_pattern(
@@ -84,6 +150,16 @@ fn parse_with_pattern(
     pattern: &str,
     uppercase: bool,
 ) -> Result<Suggestion> {
+    parse_with_pattern_mode(value, observed, required, pattern, uppercase, false).map(|(s, _)| s)
+}
+fn parse_with_pattern_mode(
+    value: Value,
+    observed: &str,
+    required: &Value,
+    pattern: &str,
+    uppercase: bool,
+    allow_ocr_fuzzy: bool,
+) -> Result<(Suggestion, bool)> {
     let s: Suggestion = serde_json::from_value(value)?;
     ensure!(!s.uncertain, "Gemini chưa chắc chắn; dùng bộ đọc trên máy");
     records::valid_name(&s.name)?;
@@ -96,10 +172,33 @@ fn parse_with_pattern(
         }
     }
     let known = crate::record_templates::extract_codes(observed, pattern, uppercase)?;
-    ensure!(
-        in_name.iter().all(|c| known.contains(c)),
-        "Gemini gợi ý mã mẫu không có trong dữ liệu đã đọc"
-    );
+    let fuzzy_known = if allow_ocr_fuzzy {
+        crate::record_templates::extract_codes(
+            &normalize_ocr_confusable_tokens(observed),
+            pattern,
+            uppercase,
+        )?
+    } else {
+        vec![]
+    };
+    let mut used_fuzzy = false;
+    for c in &in_name {
+        if known.contains(c) {
+            continue;
+        }
+        if allow_ocr_fuzzy {
+            let ck = ocr_confusable_key(c);
+            let fuzzy_hit = fuzzy_known.iter().chain(known.iter()).any(|k| {
+                let kk = ocr_confusable_key(k);
+                kk == ck || (c.len() >= 6 && k.len() >= 6 && edit_distance_le_one(&kk, &ck))
+            });
+            if fuzzy_hit {
+                used_fuzzy = true;
+                continue;
+            }
+        }
+        anyhow::bail!("Gemini gợi ý mã mẫu không có trong dữ liệu đã đọc");
+    }
     if let Some(codes) = required.as_array() {
         ensure!(
             codes
@@ -109,7 +208,7 @@ fn parse_with_pattern(
             "Gemini bỏ sót mã mẫu đã nhận diện"
         );
     }
-    Ok(s)
+    Ok((s, used_fuzzy))
 }
 fn fallback(plan: &mut Value, reason: impl ToString) {
     plan["nameSource"] = json!("local-fallback");
@@ -335,7 +434,7 @@ fn pdf_name_with(
         return Ok(());
     }
     let fingerprint = crate::version_store::hash_file(path)?.1;
-    let result = (|| -> Result<(String, String)> {
+    let result = (|| -> Result<(String, String, bool)> {
         let mut parts = vec![
             json!({"text":item["templatePrompt"].as_str().filter(|s|!s.trim().is_empty()).unwrap_or(&settings.record_pdf.prompt)}),
             json!({"text":json!({"text":text.chars().take(90000).collect::<String>(),"knownCodes":item["codes"]}).to_string()}),
@@ -343,27 +442,25 @@ fn pdf_name_with(
         let first = native_pdf::render_page_cancelled(path, 0, 1.5, 0., 1., token)
             .map_err(anyhow::Error::msg)?;
         let count = first.count.min(3);
-        parts
-            .push(json!({"inlineData":{"mimeType":"image/png","data":STANDARD.encode(first.png)}}));
+        parts.push(encode_page_image(&first.png));
         for p in 1..count {
             cancelled(token)?;
             let page = native_pdf::render_page_cancelled(path, p, 1.5, 0., 1., token)
                 .map_err(anyhow::Error::msg)?;
-            parts.push(
-                json!({"inlineData":{"mimeType":"image/png","data":STANDARD.encode(page.png)}}),
-            );
+            parts.push(encode_page_image(&page.png));
         }
         let (value, model) = planner
             .plan(json!(parts), schema(false), token)
             .map_err(|e| anyhow::anyhow!("{}", e.message))?;
-        // Native text verifies identifiers. For image-only records, local OCR is
-        // the independent evidence; uncertainty still leaves a manual review.
-        let observed = if text.trim().is_empty() {
+        // Native text verifies identifiers strictly. For image-only scanned PDFs, local OCR
+        // allows normalized confusable/edit-distance<=1 matching so minor scan typos don't veto Vision.
+        let is_scanned = text.trim().is_empty();
+        let observed = if is_scanned {
             ocr_text(path, count, token)?
         } else {
             text.to_owned()
         };
-        let s = parse_with_pattern(
+        let (s, used_fuzzy) = parse_with_pattern_mode(
             value,
             &observed,
             &item["codes"],
@@ -371,9 +468,10 @@ fn pdf_name_with(
                 .as_str()
                 .unwrap_or(crate::record_templates::CODE_PATTERN),
             item["uppercaseCodes"].as_bool().unwrap_or(true),
+            is_scanned,
         )?;
         validate_known_fields(&s.name, item)?;
-        Ok((s.name, model))
+        Ok((s.name, model, used_fuzzy))
     })();
     cancelled(token)?;
     ensure!(
@@ -381,11 +479,15 @@ fn pdf_name_with(
         "PDF đã thay đổi khi đang đọc"
     );
     match result {
-        Ok((name, model)) => {
+        Ok((name, model, used_fuzzy)) => {
             item["name"] = json!(name);
             item["nameSource"] = json!("gemini");
             item["model"] = json!(model);
-            item["warning"] = json!("Tên do Gemini gợi ý: kiểm tra nội dung và tên trước khi lưu.");
+            item["warning"] = if used_fuzzy {
+                json!("Tên do Gemini Vision gợi ý từ ảnh scan (OCR cục bộ có sai khác nhỏ): kiểm tra kỹ mã mẫu trước khi lưu.")
+            } else {
+                json!("Tên do Gemini gợi ý: kiểm tra nội dung và tên trước khi lưu.")
+            };
         }
         Err(e) => fallback(item, e),
     }
@@ -472,7 +574,16 @@ pub fn template_test(body: &Value, token: &Cancellation) -> Result<Value> {
     Ok(json!({"ok":true,"valid":valid,"preview":preview,"draft":true,"items":[preview]}))
 }
 pub fn template_draft(body: &Value, token: &Cancellation) -> Result<Value> {
-    template_draft_with(body, token, &GeminiOcr::configured(40))
+    let base = GeminiOcr::configured(60);
+    if base.is_lite_model() {
+        let reasoning = GeminiOcr::configured_for_reasoning(60);
+        match template_draft_with(body, token, &reasoning) {
+            Ok(v) => return Ok(v),
+            Err(e) if token.is_cancelled() => return Err(e),
+            Err(_) => {}
+        }
+    }
+    template_draft_with(body, token, &base)
 }
 fn draft_sheet(body: &Value, local: &Value) -> Option<String> {
     if let Some(sheet) = body["sheet"].as_str() {
@@ -576,15 +687,12 @@ fn template_draft_with(body: &Value, token: &Cancellation, planner: &dyn Planner
         let first = native_pdf::render_page_cancelled(path, 0, 1.5, 0., 1., token)
             .map_err(anyhow::Error::msg)?;
         let count = first.count.min(3);
-        parts
-            .push(json!({"inlineData":{"mimeType":"image/png","data":STANDARD.encode(first.png)}}));
+        parts.push(encode_page_image(&first.png));
         for p in 1..count {
             cancelled(token)?;
             let page = native_pdf::render_page_cancelled(path, p, 1.5, 0., 1., token)
                 .map_err(anyhow::Error::msg)?;
-            parts.push(
-                json!({"inlineData":{"mimeType":"image/png","data":STANDARD.encode(page.png)}}),
-            );
+            parts.push(encode_page_image(&page.png));
         }
     }
     let (value,model)=planner.draft(json!(parts),json!({"type":"OBJECT","properties":{"templateJson":{"type":"STRING"},"uncertain":{"type":"BOOLEAN"},"notes":{"type":"STRING"}},"required":["templateJson","uncertain","notes"]}),token).map_err(|e|anyhow::anyhow!("{} Không thay đổi config; anh vẫn có thể chỉnh mẫu thủ công.",e.message))?;
@@ -967,5 +1075,43 @@ mod tests {
         .is_err());
         assert_eq!(item, local);
         assert_eq!(std::fs::read(path).unwrap(), before);
+    }
+    #[test]
+    fn scanned_ocr_confusable_mismatch_accepts_vision_code_and_rejects_hallucination() {
+        let vision_ok = json!({"name":"26-085252_As_Testing record.pdf","uncertain":false});
+        let ocr_noisy = "26-08S252 As";
+        let required = json!([]);
+        let (parsed, used_fuzzy) = parse_with_pattern_mode(
+            vision_ok.clone(),
+            ocr_noisy,
+            &required,
+            crate::record_templates::CODE_PATTERN,
+            true,
+            true,
+        )
+        .unwrap();
+        assert_eq!(parsed.name, "26-085252_As_Testing record.pdf");
+        assert!(used_fuzzy);
+
+        let hallucinated = json!({"name":"26-999999_As_Testing record.pdf","uncertain":false});
+        assert!(parse_with_pattern_mode(
+            hallucinated,
+            ocr_noisy,
+            &required,
+            crate::record_templates::CODE_PATTERN,
+            true,
+            true,
+        )
+        .is_err());
+
+        assert!(parse_with_pattern_mode(
+            vision_ok,
+            ocr_noisy,
+            &required,
+            crate::record_templates::CODE_PATTERN,
+            true,
+            false,
+        )
+        .is_err());
     }
 }

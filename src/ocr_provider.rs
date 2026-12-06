@@ -99,6 +99,16 @@ impl GeminiOcr {
             report_prompt: crate::document_ai::load().report_prompt,
         }
     }
+    pub fn is_lite_model(&self) -> bool {
+        self.model.to_ascii_lowercase().contains("lite")
+    }
+    pub fn configured_for_reasoning(timeout_secs: u64) -> Self {
+        let mut s = Self::configured(timeout_secs);
+        if s.is_lite_model() {
+            s.model = "gemini-2.5-flash".into();
+        }
+        s
+    }
     fn signature(&self) -> String {
         format!(
             "{:x}",
