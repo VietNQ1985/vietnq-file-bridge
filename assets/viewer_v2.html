@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.17.0 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.18.0 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -644,7 +644,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.17.0</b></div>
+      <div class="vc-current">Đang dùng <b>v4.18.0</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -656,7 +656,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.17.0</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.18.0</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1478,7 +1478,8 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <div id="sd-feedback" class="sd-pane">
       <div class="card">
         <h3>1. Kênh nhận Đánh giá &amp; Góp ý từ nhân viên</h3>
-        <p class="hint">Mỗi phản hồi luôn lưu an toàn trên máy trạm; nếu cấu hình Thư mục mạng chung LAN và/hoặc Webhook (Teams, Google Chat, API nội bộ), app sẽ gửi đồng thời để Quản trị viên tổng hợp tự động.</p>
+        <p class="hint">Mỗi phản hồi luôn lưu an toàn trên máy trạm; có thể gửi đồng thời qua Thư mục mạng chung LAN, Webhook nội bộ, hoặc đẩy thẳng lên <b>GitHub theo từng Tên máy / IP</b> để Quản trị viên theo dõi tập trung.</p>
+        <div id="fbMachineIdentity" class="hint" style="margin-bottom:6px;padding:6px 9px;background:#f4f7fb;border:1px solid #d5e2ec;border-radius:5px">Máy hiện tại: <b>—</b> · IP LAN: <b>—</b></div>
         <label class="field">Thư mục mạng chung LAN nhận file JSON góp ý (vd: \\Server\Share\Tentamus_Feedback)
           <div class="row" style="gap:6px">
             <input type="text" id="fbCfgFolder" class="grow" placeholder="\\Server\Share\Tentamus_Feedback">
@@ -1488,25 +1489,63 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         <label class="field">Webhook URL thông báo tức thì (Teams / Google Chat / Slack / API — tùy chọn)
           <input type="text" id="fbCfgWebhook" placeholder="https://...">
         </label>
-        <div class="row" style="gap:8px;align-items:center">
+        <hr style="border:none;border-top:1px solid #e2e8f0;margin:10px 0">
+        <div style="font-size:12.5px;font-weight:700;color:#1e293b;margin-bottom:4px">🐙 Gửi thẳng về GitHub gom theo từng Tên máy hoặc IP LAN</div>
+        <p class="hint" style="margin-top:0">Khuyến nghị tạo <b>1 Private Repo riêng</b> (vd: <code>VietNQ1985/tentamus-feedback</code>) để bảo mật tên máy, IP nội bộ và nội dung góp ý.</p>
+        <div class="fb-grid-2" style="gap:8px;margin-bottom:6px">
+          <label class="field" style="margin:0">Repo GitHub nhận feedback (owner/repo)
+            <input type="text" id="fbCfgGhRepo" placeholder="VietNQ1985/tentamus-feedback" spellcheck="false">
+          </label>
+          <label class="field" style="margin:0">GitHub Token (Fine-grained PAT: quyền Issues / Contents)
+            <div class="row" style="gap:6px">
+              <input type="password" id="fbCfgGhToken" class="grow" placeholder="Nhập token mới (để trống nếu giữ token cũ)" autocomplete="off">
+              <button id="fbCfgGhClearTok" class="btn sm" type="button" title="Xóa Token đã lưu">Xóa token</button>
+            </div>
+            <span id="fbCfgGhTokenState" class="hint" style="display:block;margin-top:2px">Chưa lưu token</span>
+          </label>
+        </div>
+        <div class="fb-grid-2" style="gap:8px;margin-bottom:8px">
+          <label class="field" style="margin:0">Cách gom nhóm trên GitHub
+            <select id="fbCfgGhGroupBy">
+              <option value="machine">Theo Tên máy (COMPUTERNAME)</option>
+              <option value="ip">Theo IP nội bộ (LAN IPv4)</option>
+              <option value="machine_ip">Cả Tên máy + IP nội bộ</option>
+            </select>
+          </label>
+          <label class="field" style="margin:0">Hình thức lưu trên GitHub
+            <select id="fbCfgGhMode">
+              <option value="issue">1 Issue mỗi máy (góp ý mới thêm thành bình luận)</option>
+              <option value="file">Lưu file JSON vào thư mục theo từng máy</option>
+            </select>
+          </label>
+        </div>
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
           <button id="fbCfgSave" class="btn sm primary" type="button">💾 Lưu kênh phản hồi</button>
+          <button id="fbCfgGhTest" class="btn sm" type="button">🔍 Kiểm tra kết nối GitHub</button>
+          <button id="fbCfgGhSync" class="btn sm" type="button">☁ Đồng bộ lên GitHub</button>
           <span id="fbCfgStatus" class="hint" role="status"></span>
         </div>
       </div>
 
       <div class="card">
         <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <h3 style="margin:0">2. Bảng tổng hợp Đánh giá theo Chức năng</h3>
+          <h3 style="margin:0">2. Bảng tổng hợp Đánh giá theo Chức năng &amp; Máy trạm</h3>
           <div class="row" style="gap:6px">
             <button id="fbRefreshBtn" class="btn sm" type="button">↻ Làm mới</button>
             <button id="fbExportCsvBtn" class="btn sm" type="button">📥 Xuất CSV tổng hợp</button>
           </div>
         </div>
         <div id="fbStatsRow" class="fb-stats-row"></div>
-        <table class="fb-tbl" style="margin-top:6px">
-          <thead><tr><th>Chức năng</th><th style="width:90px">Số lượt</th><th style="width:110px">Điểm TB</th></tr></thead>
-          <tbody id="fbByFeatureBody"></tbody>
-        </table>
+        <div class="fb-grid-2" style="gap:10px;align-items:start;margin-top:6px">
+          <table class="fb-tbl">
+            <thead><tr><th>Chức năng</th><th style="width:70px">Số lượt</th><th style="width:90px">Điểm TB</th></tr></thead>
+            <tbody id="fbByFeatureBody"></tbody>
+          </table>
+          <table class="fb-tbl">
+            <thead><tr><th>Máy trạm (Tên máy / IP)</th><th style="width:70px">Số lượt</th><th style="width:90px">Điểm TB</th></tr></thead>
+            <tbody id="fbByMachineBody"></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="card">
@@ -1538,7 +1577,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         </div>
         <div style="max-height:260px;overflow:auto">
           <table class="fb-tbl">
-            <thead><tr><th style="width:120px">Thời gian</th><th style="width:155px">Chức năng</th><th style="width:85px">Sao</th><th style="width:140px">Người gửi</th><th>Nội dung góp ý</th></tr></thead>
+            <thead><tr><th style="width:120px">Thời gian</th><th style="width:155px">Chức năng</th><th style="width:85px">Sao</th><th style="width:170px">Người gửi / Máy · IP</th><th>Nội dung góp ý</th></tr></thead>
             <tbody id="fbListBody"></tbody>
           </table>
         </div>
@@ -1668,7 +1707,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </label>
 
     <label class="hint" style="display:flex;align-items:center;gap:6px;cursor:pointer">
-      <input id="fbIncludeCtx" type="checkbox" checked> Kèm phiên bản app &amp; tên máy để IT/QA dễ kiểm tra (không bao giờ gửi API key hay dữ liệu mẫu)
+      <input id="fbIncludeCtx" type="checkbox" checked> Kèm phiên bản app, tên máy &amp; IP nội bộ để IT/QA dễ kiểm tra (không bao giờ gửi API key hay dữ liệu mẫu)
     </label>
 
     <div id="fbStatus" class="hint" role="status" style="min-height:18px;font-weight:600"></div>

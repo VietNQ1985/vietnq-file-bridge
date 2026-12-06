@@ -6,6 +6,18 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.18.0] — 2026-12-06
+
+### 🐙 Gửi Feedback trực tiếp về GitHub gom theo Tên máy / IP LAN
+- **Nhận diện tự động IP nội bộ (LAN IPv4) & Tên máy:** Mỗi phản hồi gửi từ app tự động ghi nhận thêm địa chỉ IP LAN (`localIp`) bên cạnh tên máy (`computerName`) qua bảng định tuyến nội bộ (không gửi gói tin ra ngoài).
+- **Đẩy thẳng góp ý về GitHub theo từng máy trạm (`FeedbackGitHubRepo`, `FeedbackGitHubToken`):**
+  - Hỗ trợ gom nhóm theo **Tên máy (`machine`)**, **IP nội bộ (`ip`)**, hoặc **cả Tên máy + IP (`machine_ip`)**.
+  - 2 hình thức lưu trên GitHub: **1 Issue cho mỗi máy** (góp ý mới tự nối vào bình luận của Issue máy đó) hoặc **lưu file JSON vào thư mục theo từng máy** (`feedback/<group>/...json`).
+- **Kiểm tra & Đồng bộ hàng loạt trong `Cấu hình → ⭐ Đánh giá & Góp ý`:** Thêm nút **🔍 Kiểm tra kết nối GitHub** (cảnh báo ngay nếu repo đang để Public), **☁ Đồng bộ lên GitHub** cho các góp ý cũ lưu cục bộ/LAN, bảng **Tổng hợp theo Máy trạm (Tên máy / IP)** và cột `LocalIP` khi xuất CSV.
+- **Bảo vệ Token & Portable Config:** Che token hiển thị trên UI (`abcd••••wxyz`), tự động lọc bỏ PAT (`ghp_...` / `github_pat_...`) khỏi log/nội dung góp ý, và chỉ xuất/nhập token trong file cấu hình khi người dùng tick chọn rõ ràng.
+
+---
+
 ## [v4.17.0] — 2026-12-06
 
 ### ⭐ Đánh giá & Góp ý Người dùng Theo Từng Chức năng (In-App Feedback System)

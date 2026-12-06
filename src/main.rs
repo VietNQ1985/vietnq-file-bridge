@@ -1065,6 +1065,15 @@ fn handle_request(mut req: Request) {
             let result = read_config_body(&mut req).and_then(|body| feedback::submit(&body));
             respond_json(req, 200, result.unwrap_or_else(|error| json!({"ok":false,"error":error})));
         }
+        (Method::Post, "/api/feedback/github/test") => {
+            let result = read_config_body(&mut req)
+                .and_then(|body| feedback::test_github_connection(&body));
+            respond_json(req, 200, result.unwrap_or_else(|error| json!({"ok":false,"error":error})));
+        }
+        (Method::Post, "/api/feedback/github/sync") => {
+            let result = feedback::sync_to_github();
+            respond_json(req, 200, result.unwrap_or_else(|error| json!({"ok":false,"error":error})));
+        }
         (Method::Get, "/api/feedback/summary") => respond_json(
             req,
             200,
