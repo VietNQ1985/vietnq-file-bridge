@@ -1,6 +1,7 @@
 use crate::{config, document_input, file_cache, win_fs};
 use base64::Engine;
 use parking_lot::Mutex;
+use rayon::prelude::*;
 use regex::Regex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -209,13 +210,20 @@ pub fn mime_for_ext(ext: &str) -> &'static str {
     }
 }
 
+static HTTP_AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+
+fn http_agent() -> &'static ureq::Agent {
+    HTTP_AGENT.get_or_init(|| ureq::AgentBuilder::new().build())
+}
+
 fn http_json(method: &str, url: &str, body: Option<&Value>, timeout_secs: u64) -> Result<Value, String> {
     #[cfg(test)]
     DENY_NETWORK.with(|deny|assert!(!deny.get(),"A document validation test tried to call Gemini"));
+    let agent = http_agent();
     let req = if method == "POST" {
-        ureq::post(url)
+        agent.post(url)
     } else {
-        ureq::get(url)
+        agent.get(url)
     }
     .set("Accept", "application/json")
     .set("User-Agent", &format!("VietNQFileBridge/{}", config::APP_VERSION))
@@ -732,6 +740,35 @@ fn parse_json_array_lenient(raw: &str) -> Value {
     json!([])
 }
 
+/// Selects items that warrant a second-tier verification pass with a stronger model
+/// when the initial pass used a `-lite` model.
+fn needs_second_tier_verify(used_model: &str, items: &[Value], check_mismatch: bool) -> Vec<Value> {
+    if !used_model.to_ascii_lowercase().contains("lite") {
+        return Vec::new();
+    }
+    items
+        .iter()
+        .filter(|item| {
+            let low_conf = item["confidence"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .eq_ignore_ascii_case("low");
+            if check_mismatch {
+                let is_mismatch = item["status"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_ascii_uppercase()
+                    .contains("SAI");
+                low_conf || is_mismatch
+            } else {
+                low_conf
+            }
+        })
+        .cloned()
+        .collect()
+}
+
 pub fn handle_extract_grid(body: &Value) -> Value {
     let input=input_status(body);
     if input["ok"]!=true { return input; }
@@ -780,14 +817,64 @@ Trả về DUY NHẤT mảng JSON hợp lệ:\n\
     });
 
     match call_with_fallback(&api_key, requested_model, &payload) {
-        Ok((raw, used_model)) => json!({
-            "ok": true,
-            "model": used_model,
-            "resolvedFileName": resolved_name,
-            "fromCache": from_cache,
-            "inputSource":input["source"],
-            "items": parse_json_array_lenient(&raw)
-        }),
+        Ok((raw, used_model)) => {
+            let mut items = parse_json_array_lenient(&raw);
+            let mut verified_model: Option<String> = None;
+            if let Some(arr) = items.as_array_mut() {
+                let flagged = needs_second_tier_verify(&used_model, arr, false);
+                if !flagged.is_empty() {
+                    let flagged_xids: Vec<Value> = flagged.iter().map(|i| i["xid"].clone()).collect();
+                    let row_subset: Vec<Value> = rows
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|r| flagged_xids.contains(&r["xid"]))
+                        .cloned()
+                        .collect();
+                    if !row_subset.is_empty() {
+                        let verify_prompt = format!(
+                            "XÁC MINH CHÉO CHỈ TIÊU ĐỘ TIN CẬY THẤP (chữ viết tay / scan mờ).\n\
+Kiểm tra thật kỹ từng dòng Arito dưới đây trên tài liệu và trả về mảng JSON cùng cấu trúc như trước.\n\
+QUY TẮC: Khớp ĐỒNG THỜI `sample_code` VÀ đúng chỉ tiêu; điền số vào `kq_ghi_nhan` hoặc chữ vào `kq_text`, kèm `page`, `doc_param`, `evidence`, `confidence`.\n\n\
+[CÁC DÒNG CẦN XÁC MINH LẠI]\n{}\n\n[GỢI Ý LƯỢT ĐẦU]\n{}\n\n[NỘI DUNG TÀI LIỆU: {}]\n{}",
+                            Value::Array(row_subset),
+                            Value::Array(flagged),
+                            resolved_name,
+                            doc_text
+                        );
+                        let vpayload = json!({
+                            "contents": [{ "role": "user", "parts": [{ "text": verify_prompt }] }],
+                            "generationConfig": { "responseMimeType": "application/json", "temperature": 0.0 }
+                        });
+                        if let Ok((vraw, vmodel)) = call_with_fallback(&api_key, "gemini-2.5-flash", &vpayload) {
+                            if let Some(varr) = parse_json_array_lenient(&vraw).as_array() {
+                                for verified_item in varr {
+                                    let vxid = &verified_item["xid"];
+                                    if let Some(slot) = arr.iter_mut().find(|orig| &orig["xid"] == vxid) {
+                                        let mut updated = verified_item.clone();
+                                        if let Some(obj) = updated.as_object_mut() {
+                                            obj.insert("verified".to_string(), json!(true));
+                                            obj.insert("verifiedModel".to_string(), json!(vmodel.clone()));
+                                        }
+                                        *slot = updated;
+                                    }
+                                }
+                                verified_model = Some(vmodel);
+                            }
+                        }
+                    }
+                }
+            }
+            json!({
+                "ok": true,
+                "model": used_model,
+                "verifiedModel": verified_model,
+                "resolvedFileName": resolved_name,
+                "fromCache": from_cache,
+                "inputSource":input["source"],
+                "items": items
+            })
+        }
         Err(e) => json!({ "ok": false, "error": e }),
     }
 }
@@ -873,21 +960,30 @@ pub fn handle_batch_audit(body: &Value) -> Value {
     discovered_files.sort_by_cached_key(|(path,_)|path.to_string_lossy().to_lowercase());
     let limit_reached=discovered_files.len()>8;
     let unique_files: Vec<(PathBuf, Vec<Value>)> = discovered_files.into_iter().take(8).collect();
-    let mut findings: Vec<Value> = Vec::new();
-    let mut scanned_files: Vec<String> = Vec::new();
-    let mut used_model = String::new();
-    let mut file_errors:Vec<Value>=Vec::new();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(3).build().ok();
 
-    for (actual_path, file_rows) in unique_files {
+    enum AuditFileOutcome {
+        Ok {
+            scanned_label: String,
+            model: String,
+            items: Vec<Value>,
+        },
+        Err {
+            fname: String,
+            error: String,
+        },
+    }
+
+    let process_one = |(actual_path, file_rows): &(PathBuf, Vec<Value>)| -> AuditFileOutcome {
         let fname = actual_path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let path_str = actual_path.to_string_lossy().into_owned();
-        let (doc_text,from_cache)=match get_document_text(&api_key,requested_model,&path_str,"",true,false) {
-            Ok((Some(text),_,cached)) if !text.trim().is_empty()=>(text,cached),
-            Err(error)=>{file_errors.push(json!({"fileName":fname,"error":error}));continue;}
-            _=>{file_errors.push(json!({"fileName":fname,"error":"File không có nội dung đọc được."}));continue;}
+        let (doc_text, from_cache) = match get_document_text(&api_key, requested_model, &path_str, "", true, false) {
+            Ok((Some(text), _, cached)) if !text.trim().is_empty() => (text, cached),
+            Err(error) => return AuditFileOutcome::Err { fname, error },
+            _ => return AuditFileOutcome::Err { fname, error: "File không có nội dung đọc được.".to_string() },
         };
 
         let audit_prompt = format!(
@@ -896,7 +992,7 @@ So sánh TỪNG dòng Arito bên dưới với ĐÚNG mã mẫu VÀ ĐÚNG chỉ
 BẮT BUỘC so sánh đầy đủ cả: KQ ghi nhận với Result, cột Biểu diễn kết quả (bd_ket_qua) với Report result trên sổ, LOD/LOQ và Phương pháp.\n\
 CHỈ trả về các dòng có mặt trong tài liệu (bỏ qua các chỉ tiêu thuộc file khác).\n\
 Trả về DUY NHẤT mảng JSON:\n\
-[{{\"sample_code\": \"...\", \"ten_param\": \"...\", \"page\": 1, \"status\": \"KHỚP\" hoặc \"SAI LỆCH\", \"arito_val\": \"KQ / Biểu diễn KQ trên Arito\", \"doc_val\": \"Result / Report result trên sổ\", \"detail\": \"Ghi rõ lệch KQ, Biểu diễn KQ vs Report result, LOD/LOQ hay PP\"}}]\n\n\
+[{{\"sample_code\": \"...\", \"ten_param\": \"...\", \"page\": 1, \"status\": \"KHỚP\" hoặc \"SAI LỆCH\", \"arito_val\": \"KQ / Biểu diễn KQ trên Arito\", \"doc_val\": \"Result / Report result trên sổ\", \"detail\": \"Ghi rõ lệch KQ, Biểu diễn KQ vs Report result, LOD/LOQ hay PP\", \"confidence\": \"high\" hoặc \"low\"}}]\n\n\
 [DANH SÁCH DÒNG ARITO]\n{}\n\n[TÀI LIỆU: {}]\n{}",
             json!(file_rows),
             fname,
@@ -907,20 +1003,80 @@ Trả về DUY NHẤT mảng JSON:\n\
             "generationConfig": { "responseMimeType": "application/json", "temperature": 0.1 }
         });
         match call_with_fallback(&api_key, requested_model, &payload) {
-          Ok((raw,m))=>{
-            used_model = m;
-            scanned_files.push(format!("{}{}", fname, if from_cache { " (cache)" } else { "" }));
-            if let Some(arr) = parse_json_array_lenient(&raw).as_array() {
-                for mut item in arr.clone() {
+            Ok((raw, m)) => {
+                let mut arr = parse_json_array_lenient(&raw).as_array().cloned().unwrap_or_default();
+                let flagged = needs_second_tier_verify(&m, &arr, true);
+                if !flagged.is_empty() {
+                    let verify_prompt = format!(
+                        "XÁC MINH CHÉO CÁC MỤC NGHI SAI LỆCH / MỜ CHỮ VIẾT TAY.\n\
+Kiểm tra thật kỹ lại các chỉ tiêu sau giữa Arito ERP và tài liệu `{}`.\n\
+Trả về DUY NHẤT mảng JSON cùng cấu trúc (`sample_code`, `ten_param`, `page`, `status`, `arito_val`, `doc_val`, `detail`, `confidence`).\n\n\
+[CÁC MỤC CẦN XÁC MINH LẠI]\n{}\n\n[DỮ LIỆU ARITO GỐC]\n{}\n\n[NỘI DUNG TÀI LIỆU]\n{}",
+                        fname,
+                        Value::Array(flagged),
+                        json!(file_rows),
+                        doc_text
+                    );
+                    let vpayload = json!({
+                        "contents": [{ "role": "user", "parts": [{ "text": verify_prompt }] }],
+                        "generationConfig": { "responseMimeType": "application/json", "temperature": 0.0 }
+                    });
+                    if let Ok((vraw, vmodel)) = call_with_fallback(&api_key, "gemini-2.5-flash", &vpayload) {
+                        if let Some(varr) = parse_json_array_lenient(&vraw).as_array() {
+                            for vitem in varr {
+                                let v_sc = vitem["sample_code"].as_str().unwrap_or("").trim();
+                                let v_tp = vitem["ten_param"].as_str().unwrap_or("").trim();
+                                if let Some(slot) = arr.iter_mut().find(|o| {
+                                    o["sample_code"].as_str().unwrap_or("").trim().eq_ignore_ascii_case(v_sc)
+                                        && o["ten_param"].as_str().unwrap_or("").trim().eq_ignore_ascii_case(v_tp)
+                                }) {
+                                    let mut updated = vitem.clone();
+                                    if let Some(obj) = updated.as_object_mut() {
+                                        obj.insert("verified".to_string(), json!(true));
+                                        obj.insert("verifiedModel".to_string(), json!(vmodel.clone()));
+                                    }
+                                    *slot = updated;
+                                }
+                            }
+                        }
+                    }
+                }
+                for item in &mut arr {
                     if let Some(obj) = item.as_object_mut() {
                         obj.insert("fileName".to_string(), json!(fname));
                         obj.insert("filePath".to_string(), json!(path_str));
                     }
-                    findings.push(item);
+                }
+                AuditFileOutcome::Ok {
+                    scanned_label: format!("{}{}", fname, if from_cache { " (cache)" } else { "" }),
+                    model: m,
+                    items: arr,
                 }
             }
-          }
-          Err(error)=>file_errors.push(json!({"fileName":fname,"error":error})),
+            Err(error) => AuditFileOutcome::Err { fname, error },
+        }
+    };
+
+    let outcomes: Vec<AuditFileOutcome> = match &pool {
+        Some(tp) => tp.install(|| unique_files.par_iter().map(process_one).collect()),
+        None => unique_files.iter().map(process_one).collect(),
+    };
+
+    let mut findings: Vec<Value> = Vec::new();
+    let mut scanned_files: Vec<String> = Vec::new();
+    let mut used_model = String::new();
+    let mut file_errors: Vec<Value> = Vec::new();
+
+    for out in outcomes {
+        match out {
+            AuditFileOutcome::Ok { scanned_label, model, items } => {
+                used_model = model;
+                scanned_files.push(scanned_label);
+                findings.extend(items);
+            }
+            AuditFileOutcome::Err { fname, error } => {
+                file_errors.push(json!({"fileName": fname, "error": error}));
+            }
         }
     }
 
@@ -1011,28 +1167,60 @@ pub fn handle_compare_sample(body: &Value) -> Value {
         return json!({ "ok": false,"inputUnavailable":true, "error": format!("Thư mục mẫu {} không có tài liệu đọc được để đối chiếu.", code) });
     }
 
-    let mut combined_docs = String::new();
-    let mut scanned_names: Vec<String> = Vec::new();
-    let mut cache_hits = 0usize;
-    let mut file_errors:Vec<Value>=Vec::new();
+    enum CompareFileOutcome {
+        Ok {
+            idx: usize,
+            fname: String,
+            from_cache: bool,
+            clipped: String,
+        },
+        Err {
+            fname: String,
+            error: String,
+        },
+    }
 
-    for (idx, actual) in unique_files.iter().enumerate() {
+    let read_one = |(idx, actual): (usize, &PathBuf)| -> CompareFileOutcome {
         let fname = actual
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let path_str = actual.to_string_lossy().into_owned();
         match get_document_text(&api_key, requested_model, &path_str, "", true, false) {
-            Ok((Some(doc_text), _, from_cache)) if !doc_text.trim().is_empty() => {
+            Ok((Some(doc_text), _, from_cache)) if !doc_text.trim().is_empty() => CompareFileOutcome::Ok {
+                idx,
+                fname,
+                from_cache,
+                clipped: doc_text.chars().take(45_000).collect(),
+            },
+            Err(error) => CompareFileOutcome::Err { fname, error },
+            _ => CompareFileOutcome::Err { fname, error: "Không có nội dung đọc được.".to_string() },
+        }
+    };
+
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(3).build().ok();
+    let outcomes: Vec<CompareFileOutcome> = match &pool {
+        Some(tp) => tp.install(|| unique_files.par_iter().enumerate().map(read_one).collect()),
+        None => unique_files.iter().enumerate().map(read_one).collect(),
+    };
+
+    let mut combined_docs = String::new();
+    let mut scanned_names: Vec<String> = Vec::new();
+    let mut cache_hits = 0usize;
+    let mut file_errors: Vec<Value> = Vec::new();
+
+    for out in outcomes {
+        match out {
+            CompareFileOutcome::Ok { idx, fname, from_cache, clipped } => {
                 if from_cache {
                     cache_hits += 1;
                 }
                 scanned_names.push(format!("{}{}", fname, if from_cache { " (cache)" } else { "" }));
-                let clipped: String = doc_text.chars().take(45_000).collect();
                 combined_docs.push_str(&format!("\n\n========== [FILE {}: {}] ==========\n{}", idx + 1, fname, clipped));
             }
-            Err(error)=>file_errors.push(json!({"fileName":fname,"error":error})),
-            _=>file_errors.push(json!({"fileName":fname,"error":"Không có nội dung đọc được."})),
+            CompareFileOutcome::Err { fname, error } => {
+                file_errors.push(json!({"fileName": fname, "error": error}));
+            }
         }
     }
 
@@ -1240,5 +1428,26 @@ mod document_guard_tests {
         assert_eq!(get_document_text("TEST-ONLY","test-model",path,"",true,false).unwrap().0.unwrap(),"Kết quả: 99");
         let new_cache=get_ocr_cache_path(&file).unwrap();forget_snapshot(path);
         let _=fs::remove_file(cache);let _=fs::remove_file(new_cache);fs::remove_dir_all(folder).unwrap();
+    }
+    #[test]
+    fn second_tier_verify_selects_only_low_or_mismatch_on_lite_model() {
+        let items = vec![
+            json!({"xid": 1, "confidence": "high", "status": "KHỚP"}),
+            json!({"xid": 2, "confidence": "low", "status": "KHỚP"}),
+            json!({"xid": 3, "confidence": "high", "status": "SAI LỆCH"}),
+        ];
+        // extract-grid mode (check_mismatch = false): only "low" confidence
+        let g = needs_second_tier_verify("gemini-3.5-flash-lite", &items, false);
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0]["xid"], 2);
+
+        // batch-audit mode (check_mismatch = true): "low" OR "SAI LỆCH"
+        let b = needs_second_tier_verify("gemini-3.5-flash-lite", &items, true);
+        assert_eq!(b.len(), 2);
+        assert_eq!(b[0]["xid"], 2);
+        assert_eq!(b[1]["xid"], 3);
+
+        // Non-lite model: never triggers extra verify pass
+        assert!(needs_second_tier_verify("gemini-2.5-flash", &items, true).is_empty());
     }
 }

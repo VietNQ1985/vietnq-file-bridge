@@ -143,36 +143,85 @@ fn run(v: &Value, dir: &Path) -> Result<()> {
     let blank = Dispatch::object(books.method("Add", vec![])?)?;
     excel.0.set("Calculation", -4135i32)?;
     excel.0.set("CalculateBeforeSave", false)?;
-    let workbook = Dispatch::object(books.method(
-        "Open",
-        vec![
-            VARIANT::from(dir.join("source.xlsx").to_string_lossy().as_ref()),
-            0i32.into(),
-            true.into(),
-        ],
-    )?)?;
-    let result = (|| -> Result<()> {
-        let sheets = workbook.child("Worksheets")?;
-        let sheet = Dispatch::object(sheets.invoke(
-            "Item",
-            DISPATCH_PROPERTYGET,
-            vec![v["sheet"].as_str().context("Thiếu sheet")?.into()],
-        )?)?;
-        let setup = sheet.child("PageSetup")?;
-        setup.set("PrintArea", v["range"].as_str().context("Thiếu vùng in")?)?;
-        sheet.method(
-            "ExportAsFixedFormat",
+
+    let export_one = |item_dir: &Path, sheet_name: &str, print_area: &str| -> Result<()> {
+        let workbook = Dispatch::object(books.method(
+            "Open",
             vec![
-                0i32.into(),
-                VARIANT::from(dir.join("preview.pdf").to_string_lossy().as_ref()),
+                VARIANT::from(item_dir.join("source.xlsx").to_string_lossy().as_ref()),
                 0i32.into(),
                 true.into(),
-                false.into(),
             ],
-        )?;
-        Ok(())
-    })();
-    let _ = workbook.method("Close", vec![false.into()]);
+        )?)?;
+        let res = (|| -> Result<()> {
+            let sheets = workbook.child("Worksheets")?;
+            let sheet = Dispatch::object(sheets.invoke(
+                "Item",
+                DISPATCH_PROPERTYGET,
+                vec![sheet_name.into()],
+            )?)?;
+            let setup = sheet.child("PageSetup")?;
+            setup.set("PrintArea", print_area)?;
+            sheet.method(
+                "ExportAsFixedFormat",
+                vec![
+                    0i32.into(),
+                    VARIANT::from(item_dir.join("preview.pdf").to_string_lossy().as_ref()),
+                    0i32.into(),
+                    true.into(),
+                    false.into(),
+                ],
+            )?;
+            Ok(())
+        })();
+        let _ = workbook.method("Close", vec![false.into()]);
+        res
+    };
+
+    if let Some(items) = v.get("items").and_then(Value::as_array) {
+        let mut any_ok = false;
+        let mut last_err = None;
+        for item in items {
+            if dir.join("cancel").exists() {
+                last_err = Some(anyhow::anyhow!("Đã hủy xuất Excel"));
+                break;
+            }
+            let item_dir_str = item["dir"].as_str().unwrap_or("");
+            let sheet_name = item["sheet"].as_str().unwrap_or("");
+            let print_area = item["range"].as_str().unwrap_or("");
+            if item_dir_str.is_empty() || sheet_name.is_empty() || print_area.is_empty() {
+                continue;
+            }
+            let item_dir = Path::new(item_dir_str);
+            let res = export_one(item_dir, sheet_name, print_area);
+            let status_json = match &res {
+                Ok(()) => {
+                    any_ok = true;
+                    serde_json::json!({"ok":true})
+                }
+                Err(e) => {
+                    let msg = format!("{e:#}");
+                    last_err = Some(anyhow::anyhow!("{}", msg));
+                    serde_json::json!({"ok":false,"error":msg})
+                }
+            };
+            let _ = fs::write(
+                item_dir.join("result.json"),
+                serde_json::to_vec(&status_json).unwrap_or_default(),
+            );
+        }
+        let _ = blank.method("Close", vec![false.into()]);
+        if !any_ok {
+            if let Some(e) = last_err {
+                return Err(e);
+            }
+        }
+        return Ok(());
+    }
+
+    let sheet_name = v["sheet"].as_str().context("Thiếu sheet")?;
+    let print_area = v["range"].as_str().context("Thiếu vùng in")?;
+    let result = export_one(dir, sheet_name, print_area);
     let _ = blank.method("Close", vec![false.into()]);
     result
 }

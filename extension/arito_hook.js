@@ -411,8 +411,16 @@
     }
   }, true);
 
-  setInterval(() => pushSyncState(false), 600);
-  setInterval(pollPendingApplyFromMonitor2, 600);
+  let lastBgPollAt = 0;
+  setInterval(() => {
+    if (document.hidden) {
+      const now = Date.now();
+      if (now - lastBgPollAt < 3000) return;
+      lastBgPollAt = now;
+    }
+    pushSyncState(false);
+    pollPendingApplyFromMonitor2();
+  }, 600);
   setTimeout(() => pushSyncState(true), 500);
 
   // Phím tắt Alt+Q mở theo đúng chế độ đã cấu hình (Popup hoặc Màn hình 2)

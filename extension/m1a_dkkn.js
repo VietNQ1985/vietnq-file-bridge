@@ -3368,11 +3368,23 @@
 
     const observer = new MutationObserver(scheduleSync);
     observer.observe(document.documentElement, { childList: true, subtree: true });
+    let lastBgM1aStateAt = 0;
     const intervalId = global.setInterval(() => {
+      if (document.hidden) {
+        const now = Date.now();
+        if (now - lastBgM1aStateAt < 3000) return;
+        lastBgM1aStateAt = now;
+      }
       try { syncExtensionLaunchers(); } catch (e) {}
       pushM1aStateToBridge(false);
     }, 1200);
+    let lastBgM1aCmdAt = 0;
     const cmdIntervalId = global.setInterval(async () => {
+      if (document.hidden) {
+        const now = Date.now();
+        if (now - lastBgM1aCmdAt < 3000) return;
+        lastBgM1aCmdAt = now;
+      }
       try {
         const r = await global.fetch(BRIDGE_BASE + '/api/sync/m1a/command');
         const d = await r.json();

@@ -104,6 +104,21 @@
     for(const box of document.querySelectorAll('#featureChoices input'))box.checked=true;
     el('featuresStatus').textContent='Có thay đổi chưa lưu.';
   };
+  const presets={
+    lab:['search','tool','gemini'],
+    reporting:['search','sign','merge','rename','records','gemini'],
+    receiving:['m1a','sign','merge','rename','gemini'],
+    all:featureNames.map(x=>x[0])
+  };
+  for(const btn of document.querySelectorAll('[data-preset]')){
+    btn.onclick=()=>{
+      const allowed=presets[btn.dataset.preset]||presets.all;
+      for(const box of document.querySelectorAll('#featureChoices input')){
+        box.checked=allowed.includes(box.dataset.feature);
+      }
+      saveFeatures().catch(e=>{el('featuresStatus').textContent=e.message;});
+    };
+  }
   async function reload() {
     await tail.catch(()=>{});
     const saved=await api();config={...defaults,...saved};cache();

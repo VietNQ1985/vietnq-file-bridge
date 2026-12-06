@@ -122,7 +122,7 @@ fn updates(value: &Value) -> Result<Vec<(String, String)>, String> {
             ));
         }
     }
-    for name in ["autoStart", "clearOcrCache", "clearFileCache"] {
+    for name in ["autoStart", "clearOcrCache", "clearFileCache", "clearRecordCache"] {
         boolean(value, name)?;
     }
     Ok(output)
@@ -192,6 +192,9 @@ pub fn save_settings(body: &Value) -> Result<Value, String> {
     }
     if body["clearFileCache"] == true {
         crate::file_cache::clear_all();
+    }
+    if body["clearRecordCache"] == true {
+        crate::testing_records::clear_record_cache();
     }
     app_log::event(
         "INFO",

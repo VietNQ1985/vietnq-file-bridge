@@ -30,6 +30,9 @@
     el('recordPrev').disabled=previewLoading||!previewCount||previewPage===0;el('recordNext').disabled=previewLoading||!previewCount||previewPage+1>=previewCount;
     el('recordPage').disabled=previewLoading||!previewCount;el('recordPage').max=previewCount||1;el('recordPage').value=previewPage+1;
     el('recordPageCount').textContent='/ '+(previewCount||'—');el('recordOpenPdf').disabled=!pdfPath(row);el('recordRetry').disabled=!pdfPath(row);
+    const savedPaths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);
+    if(el('recordSendToSign'))el('recordSendToSign').hidden=!savedPaths.length||busy;
+    if(el('recordSendToMerge'))el('recordSendToMerge').hidden=savedPaths.length<2||busy;
   }
   function renderList(){
     const fragment=document.createDocumentFragment();
@@ -100,6 +103,43 @@
   async function build(list,kind='batch'){
     return work(kind,async token=>{
       let count=0;const errors=[];
+      const pendingExcel=list.filter(r=>!r.pdf&&!r.id);
+      if(kind==='batch'&&pendingExcel.length>=2){
+        const validItems=[];
+        for(const row of pendingExcel){
+          if(!validRange(row)){const msg='Nhập vùng in như A1:J23 trước khi tạo PDF.';row.error=msg;errors.push(row.oldName+': '+msg);continue;}
+          row.exporting=true;row.error=null;
+          validItems.push({path:row.path,sheet:row.sheet,range:row.range,fingerprint:row.fingerprint});
+        }
+        if(validItems.length>=2){
+          renderList();
+          message(`Đang mở 1 phiên Excel xuất nhanh ${validItems.length} file PDF…`);
+          if(pendingExcel.some(r=>r.uid===activeId))clearPreview(`Excel đang tạo PDF cho ${validItems.length} file… Có thể bấm Dừng xử lý.`);
+          try{
+            const res=await scanner.run({operation:'export-batch',items:validItems},()=>{});
+            if(token!==generation)return;
+            for(const row of pendingExcel)row.exporting=false;
+            if(!res||!res.ok)throw Error(res?.error||'Không xuất được lô PDF.');
+            for(const item of (res.items||[])){
+              const row=pendingExcel.find(r=>key(r.path)===key(item.path||''));
+              if(!row)continue;
+              if(item.ok){Object.assign(row,{id:item.id,preview:item.preview,pages:item.pages,saved:false,error:null});count++;}
+              else{row.error=item.error||'Không xuất được PDF.';errors.push(row.oldName+': '+row.error);}
+            }
+            renderList();
+            if(pendingExcel.some(r=>r.uid===activeId))await preview();
+            if(errors.length)message(`Đã tạo ${count} PDF. ${errors.join(' · ')}`,'error');else message('PDF xem trước đã sẵn sàng. Kiểm tra từng trang, chọn thư mục rồi lưu.');
+            return;
+          }catch(e){
+            for(const row of pendingExcel)row.exporting=false;
+            if(token!==generation)return;
+            message(e.message,'error');renderList();
+            return;
+          }
+        }else{
+          for(const row of pendingExcel)row.exporting=false;
+        }
+      }
       for(const row of list){
         if(token!==generation)return;if(row.pdf||row.id){if(row.uid===activeId)await preview();continue;}
         try{
@@ -203,5 +243,7 @@
   report.querySelector('.ren-results legend').textContent='Danh sách PDF';const editor=report.querySelector('.ren-editor');editor.querySelector('legend').textContent='Tên file đang chọn';
   const metadata=document.createElement('details');metadata.append(text('summary','Chỉnh thông tin nhận diện'));editor.append(metadata);metadata.append(editor.querySelector('.ren-edit-fields'));
   report.querySelector('.ren-group legend').textContent='Chọn nguồn PDF';el('renPreviewZoom').value='fit';
+  el('recordSendToSign').onclick=()=>{const paths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);if(paths.length)window.__esignAddFilesAndOpen?.(paths);};
+  el('recordSendToMerge').onclick=()=>{const paths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);if(paths.length>=2)window.__mergeAddFilesAndOpen?.(paths);};
   window.TentamusRecords={addExcel,addPdf,current:()=>current(),rows:()=>rows,select:index=>select(rows[index]?.uid)};window.addEventListener("tentamus-record-templates-changed",()=>message("Đã lưu mẫu. Thêm file mới hoặc bấm Đọc lại để dùng config mới."));renderList();undoState();
 })();

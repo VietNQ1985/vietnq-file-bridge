@@ -37,6 +37,22 @@ pub enum PdfSignaturePosition {
     BottomRight,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PdfSignaturePage {
+    First,
+    Last,
+    Number(u32),
+}
+
+pub fn resolve_signature_page_index(page_target: PdfSignaturePage, page_count: u32) -> u32 {
+    let total = page_count.max(1);
+    match page_target {
+        PdfSignaturePage::First => 0,
+        PdfSignaturePage::Last => total - 1,
+        PdfSignaturePage::Number(n) => n.saturating_sub(1).min(total - 1),
+    }
+}
+
 pub const WORD_EXTENSIONS: &[&str] = &[
     "doc", "docx", "docm", "rtf", "odt", "txt", "htm", "html", "xml",
 ];
@@ -430,6 +446,7 @@ fn sign_pdf_bytes_with_windows_certificate(
     certificate_thumbprint: &str,
     appearance_style: PdfSignatureAppearance,
     position: Option<PdfSignaturePosition>,
+    page_target: PdfSignaturePage,
 ) -> anyhow::Result<Vec<u8>> {
     use std::os::windows::process::CommandExt;
 
@@ -464,6 +481,7 @@ fn sign_pdf_bytes_with_windows_certificate(
         &certificate.issuer,
         appearance_style,
         position,
+        page_target,
     )?;
     let revision = prepare_pdf_signing_revision(
         prepared.prepared_pdf(),
@@ -541,6 +559,7 @@ fn sign_pdf_bytes_with_windows_certificate(
     _certificate_thumbprint: &str,
     _appearance_style: PdfSignatureAppearance,
     _position: Option<PdfSignaturePosition>,
+    _page_target: PdfSignaturePage,
 ) -> anyhow::Result<Vec<u8>> {
     anyhow::bail!("Chỉ hỗ trợ ký số bằng chứng thư Windows trên máy Windows.")
 }
@@ -854,6 +873,7 @@ fn prepare_visible_windows_signature(
     issuer: &str,
     appearance_style: PdfSignatureAppearance,
     position: Option<PdfSignaturePosition>,
+    page_target: PdfSignaturePage,
 ) -> anyhow::Result<(oxidize_pdf::signatures::PreparedSignature, usize)> {
     use oxidize_pdf::signatures::{
         prepare_incremental_signature_with_appearance, SignatureAppearance,
@@ -862,7 +882,9 @@ fn prepare_visible_windows_signature(
 
     let reader = oxidize_pdf::parser::PdfReader::new(std::io::Cursor::new(pdf))?;
     let document = oxidize_pdf::parser::PdfDocument::new(reader);
-    let page = document.get_page(0)?;
+    let page_count = document.page_count()?.max(1);
+    let target_idx = resolve_signature_page_index(page_target, page_count);
+    let page = document.get_page(target_idx)?;
     let [left, bottom, right, top] = page.crop_box.unwrap_or(page.media_box);
     let margin = 18.0_f64.min((right - left).min(top - bottom) * 0.05);
     let available_width = (right - left - margin * 2.0).max(1.0);
@@ -892,11 +914,10 @@ fn prepare_visible_windows_signature(
         }
         PdfSignaturePosition::BottomLeft | PdfSignaturePosition::BottomRight => bottom + margin,
     };
-    let page_count = document.page_count()?.max(1);
     let mut options = SignaturePreparationOptions::invisible("LinguaHubSignature");
     options.target = SignatureTarget::New {
         field_name: format!("LinguaHubSignature-{}", uuid::Uuid::new_v4()),
-        page_index: 0,
+        page_index: target_idx as usize,
         rect: Some(SignatureRect {
             left: signature_left,
             bottom: signature_bottom,
@@ -1407,6 +1428,7 @@ pub fn sign_pdf_file(
     thumbprint: Option<&str>,
     appearance: PdfSignatureAppearance,
     position: Option<PdfSignaturePosition>,
+    page_target: PdfSignaturePage,
 ) -> anyhow::Result<()> {
     let raw = fs::read(input_path)
         .map_err(|e| anyhow::anyhow!("Không đọc được file PDF nguồn: {}", e))?;
@@ -1422,6 +1444,7 @@ pub fn sign_pdf_file(
         tp,
         resolved.signature_appearance,
         resolved.signature_position,
+        page_target,
     )?;
     if let Some(parent) = output_path.parent() {
         let _ = fs::create_dir_all(parent);
@@ -1429,4 +1452,18 @@ pub fn sign_pdf_file(
     fs::write(output_path, &signed)
         .map_err(|e| anyhow::anyhow!("Không ghi được file PDF đã ký: {}", e))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn signature_page_index_clamps_first_last_and_custom() {
+        assert_eq!(resolve_signature_page_index(PdfSignaturePage::First, 5), 0);
+        assert_eq!(resolve_signature_page_index(PdfSignaturePage::Last, 5), 4);
+        assert_eq!(resolve_signature_page_index(PdfSignaturePage::Last, 1), 0);
+        assert_eq!(resolve_signature_page_index(PdfSignaturePage::Number(3), 5), 2);
+        assert_eq!(resolve_signature_page_index(PdfSignaturePage::Number(0), 5), 0);
+        assert_eq!(resolve_signature_page_index(PdfSignaturePage::Number(99), 5), 4);
+    }
 }

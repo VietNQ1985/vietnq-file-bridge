@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.14.2 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.15.0 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -589,7 +589,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.14.2</b></div>
+      <div class="vc-current">Đang dùng <b>v4.15.0</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -601,7 +601,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.14.2</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.15.0</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -918,6 +918,17 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
             <option value="topLeft">Góc trên trái</option>
           </select>
         </div>
+        <div class="field" style="flex:1;min-width:165px">
+          <div class="field-label"><span>Trang đóng dấu</span></div>
+          <div class="row" style="gap:6px">
+            <select id="esignPageMode" style="flex:1">
+              <option value="first">Trang đầu (1)</option>
+              <option value="last">Trang cuối</option>
+              <option value="custom">Trang số…</option>
+            </select>
+            <input id="esignPageNum" type="number" min="1" value="1" hidden style="width:68px" aria-label="Số trang ký">
+          </div>
+        </div>
       </div>
 
       <div class="field">
@@ -1103,7 +1114,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <div id="recordPreviewInfo" role="status">Chưa chọn file.</div>
         </section>
       </div>
-      <footer class="record-bottom"><div class="record-output"><label for="recordOut">Lưu PDF từ Excel vào</label><input id="recordOut" placeholder="Chọn thư mục lưu PDF…"><button id="recordPickOut" type="button">Chọn thư mục…</button><button id="recordOpenOut" type="button" disabled>Mở thư mục</button></div><div class="record-bottom-row"><div><div id="recordSelection">Chưa chọn file.</div><div id="recordStatus" role="status" aria-live="polite">Thêm Excel hoặc PDF để bắt đầu.</div></div><div class="record-actions"><button id="recordCancel" type="button" hidden>Dừng xử lý</button><button id="recordBuild" type="button" disabled>Tạo PDF đã chọn</button><button id="recordSave" type="button" class="record-primary" disabled>Lưu PDF đã chọn</button></div></div></footer>
+      <footer class="record-bottom"><div class="record-output"><label for="recordOut">Lưu PDF từ Excel vào</label><input id="recordOut" placeholder="Chọn thư mục lưu PDF…"><button id="recordPickOut" type="button">Chọn thư mục…</button><button id="recordOpenOut" type="button" disabled>Mở thư mục</button></div><div class="record-bottom-row"><div><div id="recordSelection">Chưa chọn file.</div><div id="recordStatus" role="status" aria-live="polite">Thêm Excel hoặc PDF để bắt đầu.</div></div><div class="record-actions"><button id="recordCancel" type="button" hidden>Dừng xử lý</button><button id="recordBuild" type="button" disabled>Tạo PDF đã chọn</button><button id="recordSave" type="button" class="record-primary" disabled>Lưu PDF đã chọn</button><button id="recordSendToSign" type="button" hidden title="Gửi các PDF vừa lưu/đổi tên sang Ký điện tử PDF">✍ Ký điện tử</button><button id="recordSendToMerge" type="button" hidden title="Gửi các PDF vừa lưu/đổi tên sang Nối PDF">🔗 Nối PDF</button></div></div></footer>
     </div>
   </div>
 
@@ -1166,13 +1177,20 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         <div class="row">
           <button id="sdClearFileCache" class="btn sm" type="button">Xóa Cache File</button>
           <button id="sdClearOcrCache" class="btn sm" type="button">Xóa Cache AI</button>
+          <button id="sdClearRecordCache" class="btn sm" type="button">Xóa Cache Excel–PDF</button>
         </div>
       </div>
     </div>
 
     <div id="sd-features" class="sd-pane">
       <h3>Chức năng bộ phận sử dụng</h3>
-      <p class="hint">Chọn những chức năng cần hiển thị rồi bấm Lưu cấu hình. Ứng dụng tự nhớ màn hình đang mở cho lần khởi động sau.</p>
+      <p class="hint">Chọn nhanh theo bộ phận hoặc tick tùy chỉnh rồi bấm Lưu cấu hình. Ứng dụng tự nhớ màn hình đang mở cho lần khởi động sau.</p>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <button type="button" class="btn sm" data-preset="lab">🧪 Lab / Nhập KQ</button>
+        <button type="button" class="btn sm" data-preset="reporting">📋 Reporting / Xuất &amp; Ký PDF</button>
+        <button type="button" class="btn sm" data-preset="receiving">🚛 Nhận mẫu / M1A–ĐKKN</button>
+        <button type="button" class="btn sm primary" data-preset="all">👑 Toàn bộ tính năng</button>
+      </div>
       <div id="featureChoices" class="feature-choices"></div>
       <button type="button" id="featuresShowAll" class="btn sm">Chọn tất cả</button>
       <p class="hint">Cấu hình, cập nhật và hướng dẫn luôn truy cập được.</p>
@@ -3814,7 +3832,7 @@ async function openSettingsDialog(initialTab) {
     byId('sdShowAutoFill').checked = d.showAutoFill !== false;
     byId('sdAutoStart').checked = !!d.autoStart;
     byId('sdGhRepo').value = d.githubRepo || '';
-    byId('sdCacheStats').textContent = 'Cache File VPN: ' + (d.fileCacheCount || 0) + ' file (' + (d.fileCacheMB || 0) + ' MB) · Cache AI: ' + (d.ocrCacheCount || 0) + ' file · Cache OCR PDF: ' + (d.pdfOcrCacheCount || 0) + ' file';
+    byId('sdCacheStats').textContent = 'Cache File VPN: ' + (d.fileCacheCount || 0) + ' file (' + (d.fileCacheMB || 0) + ' MB) · Cache AI: ' + (d.ocrCacheCount || 0) + ' file · Cache OCR PDF: ' + (d.pdfOcrCacheCount || 0) + ' file · Cache Excel–PDF: ' + (d.recordCacheCount || 0) + ' mục (' + (d.recordCacheMB || 0) + ' MB)';
     byId('sdExtPath').textContent = d.extDir ? ('Thư mục Extension: ' + d.extDir) : '';
     const qp = Array.isArray(d.quickPrompts) ? d.quickPrompts : [];
     for (let i = 0; i < 3; i++) {
@@ -3855,6 +3873,11 @@ if (settingsDlg) {
   byId('sdClearOcrCache').onclick = async () => {
     try{const data=await persistSettings({clearOcrCache:true});await openSettingsDialog();byId('sdMsg').textContent='Đã xóa cache AI/OCR PDF hiện có. '+(data.warnings||[]).join(' ');}catch(error){byId('sdMsg').textContent='Lỗi: '+error.message;}
   };
+  if (byId('sdClearRecordCache')) {
+    byId('sdClearRecordCache').onclick = async () => {
+      try{await persistSettings({clearRecordCache:true});await openSettingsDialog();byId('sdMsg').textContent='Đã xóa cache xem trước Excel–PDF.';}catch(error){byId('sdMsg').textContent='Lỗi: '+error.message;}
+    };
+  }
   byId('sdResetPrompts').onclick = async () => {
     try{
     const d = await persistSettings({resetPrompts:true});
@@ -4221,12 +4244,25 @@ if (settingsDlg) {
       };
     });
 
-    // Expose helper so Merge PDF can send output straight to E-Sign
+    // Expose helper so Merge PDF / Excel-PDF can send files straight to E-Sign
     window.__esignAddFileAndOpen = (fp) => {
       addFile(fp);
       const sb = document.querySelector('.pdf-sub-btn[data-pdfsub="sign"]');
       if (sb) sb.click();
     };
+    window.__esignAddFilesAndOpen = (paths) => {
+      (paths || []).forEach(addFile);
+      const eb = document.querySelector('.tab-btn[data-tab="esign"]');
+      if (eb) eb.click();
+      const sb = document.querySelector('.pdf-sub-btn[data-pdfsub="sign"]');
+      if (sb) sb.click();
+    };
+
+    const pageModeSel = byId('esignPageMode');
+    const pageNumInp = byId('esignPageNum');
+    if (pageModeSel && pageNumInp) {
+      pageModeSel.onchange = () => { pageNumInp.hidden = pageModeSel.value !== 'custom'; };
+    }
 
     runBtn.onclick = async () => {
       if (!esignFiles.length) {
@@ -4246,6 +4282,8 @@ if (settingsDlg) {
             thumbprint: certSel.value,
             appearance: appearanceSel.value,
             position: positionSel.value,
+            pageMode: pageModeSel ? pageModeSel.value : 'first',
+            pageNumber: pageNumInp ? (parseInt(pageNumInp.value, 10) || 1) : 1,
             suffix: suffixInput.value.trim(),
             overwrite: overwriteChk.checked
           })
@@ -4303,6 +4341,14 @@ if (settingsDlg) {
     const mergeResultBox = byId('mergeResultBox');
 
     let mergeFiles = [];
+    window.__mergeAddFilesAndOpen = (paths) => {
+      (paths || []).forEach(p => { if (p && !mergeFiles.includes(p)) mergeFiles.push(p); });
+      renderMergeList();
+      const eb = document.querySelector('.tab-btn[data-tab="esign"]');
+      if (eb) eb.click();
+      const mb = document.querySelector('.pdf-sub-btn[data-pdfsub="merge"]');
+      if (mb) mb.click();
+    };
     function renderMergeList() {
       if (!mergeListEl) return;
       const fragment=document.createDocumentFragment();

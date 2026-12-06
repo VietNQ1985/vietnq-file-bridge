@@ -462,6 +462,7 @@ fn handle_request(mut req: Request) {
             let (fc_cnt, fc_mb) = file_cache::stats();
             let (oc_cnt, oc_kb) = gemini::ocr_cache_stats();
             let (pdf_oc_cnt,pdf_oc_kb)=pdf_renamer::cache_stats();
+            let (rc_cnt, rc_mb) = testing_records::record_cache_stats();
             respond_json(
                 req,
                 200,
@@ -492,6 +493,8 @@ fn handle_request(mut req: Request) {
                     "ocrCacheKB": oc_kb,
                     "pdfOcrCacheCount":pdf_oc_cnt,
                     "pdfOcrCacheKB":pdf_oc_kb,
+                    "recordCacheCount": rc_cnt,
+                    "recordCacheMB": rc_mb,
                     "extDir": config::base_dir().join("Tentamus_Lab_Assistant_Extension").to_string_lossy()
                 }),
             );
@@ -882,6 +885,14 @@ fn handle_request(mut req: Request) {
                 "bottomRight" => Some(pdf_sign::PdfSignaturePosition::BottomRight),
                 _ => Some(pdf_sign::PdfSignaturePosition::BottomRight),
             };
+            let page_target = match body["pageMode"].as_str().unwrap_or("first") {
+                "last" => pdf_sign::PdfSignaturePage::Last,
+                "custom" => {
+                    let n = body["pageNumber"].as_u64().unwrap_or(1).max(1) as u32;
+                    pdf_sign::PdfSignaturePage::Number(n)
+                }
+                _ => pdf_sign::PdfSignaturePage::First,
+            };
 
             let mut results = Vec::new();
             let mut ok_count = 0usize;
@@ -906,7 +917,7 @@ fn handle_request(mut req: Request) {
                     actual.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."))
                 };
                 let out_path = target_dir.join(&out_name);
-                match pdf_sign::sign_pdf_file(&actual, &out_path, thumbprint.as_deref(), appearance, position) {
+                match pdf_sign::sign_pdf_file(&actual, &out_path, thumbprint.as_deref(), appearance, position, page_target) {
                     Ok(()) => {
                         ok_count += 1;
                         results.push(json!({
@@ -1039,10 +1050,33 @@ fn main() {
         return;
     };
 
-    // Multi-threaded HTTP worker loop
+    // Prune expired Excel->PDF preview caches (> 7 days) cleanly in background at startup
+    std::thread::spawn(|| testing_records::prune_old_record_cache(7));
+
+    // Bounded 24-worker HTTP pool to avoid unbounded OS thread spawning from polling
     std::thread::spawn(move || {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Request>(128);
+        let shared_rx = std::sync::Arc::new(parking_lot::Mutex::new(rx));
+        for _ in 0..24 {
+            let worker_rx = shared_rx.clone();
+            std::thread::spawn(move || loop {
+                let req = {
+                    let guard = worker_rx.lock();
+                    guard.recv()
+                };
+                match req {
+                    Ok(r) => handle_request(r),
+                    Err(_) => break,
+                }
+            });
+        }
         for req in server.incoming_requests() {
-            std::thread::spawn(move || handle_request(req));
+            if let Err(std::sync::mpsc::TrySendError::Full(returned)) = tx.try_send(req) {
+                let _ = returned.respond(
+                    Response::from_string("{\"ok\":false,\"error\":\"Bridge đang bận, thử lại sau.\"}")
+                        .with_status_code(StatusCode(503)),
+                );
+            }
         }
     });
 

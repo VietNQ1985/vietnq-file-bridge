@@ -6,6 +6,23 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.15.0] — 2026-12-06
+
+### 🚀 Tối ưu Tốc độ & Độ ổn định (Gói 1)
+- **Xuất PDF Excel theo lô (Single Excel COM instance):** `src/excel_export.rs` & `src/testing_records.rs` thêm chế độ `export-batch` xuất nhiều file Excel trong một phiên `Excel.Application` duy nhất (tắt alert/event/update links, tính thủ công), `assets/records.js` tự động gom lô từ 2 file trở lên, giảm thời gian chờ đáng kể.
+- **HTTP Keep-Alive & Song song 3 luồng cho Gemini AI:** `src/gemini.rs` tái sử dụng connection pool qua `HTTP_AGENT` và xử lý song song có kiểm soát (`rayon` 3 worker) cho `handle_batch_audit` và `handle_compare_sample`.
+- **HTTP Server Worker Pool:** `src/main.rs` thay thế `std::thread::spawn` không giới hạn bằng hàng đợi có giới hạn và pool 24 worker cố định.
+- **Adaptive Background Polling (Extension):** `extension/arito_hook.js` và `extension/m1a_dkkn.js` tự giãn chu kỳ polling lên tối thiểu `3000ms` khi tab ẩn (`document.hidden === true`).
+- **Tự dọn Cache Hồ sơ & Thống kê Cache:** Tự động xóa cache hồ sơ thử nghiệm quá 7 ngày khi khởi động, bổ sung `recordCacheCount`/`recordCacheMB` trên `/api/ping` và nút dọn cache hồ sơ trong Cấu hình (`clearRecordCache`).
+
+### 🎯 Chính xác Dữ liệu & Luồng Báo cáo End-User (Gói 2)
+- **Kiểm tra chéo 2 tầng cho Gemini `-lite`:** Khi chạy bằng model `-lite`, các bảng hoặc dòng trả về `confidence == "low"` hoặc có trạng thái `"SAI"` được tự động đối chiếu lại bằng `gemini-2.5-flash`.
+- **Chuyển 1 chạm từ Hồ sơ thử nghiệm sang Ký số / Nối PDF:** `assets/records.js` & `assets/viewer_v2.html` thêm nút **Ký tất cả PDF vừa lưu** (`#recordSendToSign`) và **Nối tất cả PDF vừa lưu** (`#recordSendToMerge`).
+- **Chọn trang đặt chữ ký số:** `src/pdf_sign.rs`, `/api/esign/sign`, và UI Ký số hỗ trợ chọn đặt khung chữ ký tại **Trang cuối**, **Trang đầu**, hoặc **Trang chỉ định**.
+- **Preset vai trò theo phòng ban:** Tab **Tính năng** thêm 4 nút preset nhanh (`Phòng Lab`, `Trả kết quả`, `Nhận mẫu`, `Bật tất cả`) lưu tức thì.
+
+---
+
 ## [v4.14.2] — 2026-12-06
 
 - Đồng bộ đầy đủ nhánh `main` trên GitHub theo bản `v4.14.1` và nâng cấp tiếp tối ưu AI/OCR cho `v4.14.2`.

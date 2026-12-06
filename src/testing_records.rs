@@ -213,6 +213,91 @@ fn directory(id: &str) -> Result<PathBuf> {
     uuid::Uuid::parse_str(id)?;
     Ok(config::base_dir().join("record_cache").join(id))
 }
+fn record_cache_root() -> PathBuf {
+    let dir = config::base_dir().join("record_cache");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+fn record_cache_stats_in(root: &std::path::Path) -> (usize, f64) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return (0, 0.0);
+    };
+    let mut dirs = 0usize;
+    let mut total = 0u64;
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            dirs += 1;
+            if let Ok(sub) = fs::read_dir(&p) {
+                for f in sub.flatten() {
+                    if let Ok(m) = f.metadata() {
+                        if m.is_file() {
+                            total += m.len();
+                        }
+                    }
+                }
+            }
+        } else if let Ok(m) = e.metadata() {
+            if m.is_file() {
+                total += m.len();
+            }
+        }
+    }
+    (dirs, (total as f64 / (1024.0 * 1024.0) * 10.0).round() / 10.0)
+}
+pub fn record_cache_stats() -> (usize, f64) {
+    record_cache_stats_in(&record_cache_root())
+}
+pub fn clear_record_cache() {
+    if has_active() {
+        return;
+    }
+    let root = record_cache_root();
+    if let Ok(entries) = fs::read_dir(&root) {
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                let _ = fs::remove_dir_all(&p);
+            } else {
+                let _ = fs::remove_file(&p);
+            }
+        }
+    }
+}
+fn prune_record_cache_in(root: &std::path::Path, max_age_days: u64) -> usize {
+    let max_age_secs = max_age_days.saturating_mul(86_400);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let Ok(entries) = fs::read_dir(root) else {
+        return 0;
+    };
+    let mut removed = 0usize;
+    for e in entries.flatten() {
+        let p = e.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let mtime = e
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(now);
+        if now.saturating_sub(mtime) > max_age_secs && fs::remove_dir_all(&p).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+pub fn prune_old_record_cache(max_age_days: u64) {
+    if has_active() {
+        return;
+    }
+    let _ = prune_record_cache_in(&record_cache_root(), max_age_days);
+}
 pub fn save(body: &Value) -> Value {
     reply((|| {
         let dir = directory(body["id"].as_str().context("Chưa tạo PDF xem trước")?)?;
@@ -304,6 +389,188 @@ fn run(body: &Value, job: &Job) -> Result<Value> {
             );
         }
         return Ok(json!({"ok":true,"items":items}));
+    }
+    if body["operation"] == "export-batch" {
+        let raw_items = body["items"].as_array().context("Thiếu danh sách Excel cần xuất")?;
+        ensure!(!raw_items.is_empty() && raw_items.len() <= 50, "Xuất lô hỗ trợ 1–50 file Excel");
+        let batch_id = format!("batch-{}", uuid::Uuid::new_v4());
+        let batch_dir = record_cache_root().join(&batch_id);
+        fs::create_dir_all(&batch_dir)?;
+
+        struct PreparedBatchItem {
+            id: String,
+            dir: PathBuf,
+            path: String,
+            sheet: String,
+            range: String,
+            plan: Value,
+        }
+        let mut prepared: Vec<PreparedBatchItem> = Vec::new();
+        let mut early_errors: Vec<Value> = Vec::new();
+
+        for item in raw_items {
+            ensure!(!job.token.is_cancelled(), "Đã hủy xuất Excel");
+            let raw_path = item["path"].as_str().unwrap_or("");
+            let path = PathBuf::from(raw_path);
+            let item_sheet = item["sheet"].as_str().unwrap_or("");
+            let req = json!({
+                "path": raw_path,
+                "sheet": item_sheet,
+                "range": item["range"],
+                "fingerprint": item["fingerprint"]
+            });
+            let plan = workbook(&req);
+            if plan["ok"] != true {
+                early_errors.push(json!({"ok":false,"path":raw_path,"error":plan["error"].as_str().unwrap_or("Không đọc được Excel")}));
+                continue;
+            }
+            if item["fingerprint"].as_str().is_none() || item["fingerprint"] != plan["fingerprint"] {
+                early_errors.push(json!({"ok":false,"path":raw_path,"error":"File Excel đã thay đổi. Bỏ file khỏi danh sách và thêm lại để kiểm tra tên mới"}));
+                continue;
+            }
+            let effective_sheet = if !item_sheet.trim().is_empty() {
+                item_sheet
+            } else {
+                plan["sheet"].as_str().unwrap_or("")
+            };
+            let range = match crate::workbook_layout::normalize(
+                item["range"].as_str().unwrap_or(""),
+                effective_sheet,
+            ) {
+                Ok(r) => r,
+                Err(e) => {
+                    early_errors.push(json!({"ok":false,"path":raw_path,"error":format!("{e:#}")}));
+                    continue;
+                }
+            };
+            let id = uuid::Uuid::new_v4().to_string();
+            let dir = directory(&id)?;
+            fs::create_dir_all(&dir)?;
+            if let Err(e) = crate::workbook_snapshot::create(&path, &dir.join("source.xlsx")) {
+                let _ = fs::remove_dir_all(&dir);
+                early_errors.push(json!({"ok":false,"path":raw_path,"error":format!("{e:#}")}));
+                continue;
+            }
+            if Some(crate::version_store::hash_file(&path)?.1.as_str()) != item["fingerprint"].as_str() {
+                let _ = fs::remove_dir_all(&dir);
+                early_errors.push(json!({"ok":false,"path":raw_path,"error":"File Excel đã thay đổi trong khi tạo PDF"}));
+                continue;
+            }
+            prepared.push(PreparedBatchItem {
+                id,
+                dir,
+                path: raw_path.to_string(),
+                sheet: effective_sheet.to_string(),
+                range,
+                plan,
+            });
+        }
+
+        if prepared.is_empty() {
+            let _ = fs::remove_dir_all(&batch_dir);
+            return Ok(json!({"ok":true,"items":early_errors}));
+        }
+
+        let plan_items: Vec<Value> = prepared
+            .iter()
+            .map(|p| json!({"dir":p.dir,"sheet":p.sheet,"range":p.range}))
+            .collect();
+        fs::write(batch_dir.join("plan.json"), serde_json::to_vec(&json!({"items":plan_items}))?)?;
+        job.progress(json!({"completed":0,"total":prepared.len(),"label":format!("Đang mở 1 phiên Excel xuất {} file PDF…", prepared.len())}));
+
+        let timeout_secs = (120 + (prepared.len() as u64) * 30).min(600);
+        let mut child = Command::new(std::env::current_exe()?)
+            .arg("--record-export-worker")
+            .arg(batch_dir.join("plan.json"))
+            .creation_flags(0x08000000)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+
+        let started = Instant::now();
+        let mut aborted = false;
+        loop {
+            if child.try_wait()?.is_some() {
+                break;
+            }
+            if job.token.is_cancelled() || started.elapsed() > Duration::from_secs(timeout_secs) {
+                aborted = true;
+                let _ = fs::write(batch_dir.join("cancel"), b"1");
+                let deadline = Instant::now() + Duration::from_secs(15);
+                while !batch_dir.join("excel.pid").exists()
+                    && child.try_wait()?.is_none()
+                    && Instant::now() < deadline
+                {
+                    std::thread::sleep(Duration::from_millis(80));
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                if let Ok(pid) = fs::read_to_string(batch_dir.join("excel.pid")) {
+                    if let Ok(pid) = pid.trim().parse::<u32>() {
+                        unsafe {
+                            use windows::Win32::{Foundation::CloseHandle, System::Threading::*};
+                            if let Ok(handle) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+                                let _ = TerminateProcess(handle, 1);
+                                let _ = CloseHandle(handle);
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+
+        if aborted {
+            for p in &prepared {
+                let _ = fs::remove_dir_all(&p.dir);
+            }
+            let _ = fs::remove_dir_all(&batch_dir);
+            anyhow::bail!("Đã dừng xuất lô Excel (hủy hoặc quá thời gian chờ).");
+        }
+
+        let mut results = early_errors;
+        for (idx, p) in prepared.iter().enumerate() {
+            let wres: Result<Value> = (|| {
+                let worker: Value = serde_json::from_slice(
+                    &fs::read(p.dir.join("result.json")).context("Excel chưa trả kết quả")?,
+                )?;
+                ensure!(
+                    worker["ok"] == true,
+                    "{}",
+                    worker["error"].as_str().unwrap_or("Không xuất được PDF")
+                );
+                let pages = native_pdf::text_pages_cancelled(&p.dir.join("preview.pdf"), None, &job.token)
+                    .map_err(anyhow::Error::msg)?;
+                ensure!(
+                    !pages.is_empty() && pages.len() <= 50,
+                    "Vùng in tạo quá 50 trang. Chọn vùng in hẹp hơn"
+                );
+                Ok(json!({
+                    "ok": true,
+                    "path": p.path,
+                    "id": p.id,
+                    "preview": p.dir.join("preview.pdf"),
+                    "pages": pages.len(),
+                    "name": p.plan["name"],
+                    "warning": p.plan["warning"]
+                }))
+            })();
+            for tmp in ["source.xlsx", "result.json"] {
+                let _ = fs::remove_file(p.dir.join(tmp));
+            }
+            match wres {
+                Ok(v) => results.push(v),
+                Err(e) => {
+                    let _ = fs::remove_file(p.dir.join("preview.pdf"));
+                    results.push(json!({"ok":false,"path":p.path,"error":format!("{e:#}")}));
+                }
+            }
+            job.progress(json!({"completed":idx+1,"total":prepared.len(),"label":"Đang đọc trang PDF đã xuất…"}));
+        }
+        let _ = fs::remove_dir_all(&batch_dir);
+        return Ok(json!({"ok":true,"items":results}));
     }
     let path = PathBuf::from(body["path"].as_str().context("Chọn Excel")?);
     let plan = workbook(body);
@@ -404,4 +671,23 @@ fn run(body: &Value, job: &Job) -> Result<Value> {
         let _ = fs::remove_file(dir.join("preview.pdf"));
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn record_cache_prune_and_stats_work() {
+        let root = std::env::temp_dir().join(format!("tentamus-rc-test-{}", uuid::Uuid::new_v4()));
+        let d1 = root.join("item-1");
+        fs::create_dir_all(&d1).unwrap();
+        fs::write(d1.join("preview.pdf"), vec![b'a'; 128 * 1024]).unwrap();
+        let (cnt, mb) = record_cache_stats_in(&root);
+        assert_eq!(cnt, 1);
+        assert!((mb - 0.1).abs() < 0.05);
+        // Fresh directory is not pruned for max_age_days = 7
+        assert_eq!(prune_record_cache_in(&root, 7), 0);
+        assert_eq!(record_cache_stats_in(&root).0, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
 }
