@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.16.3 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.17.0 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -327,7 +327,29 @@ dialog#readmeDlg[open]{display:flex;flex-direction:column}
 .help-dot-btn:hover{background:#e8f5ed;border-color:#145735}
 .sd-head .help-dot-btn{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.45);color:#fff}
 .sd-head .help-dot-btn:hover{background:rgba(255,255,255,.28)}
-@media(max-width:680px){.readme-layout{grid-template-columns:1fr}.readme-layout #readmeNav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--border)}}
+.fb-dot-btn{width:24px;height:24px;min-width:24px;padding:0;border-radius:999px;border:1px solid #f2d08a;background:#fffbeb;color:#b45309;font-weight:700;font-size:13px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;line-height:1;flex-shrink:0}
+.fb-dot-btn:hover{background:#fef3c7;border-color:#d97706}
+.sd-head .fb-dot-btn{background:rgba(255,251,235,.18);border-color:rgba(253,230,138,.55);color:#fde68a}
+.sd-head .fb-dot-btn:hover{background:rgba(255,251,235,.32)}
+dialog#feedbackDlg{width:min(520px,94vw);border:1px solid var(--border-strong);border-radius:12px;padding:0;color:var(--text);overflow:hidden;box-shadow:0 22px 55px rgba(15,23,42,.26)}
+dialog#feedbackDlg[open]{display:flex;flex-direction:column}
+dialog#feedbackDlg::backdrop{background:rgba(15,35,24,.45)}
+.fb-body{padding:14px 18px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.fb-stars{display:flex;gap:6px;align-items:center}
+.fb-stars button{font-size:24px;line-height:1;padding:2px 6px;border:1px solid #e2e8f0;border-radius:7px;background:#f8fafc;color:#cbd5e1;cursor:pointer;transition:transform .1s,color .12s}
+.fb-stars button.lit{color:#f59e0b;border-color:#fcd34d;background:#fffbeb}
+.fb-stars button:hover{transform:scale(1.08)}
+.fb-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fb-body label.field-col{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:#334155}
+.fb-body select,.fb-body input[type=text],.fb-body textarea{padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:inherit;font-weight:400}
+.fb-stats-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:6px 0}
+.fb-stat-box{background:#f4f8f6;border:1px solid #d5e2dc;border-radius:8px;padding:8px 10px}
+.fb-stat-box span{display:block;font-size:11px;color:#51685b}
+.fb-stat-box b{display:block;font-size:15px;color:#145735;margin-top:2px}
+.fb-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.fb-tbl th,.fb-tbl td{border:1px solid #dce6e0;padding:6px 8px;text-align:left;vertical-align:top}
+.fb-tbl th{background:#f4f8f6;color:#145735}
+@media(max-width:680px){.readme-layout{grid-template-columns:1fr}.readme-layout #readmeNav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--border)}.fb-stats-row,.fb-grid-2{grid-template-columns:1fr 1fr}}
 dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);border-radius:12px;padding:0;color:var(--text);overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,.25)}
 .sd-head{background:linear-gradient(135deg,#14532d,#166534);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:14px}
 .sd-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:10px 14px 0;background:#f8fafc;border-bottom:1px solid var(--border)}
@@ -612,10 +634,17 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <span class="nav-desc">Tài liệu &amp; Bản quyền</span>
         </span>
       </button>
+      <button class="nav-item" id="feedbackNavBtn" type="button" title="Đánh giá chức năng &amp; Gửi góp ý cho đội ngũ phát triển">
+        <span class="nav-ico">⭐</span>
+        <span class="nav-text">
+          <span class="nav-title">Đánh giá &amp; Góp ý</span>
+          <span class="nav-desc">Chấm sao · Báo lỗi · Đề xuất</span>
+        </span>
+      </button>
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.16.3</b></div>
+      <div class="vc-current">Đang dùng <b>v4.17.0</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -627,7 +656,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.16.3</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.17.0</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -643,6 +672,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         <input type="text" id="pathInput" class="grow" placeholder="Dán đường dẫn folder mẫu (vd: \\Server\Lab\S001\KQ)">
         <button id="applyPath" class="btn" type="button">Áp dụng</button>
         <button id="folder" class="btn primary" type="button">Chọn…</button>
+        <button type="button" class="fb-dot-btn" data-feedback="search" title="Đánh giá &amp; Góp ý Hồ sơ &amp; Kết quả" aria-label="Đánh giá">★</button>
         <button type="button" class="help-dot-btn" data-help="search" title="Hướng dẫn Hồ sơ &amp; Kết quả (F1)" aria-label="Hướng dẫn">?</button>
       </div>
       <div class="row" id="permRow" hidden>
@@ -776,6 +806,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <button id="roStopBtn" type="button" class="btn sm warn" hidden>⏹ Dừng</button>
     <button id="roFromAritoBtn" type="button" class="btn sm" title="Lấy mã mẫu đang chọn trên Arito / Tab Hồ sơ">🔗 Arito</button>
     <button id="roToggleSources" type="button" class="btn sm" title="Khai báo & quản lý nhiều thư mục nguồn quan trắc">⚙ Thư mục (<span id="roSourcesBadge">0/0</span>)</button>
+    <button type="button" class="fb-dot-btn" data-feedback="rawobs" title="Đánh giá &amp; Góp ý Xem quan trắc gốc" aria-label="Đánh giá">★</button>
     <button type="button" class="help-dot-btn" data-help="rawobs" title="Hướng dẫn Xem quan trắc gốc ISO 17025 (F1)" aria-label="Hướng dẫn">?</button>
   </div>
 
@@ -921,7 +952,10 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
         <h3 style="margin:0">Cấu hình sao chép theo cấu trúc folder</h3>
-        <button type="button" class="help-dot-btn" data-help="tool" title="Hướng dẫn Công cụ File hàng loạt (F1)" aria-label="Hướng dẫn">?</button>
+        <div class="row" style="gap:5px">
+          <button type="button" class="fb-dot-btn" data-feedback="tool" title="Đánh giá &amp; Góp ý Công cụ File" aria-label="Đánh giá">★</button>
+          <button type="button" class="help-dot-btn" data-help="tool" title="Hướng dẫn Công cụ File hàng loạt (F1)" aria-label="Hướng dẫn">?</button>
+        </div>
       </div>
 
       <div class="field">
@@ -1028,6 +1062,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <input id="m1aDkknFilter" type="text" placeholder="Số ĐKKN cần quét…" style="width:155px">
       <button id="m1aCmdDkkn" class="btn primary" type="button" disabled title="Quét & OCR hàng loạt phiếu ĐKKN theo số ĐKKN">📋 Quét ĐKKN</button>
       <button id="m1aCmdStop" class="btn warn" type="button" hidden>⏹ Dừng</button>
+      <button type="button" class="fb-dot-btn" data-feedback="m1a" title="Đánh giá &amp; Góp ý M1A ↔ ĐKKN OCR" aria-label="Đánh giá">★</button>
       <button type="button" class="help-dot-btn" data-help="m1a" title="Hướng dẫn M1A ↔ ĐKKN OCR (F1)" aria-label="Hướng dẫn">?</button>
     </div>
   </div>
@@ -1073,6 +1108,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
     <div class="row" style="gap:8px;align-items:center">
       <span class="hint">Xử lý PDF trực tiếp trên máy</span>
+      <button type="button" class="fb-dot-btn" data-feedback="pdf" title="Đánh giá &amp; Góp ý Công cụ PDF đang mở" aria-label="Đánh giá">★</button>
       <button type="button" class="help-dot-btn" data-help="pdf" title="Hướng dẫn công cụ PDF đang mở (F1)" aria-label="Hướng dẫn">?</button>
     </div>
   </div>
@@ -1316,7 +1352,10 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 
   <div class="sd-head">
     <span id="sdTitle">Cấu hình — Tentamus Lab Assistant</span>
-    <button type="button" class="help-dot-btn" data-help="settings" title="Hướng dẫn Cấu hình &amp; Phân quyền Bộ phận (F1)" aria-label="Hướng dẫn">?</button>
+    <div class="row" style="gap:6px">
+      <button type="button" class="fb-dot-btn" data-feedback="settings" title="Đánh giá &amp; Góp ý Cấu hình" aria-label="Đánh giá">★</button>
+      <button type="button" class="help-dot-btn" data-help="settings" title="Hướng dẫn Cấu hình &amp; Phân quyền Bộ phận (F1)" aria-label="Hướng dẫn">?</button>
+    </div>
   </div>
   <div class="sd-tabs">
     <button class="sd-tab active" type="button" data-sdtab="gen">Cài đặt chung</button>
@@ -1324,6 +1363,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <button class="sd-tab" type="button" data-sdtab="prompts">3 Nút Prompt nhanh</button>
     <button class="sd-tab" type="button" data-sdtab="ocr">Gemini / OCR</button>
     <button class="sd-tab" type="button" data-sdtab="backup">Sao lưu &amp; Log</button>
+    <button class="sd-tab" type="button" data-sdtab="feedback">⭐ Đánh giá &amp; Góp ý</button>
     <button class="sd-tab" type="button" data-sdtab="ext">Cài Extension &amp; Cập nhật</button>
   </div>
   <div class="sd-body">
@@ -1435,6 +1475,76 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <div><button id="sdResetPrompts" class="btn sm" type="button">Khôi phục mặc định 3 prompt</button></div>
     </div>
 
+    <div id="sd-feedback" class="sd-pane">
+      <div class="card">
+        <h3>1. Kênh nhận Đánh giá &amp; Góp ý từ nhân viên</h3>
+        <p class="hint">Mỗi phản hồi luôn lưu an toàn trên máy trạm; nếu cấu hình Thư mục mạng chung LAN và/hoặc Webhook (Teams, Google Chat, API nội bộ), app sẽ gửi đồng thời để Quản trị viên tổng hợp tự động.</p>
+        <label class="field">Thư mục mạng chung LAN nhận file JSON góp ý (vd: \\Server\Share\Tentamus_Feedback)
+          <div class="row" style="gap:6px">
+            <input type="text" id="fbCfgFolder" class="grow" placeholder="\\Server\Share\Tentamus_Feedback">
+            <button id="fbCfgBrowse" class="btn sm" type="button">Chọn…</button>
+          </div>
+        </label>
+        <label class="field">Webhook URL thông báo tức thì (Teams / Google Chat / Slack / API — tùy chọn)
+          <input type="text" id="fbCfgWebhook" placeholder="https://...">
+        </label>
+        <div class="row" style="gap:8px;align-items:center">
+          <button id="fbCfgSave" class="btn sm primary" type="button">💾 Lưu kênh phản hồi</button>
+          <span id="fbCfgStatus" class="hint" role="status"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <h3 style="margin:0">2. Bảng tổng hợp Đánh giá theo Chức năng</h3>
+          <div class="row" style="gap:6px">
+            <button id="fbRefreshBtn" class="btn sm" type="button">↻ Làm mới</button>
+            <button id="fbExportCsvBtn" class="btn sm" type="button">📥 Xuất CSV tổng hợp</button>
+          </div>
+        </div>
+        <div id="fbStatsRow" class="fb-stats-row"></div>
+        <table class="fb-tbl" style="margin-top:6px">
+          <thead><tr><th>Chức năng</th><th style="width:90px">Số lượt</th><th style="width:110px">Điểm TB</th></tr></thead>
+          <tbody id="fbByFeatureBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+          <h3 style="margin:0">3. Chi tiết góp ý đã ghi nhận</h3>
+          <div class="row" style="gap:6px">
+            <select id="fbFilterFeat">
+              <option value="">Tất cả chức năng</option>
+              <option value="search">Hồ sơ &amp; Kết quả</option>
+              <option value="rawobs">Quan trắc gốc</option>
+              <option value="m1a">M1A ↔ ĐKKN</option>
+              <option value="tool">Công cụ File</option>
+              <option value="sign">Ký điện tử PDF</option>
+              <option value="merge">Nối / Gộp PDF</option>
+              <option value="rename">Đổi tên PDF BCKQ</option>
+              <option value="records">Excel–PDF</option>
+              <option value="settings">Cấu hình</option>
+              <option value="general">Tổng quát</option>
+            </select>
+            <select id="fbFilterStar">
+              <option value="">Mọi số sao</option>
+              <option value="5">5 ★</option>
+              <option value="4">4 ★</option>
+              <option value="3">3 ★</option>
+              <option value="2">2 ★</option>
+              <option value="1">1 ★</option>
+            </select>
+          </div>
+        </div>
+        <div style="max-height:260px;overflow:auto">
+          <table class="fb-tbl">
+            <thead><tr><th style="width:120px">Thời gian</th><th style="width:155px">Chức năng</th><th style="width:85px">Sao</th><th style="width:140px">Người gửi</th><th>Nội dung góp ý</th></tr></thead>
+            <tbody id="fbListBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div id="sd-ext" class="sd-pane">
       <div class="card" style="padding:9px 11px">
         <h3 style="margin:0 0 6px;font-size:13px">1. Cài đặt Extension cho Chrome / Edge (3 bước cho người mới)</h3>
@@ -1485,7 +1595,87 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   </div>
   <div class="readme-foot">
     <span>Phát triển nội bộ cho <strong>Tentamus Vietnam LLC</strong> · © 2026 VietNQ</span>
-    <button id="closeReadme" class="btn primary sm" type="button">Đóng</button>
+    <div class="row" style="gap:6px">
+      <button id="readmeFeedbackBtn" class="btn sm" type="button">⭐ Đánh giá mục này</button>
+      <button id="closeReadme" class="btn primary sm" type="button">Đóng</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="feedbackDlg" aria-labelledby="fbDlgTitle">
+  <div class="readme-head">
+    <h3 id="fbDlgTitle">⭐ Đánh giá &amp; Góp ý cho Chức năng</h3>
+    <button id="fbCloseBtn" class="btn sm" type="button" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.4)">✕</button>
+  </div>
+  <div class="fb-body">
+    <div class="fb-grid-2">
+      <label class="field-col">Chức năng đang đánh giá
+        <select id="fbFeature">
+          <option value="search">📂 Hồ sơ &amp; Kết quả</option>
+          <option value="rawobs">🔬 Quan trắc gốc (ISO 17025)</option>
+          <option value="m1a">🚛 M1A ↔ ĐKKN OCR</option>
+          <option value="tool">🗂 Công cụ File hàng loạt</option>
+          <option value="sign">✍ Ký điện tử PDF</option>
+          <option value="merge">🔗 Nối / Gộp PDF</option>
+          <option value="rename">🏷 Đổi tên PDF BCKQ</option>
+          <option value="records">📋 Đổi tên Excel–PDF</option>
+          <option value="settings">⚙ Cấu hình &amp; Bộ phận</option>
+          <option value="general">✨ Tổng quát ứng dụng</option>
+        </select>
+      </label>
+      <label class="field-col">Loại phản hồi
+        <select id="fbCategory">
+          <option value="improvement">Góp ý cải tiến</option>
+          <option value="bug">Báo lỗi / Khó dùng</option>
+          <option value="praise">Khen ngợi / Hài lòng</option>
+          <option value="support">Cần hỗ trợ / Đào tạo</option>
+        </select>
+      </label>
+    </div>
+
+    <div>
+      <div style="font-size:12px;font-weight:600;color:#334155;margin-bottom:4px">Mức độ hài lòng</div>
+      <div id="fbStars" class="fb-stars">
+        <button type="button" data-star="1">★</button>
+        <button type="button" data-star="2">★</button>
+        <button type="button" data-star="3">★</button>
+        <button type="button" data-star="4">★</button>
+        <button type="button" data-star="5" class="lit">★</button>
+        <span id="fbStarLabel" class="hint" style="margin-left:6px"></span>
+      </div>
+    </div>
+
+    <div class="fb-grid-2">
+      <label class="field-col">Họ tên (tùy chọn)
+        <input id="fbUserName" type="text" placeholder="VD: Nguyễn Văn A">
+      </label>
+      <label class="field-col">Bộ phận
+        <select id="fbDepartment">
+          <option value="">— Chọn bộ phận —</option>
+          <option value="Lab">Lab</option>
+          <option value="Reporting">Reporting</option>
+          <option value="Nhận mẫu">Nhận mẫu</option>
+          <option value="CS">CS</option>
+          <option value="QA">QA</option>
+          <option value="Quản lý">Quản lý / BGĐ</option>
+          <option value="Khác">Khác</option>
+        </select>
+      </label>
+    </div>
+
+    <label class="field-col">Nội dung góp ý / Mô tả chi tiết
+      <textarea id="fbComment" rows="3" maxlength="2000" placeholder="Nhập điều anh/chị thấy hài lòng hoặc điểm cần cải thiện (bắt buộc nếu đánh giá ≤ 3 sao)…"></textarea>
+    </label>
+
+    <label class="hint" style="display:flex;align-items:center;gap:6px;cursor:pointer">
+      <input id="fbIncludeCtx" type="checkbox" checked> Kèm phiên bản app &amp; tên máy để IT/QA dễ kiểm tra (không bao giờ gửi API key hay dữ liệu mẫu)
+    </label>
+
+    <div id="fbStatus" class="hint" role="status" style="min-height:18px;font-weight:600"></div>
+  </div>
+  <div class="readme-foot">
+    <button id="fbGithubBtn" class="btn sm" type="button" title="Mở GitHub Issue nếu chưa cấu hình thư mục chung">🌐 Gửi qua GitHub Issue</button>
+    <button id="fbSubmitBtn" class="btn primary sm" type="button">📩 Gửi đánh giá qua App</button>
   </div>
 </dialog>
 
@@ -4828,6 +5018,7 @@ if (settingsDlg) {
 <script src="/assets/record-templates.js"></script>
 <script src="/assets/raw-obs.js"></script>
 <script src="/assets/help.js"></script>
+<script src="/assets/feedback.js"></script>
 <script src="/assets/workspace.js"></script>
 </body>
 </html>

@@ -6,6 +6,16 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.17.0] — 2026-12-06
+
+### ⭐ Đánh giá & Góp ý Người dùng Theo Từng Chức năng (In-App Feedback System)
+- **Đánh giá ngay tại mọi màn hình (Nút `★`):** Gắn nút `★` bên cạnh nút `?` ở tất cả các menu (*Hồ sơ & Kết quả*, *Quan trắc gốc*, *M1A ↔ ĐKKN*, *Công cụ File*, *Công cụ PDF*, *Cấu hình*) cùng lối tắt **⭐ Đánh giá & Góp ý** ở thanh bên và trong hộp thoại Hướng dẫn.
+- **Chấm điểm 1–5 sao & Góp ý chi tiết (`src/feedback.rs` & `assets/feedback.js`):** Chọn đúng chức năng đang dùng, chấm 1–5 sao, phân loại (*Cải tiến / Báo lỗi / Khen ngợi / Hỗ trợ*), tự ghi nhớ họ tên & bộ phận của nhân viên và tự động lọc bỏ API key trước khi lưu.
+- **Gửi đồng thời qua 3 kênh linh hoạt:** Luôn lưu an toàn trên máy trạm (`%LOCALAPPDATA%\Tentamus Lab Assistant\feedback`), tự động gửi sang **Thư mục mạng chung LAN (`FeedbackFolder`)** và/hoặc **Webhook URL (`FeedbackWebhookUrl`)** (Teams / Google Chat / API nội bộ), kèm tùy chọn mở **GitHub Issue** khi không có LAN/Webhook.
+- **Dashboard Tổng hợp cho Quản trị & BGĐ (`Cấu hình → ⭐ Đánh giá & Góp ý`):** Xem tổng số lượt đánh giá, điểm trung bình 1–5 sao theo từng chức năng, lọc theo sao/menu, và xuất **CSV UTF-8 BOM**.
+
+---
+
 ## [v4.16.3] — 2026-12-06
 
 ### ❓ Hướng dẫn nhanh theo từng menu (`?` & `F1`)

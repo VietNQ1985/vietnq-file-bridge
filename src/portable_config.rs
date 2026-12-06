@@ -15,6 +15,8 @@ const PORTABLE_FIELDS: &[&str] = &[
     "documentAi",
     "recordTemplates",
     "rawObservationSources",
+    "feedbackFolder",
+    "feedbackWebhookUrl",
 ];
 fn text<'a>(
     value: &'a Value,
@@ -102,6 +104,12 @@ fn updates(value: &Value) -> Result<Vec<(String, String)>, String> {
     }
     if let Some(templates)=value.get("recordTemplates"){let parsed=crate::record_templates::validate(templates).map_err(|e|e.to_string())?;output.push((crate::record_templates::KEY.into(),serde_json::to_string(&parsed).map_err(|e|e.to_string())?));}
     if let Some(sources)=value.get("rawObservationSources"){let parsed=crate::raw_observations::validate(sources)?;output.push((crate::raw_observations::KEY.into(),serde_json::to_string(&parsed).map_err(|e|e.to_string())?));}
+    if let Some(v) = text(value, "feedbackFolder", 1024, false)? {
+        output.push((crate::feedback::KEY_FOLDER.into(), crate::feedback::validate_folder(v)?));
+    }
+    if let Some(v) = text(value, "feedbackWebhookUrl", 1024, false)? {
+        output.push((crate::feedback::KEY_WEBHOOK.into(), crate::feedback::validate_webhook(v)?));
+    }
     if let Some(patch)=value.get("documentAi"){output.push((crate::document_ai::KEY.into(),serde_json::to_string(&crate::document_ai::merge(&crate::document_ai::load(),patch)?).map_err(|e|e.to_string())?));}
     let defaults = json!(config::default_quick_prompts());
     let prompts = if boolean(value, "resetPrompts")? == Some(true) {
@@ -299,7 +307,7 @@ pub fn export(body: &Value) -> Result<Value, String> {
         )?,
         None => Rules::default(),
     };
-    let settings = json!({"templateFolder":read("TemplateFolder",config::DEFAULT_TEMPLATE_FOLDER),"templateFile":read("TemplateFile",""),"model":read("GeminiModel",config::DEFAULT_GEMINI_MODEL),"showAutoFill":!["0","false"].contains(&read("ShowAutoFill","1").to_ascii_lowercase().as_str()),"openMode":open_mode,"githubRepo":read("GitHubRepo",config::DEFAULT_GITHUB_REPO),"quickPrompts":prompts,"documentAi":crate::document_ai::from_raw(&read(crate::document_ai::KEY,"")),"recordTemplates":crate::record_templates::from_raw(&read(crate::record_templates::KEY,"")).map_err(|e|e.to_string())?,"rawObservationSources":crate::raw_observations::from_raw(&read(crate::raw_observations::KEY,"")).unwrap_or_default()});
+    let settings = json!({"templateFolder":read("TemplateFolder",config::DEFAULT_TEMPLATE_FOLDER),"templateFile":read("TemplateFile",""),"model":read("GeminiModel",config::DEFAULT_GEMINI_MODEL),"showAutoFill":!["0","false"].contains(&read("ShowAutoFill","1").to_ascii_lowercase().as_str()),"openMode":open_mode,"githubRepo":read("GitHubRepo",config::DEFAULT_GITHUB_REPO),"quickPrompts":prompts,"documentAi":crate::document_ai::from_raw(&read(crate::document_ai::KEY,"")),"recordTemplates":crate::record_templates::from_raw(&read(crate::record_templates::KEY,"")).map_err(|e|e.to_string())?,"rawObservationSources":crate::raw_observations::from_raw(&read(crate::raw_observations::KEY,"")).unwrap_or_default(),"feedbackFolder":read(crate::feedback::KEY_FOLDER,""),"feedbackWebhookUrl":read(crate::feedback::KEY_WEBHOOK,"")});
     let mut bundle = make_export(settings, &rules, ui, &read("GeminiApiKey", ""), include);
     bundle["workspace"]=crate::workspace::from_raw(&read(crate::workspace::KEY,""));
     app_log::event(
@@ -341,6 +349,7 @@ fn plan(body: &Value) -> Result<ImportPlan, String> {
             key != "TemplateFolder"
                 && key != "TemplateFile"
                 && key != crate::raw_observations::KEY
+                && key != crate::feedback::KEY_FOLDER
         });
     }
     let mut has_secret = false;

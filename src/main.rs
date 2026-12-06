@@ -33,6 +33,7 @@ mod scan_task;
 mod scan_jobs;
 mod folder_scan;
 mod raw_observations;
+mod feedback;
 
 use flate2::read::GzDecoder;
 use serde_json::{json, Value};
@@ -441,7 +442,7 @@ fn handle_request(mut req: Request) {
 
     let (path, q) = parse_query(req.url());
     let method = req.method().clone();
-    if (path.starts_with("/api/config/") || path.starts_with("/api/diagnostics") || path.starts_with("/api/update/") || path.starts_with("/api/records/") || path.starts_with("/api/raw-obs/") || path == "/api/document-ai" || path == "/api/workspace" || (method == Method::Post && (path == "/api/settings" || path == "/api/gemini/config"))) && !local_settings_origin(req.headers()) {
+    if (path.starts_with("/api/config/") || path.starts_with("/api/diagnostics") || path.starts_with("/api/update/") || path.starts_with("/api/records/") || path.starts_with("/api/raw-obs/") || path.starts_with("/api/feedback/") || path == "/api/document-ai" || path == "/api/workspace" || (method == Method::Post && (path == "/api/settings" || path == "/api/gemini/config"))) && !local_settings_origin(req.headers()) {
         respond_json(req,403,json!({"ok":false,"error":"Mở chức năng cấu hình/chẩn đoán từ giao diện Tentamus trên máy này."}));
         return;
     }
@@ -1051,6 +1052,26 @@ fn handle_request(mut req: Request) {
         }
         (Method::Get, "/assets/help.js") => {
             let mut response = Response::from_data(include_bytes!("../assets/help.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type", "application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            let _ = req.respond(response);
+        }
+        (Method::Get, "/api/feedback/config") => respond_json(req, 200, feedback::get_config()),
+        (Method::Post, "/api/feedback/config") => {
+            let result = read_config_body(&mut req).and_then(|body| feedback::save_config(&body));
+            respond_json(req, 200, result.unwrap_or_else(|error| json!({"ok":false,"error":error})));
+        }
+        (Method::Post, "/api/feedback/submit") => {
+            let result = read_config_body(&mut req).and_then(|body| feedback::submit(&body));
+            respond_json(req, 200, result.unwrap_or_else(|error| json!({"ok":false,"error":error})));
+        }
+        (Method::Get, "/api/feedback/summary") => respond_json(
+            req,
+            200,
+            feedback::summary(q.get("limit").and_then(|s| s.parse().ok()).unwrap_or(200)),
+        ),
+        (Method::Get, "/assets/feedback.js") => {
+            let mut response = Response::from_data(include_bytes!("../assets/feedback.js").to_vec());
             response.add_header(Header::from_bytes("Content-Type", "application/javascript; charset=utf-8").unwrap());
             response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
             let _ = req.respond(response);

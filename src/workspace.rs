@@ -40,7 +40,7 @@ pub fn merge(current: &Value, patch: &Value) -> Result<Value, String> {
                 let allowed: &[&str] = match key.as_str() {
                     "lastTab" => &["search", "rawobs", "m1a", "tool", "esign", "settings"],
                     "lastPdfTab" => &["sign", "merge", "rename", "records"],
-                    _ => &["gen", "features", "prompts", "ocr", "backup", "ext"],
+                    _ => &["gen", "features", "prompts", "ocr", "backup", "feedback", "ext"],
                 };
                 if !allowed.contains(&value) {
                     return Err(format!("Màn hình không hợp lệ: {value}"));
