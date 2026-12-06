@@ -261,12 +261,13 @@ pub fn undo_last_renames() -> Value {
     let mut restored = 0;
     let mut remaining = Vec::new();
     let mut errors = Vec::new();
+    let mut results = Vec::new();
     for (original, renamed) in list.into_iter().rev() {
         let src = Path::new(&renamed);
         let dst = Path::new(&original);
-        if !src.exists() && dst.is_file() { continue; } // already restored, or never moved
+        if !src.exists() && dst.is_file() { results.push(json!({"path":renamed,"newPath":original}));continue; } // already restored, or never moved
         match move_without_overwrite(src, dst) {
-            Ok(()) => restored += 1,
+            Ok(()) => {restored += 1;results.push(json!({"path":renamed,"newPath":original}));},
             Err(error) => {
                 errors.push(json!({"path": renamed, "error": error}));
                 remaining.push((original, renamed));
@@ -274,8 +275,8 @@ pub fn undo_last_renames() -> Value {
         }
     }
     remaining.reverse();
-    if let Err(error) = write_undo(&remaining) { return json!({"ok": false, "restored": restored, "error": error}); }
-    json!({"ok": errors.is_empty(), "restored": restored, "errors": errors, "canUndo": !remaining.is_empty()})
+    if let Err(error) = write_undo(&remaining) { return json!({"ok": false, "restored": restored, "results":results,"error": error}); }
+    json!({"ok": errors.is_empty(), "restored": restored, "results":results,"errors": errors, "canUndo": !remaining.is_empty()})
 }
 
 #[cfg(test)]
@@ -291,6 +292,7 @@ mod tests {
         let result=apply_renames(&[(original.to_string_lossy().into_owned(),"renamed.pdf".into())]);assert_eq!(result["renamed"],1);assert!(!original.exists());assert!(renamed.is_file());assert_eq!(read_undo().unwrap().len(),1);
         fs::write(&original,b"new original").unwrap();let blocked=undo_last_renames();assert_eq!(blocked["restored"],0);assert_eq!(blocked["canUndo"],true);assert_eq!(fs::read(&original).unwrap(),b"new original");
         fs::remove_file(&original).unwrap();let undone=undo_last_renames();assert_eq!(undone["restored"],1);assert_eq!(undone["canUndo"],false);assert_eq!(fs::read(&original).unwrap(),b"original contents");
+        assert_eq!(undone["results"][0]["path"],result["results"][0]["newPath"]);assert_eq!(undone["results"][0]["newPath"],original.canonicalize().unwrap().to_string_lossy().as_ref());assert_eq!(blocked["results"],json!([]));
         for file in [original,occupied] {fs::remove_file(file).unwrap();}fs::remove_dir(directory).unwrap();let _=fs::remove_file(undo_path());
     }
 }

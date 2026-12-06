@@ -3,10 +3,22 @@
 Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` ↔ `Y:\`), xem trước nhanh với Local SSD Cache, tích hợp **Gemini AI** (tự nhận model mới, đối chiếu từng chỉ tiêu, đối chiếu tất cả file của mã mẫu, soát lỗi hàng loạt cả lưới, tự điền kết quả an toàn), đồng bộ **2 màn hình hai chiều** với Arito ERP (không cần sửa XML trên server) và **tự động cập nhật qua GitHub Releases**.
 
 ## Cài đặt nhanh cho người dùng cuối
-1. Tải **`Tentamus_Lab_Assistant_v4.10.0_Lite_Setup.exe`**: chứa ứng dụng, PDF/OCR và extension. Bản Lite không gộp Runtime: máy đã có WebView2 thì dùng ngay; nếu thiếu, tự tải và cài từ Microsoft (cần Internet).
+1. Tải **`Tentamus_Lab_Assistant_v4.12.1_Lite_Setup.exe`**: chứa ứng dụng, PDF/OCR và extension. Bản Lite không gộp Runtime: máy đã có WebView2 thì dùng ngay; nếu thiếu, tự tải và cài từ Microsoft (cần Internet).
 2. Chạy Setup bằng tài khoản Windows đang sử dụng và **chọn thư mục cài đặt** (mặc định `C:\Tentamus Lab Assistant`). Giữ config/rules cũ, kể cả khi đổi thư mục.
 3. Nạp Extension từ thư mục con `Tentamus_Lab_Assistant_Extension` trong nơi đã chọn một lần trên Chrome/Edge theo hướng dẫn trong ứng dụng.
 4. Mở **`Tentamus Lab Assistant.exe` trên Desktop** hoặc nhấp đúp **logo Tentamus** dưới khay để mở cửa sổ EXE WebView. Vào **Cấu hình & Cập nhật** để sửa Folder mẫu & Gemini API Key.
+
+## Chức năng theo bộ phận
+
+Vào Cấu hình → Chức năng hiển thị, chọn các chức năng cần sử dụng và bấm Lưu cấu hình. Lựa chọn, màn hình và tab con gần nhất được lưu trong config.ini. Lần mở sau quay lại màn hình đó. Cấu hình và Hướng dẫn luôn có sẵn để bật lại các mục đã ẩn. File xuất cấu hình bao gồm những lựa chọn này.
+
+## Biên bản thử nghiệm và Excel → PDF
+
+Trong Công cụ PDF → Đổi tên (Excel–PDF), bấm Thêm Excel. File mẫu đầu tiên tự tạo PDF xem trước; bấm một file ở danh sách bên trái để xem file đó. Kiểm tra sheet, vùng in và tên trong vùng thiết lập. Dùng Zoom, số trang hoặc Mở rộng để đọc PDF rõ hơn. Nếu thay sheet/vùng in, bấm Tạo lại PDF file này. Tạo PDF đã chọn chuẩn bị các file còn lại rồi chọn thư mục ở đáy cửa sổ và lưu. Hai mẫu tự nhận diện là 1.1_BB FOOD (ICP-MS) và Fat_print. Các sheet khác cho nhập vùng in và tên PDF thủ công. Chức năng xuất cần Microsoft Excel cài trên Windows và dùng dữ liệu đã lưu trong workbook. Đổi tên PDF BCKQ là một tab riêng.
+
+Đổi tên PDF có sẵn lấy mã mẫu và chỉ tiêu từ nội dung, cho phép sửa tên trước khi áp dụng. PDF ảnh hoặc bố cục khác cần kiểm tra và nhập tên thủ công nếu không nhận diện đủ.
+
+Trong Ký điện tử PDF và Nối / Gộp PDF, bấm Chọn nhiều PDF rồi dùng Ctrl / Shift để chọn nhiều file cùng lượt. Danh sách chỉ nạp đường dẫn, loại trùng và hiện thời gian nạp; nội dung file được đọc khi bắt đầu xử lý. Hộp chọn chờ đến khi người dùng chọn xong hoặc hủy. Chứng thư Windows/USB Token chỉ được tải khi mở mục ký.
 
 ## Quản lý phiên bản
 
@@ -134,7 +146,7 @@ Sau `cargo build --release --locked`, chuẩn bị native như trên rồi chạ
 ```
 
 Script tải compiler NSIS 3.13 đã ghim SHA256 trên máy build, tạo manifest kiểm tra
-từng file và xuất `dist/Tentamus_Lab_Assistant_v4.10.0_Lite_Setup.exe`. Máy client không cần
+từng file và xuất `dist/Tentamus_Lab_Assistant_v4.12.0_Lite_Setup.exe`. Máy client không cần
 Rust, NSIS hoặc Python. Build Full có Runtime offline bằng `./installer/build_setup.ps1 -IncludeWebView2`.
 `-CompatibilityZip` tạo thêm ZIP dành cho bộ tự cập nhật phiên bản cũ.
 Script cài đặt chỉ giải nén vào thư mục tạm và được NSIS dọn sau khi chạy. Thư mục
@@ -169,3 +181,21 @@ Lần đầu nâng từ v4.4.1 phải dùng Setup đầy đủ để bổ sung P
 Đóng gói target/native/PDFRenamer thành thư mục PDFRenamer cạnh exe.
 Chạy cargo test --locked để kiểm tra dữ liệu đối chiếu v13 và PDF/OCR native.
 Xem pdf-renamer/PROVENANCE.md về dữ liệu đối chiếu và thư viện native.
+
+## Gemini cho Excel–PDF và đặt tên hồ sơ (v4.13.0)
+
+Trong Đổi tên PDF BCKQ và Đổi tên (Excel–PDF), bật Gemini riêng cho từng loại tài liệu. Chỉnh prompt tại Cấu hình → Gemini / OCR. Bật một mục chỉ lưu lựa chọn; dùng Thêm file hoặc Đọc lại và gợi ý tên để áp dụng cho tài liệu. Nội dung đọc được gửi tới Google khi bật.
+
+Excel ưu tiên Print Area đã lưu của sheet (hỗ trợ nhiều khung). Chưa đặt thì dùng mẫu ICP/Fat, hoặc gợi ý theo vùng dữ liệu. Vẫn sửa được sheet, vùng in và tên trước khi tạo/lưu. Xuất bằng Microsoft Excel trên máy từ bản sao chứa giá trị đã lưu; không tính lại hay sửa workbook nguồn.
+
+Gemini cho Excel nhận giá trị ô đã lưu và thông tin sheet/vùng in; PDF hồ sơ nhận chữ và ảnh tối đa ba trang. BCKQ dùng Gemini để đọc rồi áp dụng rules và mẫu tên v13. Thiếu key, quota, lỗi mạng/timeout/JSON hoặc gợi ý không chắc chắn sẽ giữ kết quả trên máy, hiện lý do dự phòng và cho nhập tên thủ công nếu chưa nhận diện được. Prompt và lựa chọn từng chức năng được lưu trong config.ini và theo file xuất cấu hình.
+
+Từ v4.13.1, mẫu ICP/Fat đã nhận diện đủ luôn được giữ theo bộ đọc mẫu, kể cả khi bật Gemini hoặc bấm Đọc lại. Gemini hỗ trợ hồ sơ chưa đủ thông tin; phần mềm hiện rõ nguồn tên và lý do không cần gọi AI.
+
+## Mẫu hồ sơ bằng config (v4.14.0)
+
+Trong Công cụ PDF → Đổi tên (Excel–PDF) → Quản lý mẫu, tạo/nhân bản mẫu rồi cấu hình sheet, vùng mã, danh sách chỉ tiêu, vùng nhãn và cột hoặc dòng kết quả. Có regex để nhận mã mới và kết quả định tính; tên hỗ trợ {codes}/{elements}. Vùng in Excel đã lưu được ưu tiên; vùng dự phòng có {last_row} nếu đã cấu hình dò dòng cuối.
+
+Có thể chỉnh config trước rồi thêm prompt, hoặc chọn file mẫu, mô tả quy tắc và bấm Gemini tạo/sửa bản nháp. Bản nháp chưa thay đổi config đang sử dụng. Chạy thử để đối chiếu tên, mã mẫu, chỉ tiêu, sheet/vùng in; bấm Lưu config để dùng cho file mới hoặc Đọc lại. Lỗi Gemini vẫn chỉnh và chạy thử trên máy được. Mẫu đã xác định đủ không cần gọi Gemini lại.
+
+Với PDF, chọn nguồn chữ theo bố cục bảng, chữ PDF gốc hoặc cả hai; xem phần Chữ PDF để kiểm tra quy tắc. Quy tắc PDF có dấu hiệu nhận dạng và hai nhóm regex (chỉ tiêu)(phần kết quả). Config được lưu trong RecordTemplateSettings của config.ini, có bản .bak, xuất/nhập JSON mẫu riêng và đi theo cấu hình toàn ứng dụng. Không cần nâng cấp phần mềm cho các biến thể nằm trong bộ chọn/quy tắc hiện có; nghiệp vụ xử lý ngoài các khả năng đó cần bổ sung lõi.

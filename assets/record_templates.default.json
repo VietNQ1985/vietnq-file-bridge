@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "templates": [
+    {
+      "id": "fat", "name": "Fat – hồ sơ chất béo", "enabled": true,
+      "codePattern": "(?i)\\b(?:\\d{2}-\\d{5,7}|IRM\\d{4}-\\d{2})\\b",
+      "uppercaseCodes": true,
+      "filenameTemplate": "{codes}_FAT_RECORD.pdf", "codesSeparator": " ", "elementsSeparator": " ", "requireElements": false,
+      "elements": [],
+      "excel": {"sheets": ["Fat_print"], "codeRanges": ["A11:A{last_row}"], "printArea": "A1:J{last_row}", "lastRow": {"column": "A", "first": 11, "last": 500, "stopAtBlank": true}, "resultLabels": "", "resultColumns": []},
+      "pdf": {"containsAny": ["FAT CONTENT", "TM/NC/01.82"], "resultPattern": "", "requireNumber": false}
+    },
+    {
+      "id": "metals", "name": "ICP – hồ sơ kim loại", "enabled": true,
+      "codePattern": "(?i)\\b(?:\\d{2}-\\d{5,7}|IRM\\d{4}-\\d{2})\\b",
+      "uppercaseCodes": true,
+      "filenameTemplate": "{codes}_{elements}_Testing record.pdf", "codesSeparator": " ", "elementsSeparator": " ", "requireElements": true,
+      "elements": ["As", "iAs", "Cd", "Hg", "MeHg", "Pb", "Na", "K", "Ca", "Fe", "Cu", "Zn", "Mg", "Al", "Mn", "Cr", "Ni", "Co", "Se", "Mo", "Sn", "Sb", "Ba", "B", "Ag", "Tl", "P"],
+      "excel": {"sheets": ["1.1_BB FOOD"], "codeRanges": ["A77:AA77"], "printArea": "A8:AA150", "lastRow": null, "resultLabels": "F16:F45", "resultColumns": ["H", "L", "P", "T", "X"]},
+      "pdf": {"containsAny": [], "resultPattern": "(?:ppm|mg/kg)\\s*([A-Za-z][A-Za-z0-9]*)\\b(.*)$", "requireNumber": true}
+    }
+  ]
+}

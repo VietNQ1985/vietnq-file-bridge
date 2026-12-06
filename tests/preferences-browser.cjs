@@ -6,7 +6,7 @@ const normalize=p=>path.resolve(p).toLowerCase();
 (async()=>{
   const ping=await(await fetch(base+'/api/ping')).json();
   assert.strictEqual(normalize(ping.installDirectory),normalize(expectedApp),'Refuse to mutate a non-test installation');
-  assert.strictEqual(ping.version,'4.10.0');
+  assert.strictEqual(ping.version,'4.14.1');
   const browser=await chromium.launch({channel:'chromium',headless:true});
   try{
     const context=await browser.newContext({acceptDownloads:true,viewport:{width:1600,height:1050}});
@@ -14,12 +14,14 @@ const normalize=p=>path.resolve(p).toLowerCase();
     page.on('pageerror',error=>errors.push(String(error)));
     await page.goto(base+'/?tab=rename');
     await page.waitForFunction(()=>globalThis.TentamusPreferences&&document.getElementById('renDpi').value==='130');
+    await page.locator('.ren-options > summary').click();
     await page.locator('#renOcrProvider').selectOption('auto');
     await page.locator('#renOcrCache').uncheck();
     await page.locator('#renSaveBtn').click();
     await page.waitForFunction(()=>document.getElementById('renSummary').textContent.includes('Đã lưu'));
     await page.reload();
     await page.waitForFunction(()=>document.getElementById('renOcrProvider').value==='auto');
+    await page.locator('.ren-options > summary').click();
     assert.strictEqual(await page.locator('#renOcrCache').isChecked(),false);
     await page.locator('#renFolder').fill(path.join(__dirname,'fixtures'));
     await page.locator('#renScanBtn').click();

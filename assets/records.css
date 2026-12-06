@@ -1,0 +1,103 @@
+/* A compact view for reports, and a separate view for testing records. */
+#pdfsub-rename,#pdfsub-records{background:#f6f8fa;gap:10px;padding:14px}
+#pdfsub-rename [hidden],#pdfsub-records [hidden]{display:none!important}
+#reportRenamePane{display:flex;flex:1;flex-direction:column;gap:10px;min-height:0}
+.rename-modes{display:flex;gap:6px;flex-shrink:0;border-bottom:1px solid #dce4e8;padding-bottom:10px}
+.rename-modes button{border-radius:6px;padding:8px 16px;background:white;border-color:#d8e1e5}
+.rename-modes button.active{background:#145735;color:#fff;border-color:#145735}
+#reportRenamePane .ren-group{background:#fff;border:1px solid #dce4e8;border-radius:8px;padding:10px 12px;margin:0}
+#reportRenamePane legend{font-size:13px;font-weight:600;padding:0 5px;color:#244539}
+#reportRenamePane input,#reportRenamePane select{border-color:#d2dce0;border-radius:4px}
+#reportRenamePane .ren-table{min-width:0;table-layout:fixed;font-size:12px}
+#reportRenamePane .ren-table th:nth-child(n+5),#reportRenamePane .ren-table td:nth-child(n+5){display:none}
+#reportRenamePane .ren-table th:first-child{width:36px}
+#reportRenamePane .ren-table th:nth-child(2){width:100px}
+#reportRenamePane .ren-table th:nth-child(3){width:38%}
+#reportRenamePane .ren-table td{white-space:normal;overflow-wrap:anywhere;line-height:1.4;padding:9px 8px}
+#reportRenamePane .ren-table th{background:#f4f7f8}
+#reportRenamePane .ren-table tr.ren-active td{background:#e9f7ef;color:#174f37}
+#reportRenamePane .ren-table tr[data-status=check] td{color:#936018}
+#reportRenamePane .ren-table-scroll{border-color:#e1e7eb;border-radius:5px}
+#reportRenamePane .ren-split{flex:1;min-height:220px}
+#reportRenamePane .ren-options{flex-shrink:0;border:1px solid #dce4e8;border-radius:7px;background:#fff}
+.ren-options>summary{padding:10px 14px;font-size:13px;color:#315c49;cursor:pointer}
+#reportRenamePane .ren-options .ren-group{border:0}
+#reportRenamePane .ren-options legend{display:none}
+#reportRenamePane .ren-editor details{margin-top:8px;font-size:12px}
+#reportRenamePane .ren-editor summary{cursor:pointer;color:#496657}
+#reportRenamePane .ren-edit-fields{margin-top:8px}
+#reportRenamePane .ren-preview-viewport{background:#e8edf0;border:0;border-radius:5px}
+#reportRenamePane .ren-preview-info{font-size:12px}
+#reportRenamePane #renProgressText,#reportRenamePane #renElapsed{display:none}
+#reportRenamePane .ren-statusbar{padding:0;background:transparent}
+#reportRenamePane #renSummary{max-width:50%;font-size:12px}
+#reportRenamePane #renApplyBtn{background:#145735;color:#fff;border-color:#145735;border-radius:5px}
+#reportRenamePane #renApplyBtn:disabled{background:#e5ebe8;color:#87948d}
+#reportRenamePane #renViewSelected,#reportRenamePane #renPreviewFile{display:none}
+#pdfsub-records{flex:1;min-height:0;min-width:0;flex-direction:column;overflow:hidden}
+#recordPane{display:flex;flex:1;flex-direction:column;gap:10px;min-height:0;min-width:0;font:13px/1.45 'Segoe UI',sans-serif;color:#20352b}
+.record-heading,.record-toolbar,.record-output,.record-actions,.record-preview-tools,.record-preview-head,.record-list-head,.record-editor-head,.record-bottom-row{display:flex;align-items:center;gap:8px;flex-shrink:0;min-width:0}
+.record-heading{justify-content:space-between;flex-wrap:wrap}.record-heading h2{font-size:17px;margin:0 0 3px;color:#164e34}
+.record-toolbar{flex-wrap:wrap}.record-hint{margin:0;color:#617667;font-size:12px}
+.record-split{display:grid;grid-template-columns:minmax(290px,34%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;flex:1;min-height:0;min-width:0}
+.record-sidebar{display:flex;flex-direction:column;min-height:0;min-width:0;background:#fff;border:1px solid #dce4e8;border-radius:8px;overflow:auto}
+.record-list-head{padding:9px 12px;justify-content:space-between;border-bottom:1px solid #e4eae7;font-size:12px}
+.record-list-head label{display:flex;align-items:center;gap:7px;cursor:pointer}
+.record-list{overflow:auto;min-height:85px;max-height:38%;flex:1;min-width:0;padding:6px}
+#recordEmpty{padding:18px 12px;color:#5b7063}#recordEmpty p{margin:8px 0 0;line-height:1.6}
+.record-file{display:flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:6px;padding:7px;margin-bottom:3px;min-width:0}
+.record-file.active{border-color:#82b89a;background:#edf8f1}.record-file[data-error=true]{border-color:#e6b1a5}
+.ren-v13 .record-select{flex:1;min-width:0;white-space:normal;text-align:left;background:transparent;border:0;box-shadow:none;padding:2px}
+.record-select strong{display:block;overflow-wrap:anywhere;font-size:12px;font-weight:600}.record-select small{display:block;color:#617667;margin-top:3px}
+.record-select:hover:enabled{background:#e9f4ed!important}.ren-v13 .record-remove{min-width:24px;padding:0;font-size:18px;border:0;background:transparent;box-shadow:none}
+.record-editor{padding:12px;border-top:1px solid #e4eae7;flex-shrink:0}
+.record-editor-head{justify-content:space-between;margin-bottom:10px;font-size:12px}.record-editor-head span{color:#617667}
+.record-fields{display:grid;grid-template-columns:minmax(0,1fr) 115px;gap:8px;margin-bottom:10px}
+.record-editor label{display:block;font-size:12px;color:#53695c}
+.record-editor input,.record-editor select,.record-editor textarea{display:block;width:100%;min-width:0;margin-top:4px;border:1px solid #ccd8d0;border-radius:5px;padding:7px;min-height:32px;font:13px/1.45 'Segoe UI',sans-serif}
+.record-editor textarea{resize:vertical;min-height:70px;max-height:160px}.record-source{margin:6px 0;color:#718278;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recordWarning{font-size:12px;color:#8a591b;margin:8px 0}#recordWarning summary{cursor:pointer}#recordWarning p{margin:5px 0;line-height:1.5}
+#recordRebuild{width:100%;margin-top:6px}
+.record-preview-panel{min-height:0;min-width:0;display:flex;flex-direction:column;border:1px solid #dce4e8;border-radius:8px;overflow:hidden;background:#fff}
+.record-preview-head{padding:9px 12px;border-bottom:1px solid #e4eae7}.record-preview-head strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.record-preview-tools{padding:7px 12px;background:#fafcfb;flex-wrap:wrap;font-size:12px}
+.ren-v13 .record-preview-tools button{min-width:30px;padding:3px 9px}.record-preview-tools label{display:flex;align-items:center;gap:5px}
+.record-preview-tools input{width:48px;text-align:center}.record-preview-tools select{max-width:155px}
+#recordPreview{overflow:auto;flex:1;min-height:0;min-width:0;background:#e5eae8;padding:12px;position:relative;overscroll-behavior:contain;scrollbar-gutter:stable}
+#recordImage{display:block;max-width:none;height:auto;margin:0 auto;box-shadow:0 2px 8px #233c2d1a}
+#recordPreview.record-fit-page{display:flex;align-items:center;justify-content:center}#recordPreview.record-fit-page #recordImage{max-width:100%;max-height:100%;object-fit:contain;flex:none}
+#recordPreviewEmpty{margin:auto;max-width:460px;padding:24px;color:#617667;text-align:center;line-height:1.7}#recordPreviewEmpty p{margin:8px 0}
+#recordPreviewInfo{padding:6px 12px;border-top:1px solid #e4eae7;font-size:12px;color:#53695c;min-height:30px;flex-shrink:0}
+.record-bottom{flex-shrink:0;display:flex;flex-direction:column;gap:8px;background:white;border:1px solid #dce4e8;border-radius:8px;padding:10px 12px}
+.record-output label{font-size:12px;white-space:nowrap}.record-output input{flex:1;min-width:80px;border:1px solid #ccd8d0;border-radius:5px;padding:7px}
+.record-bottom-row{justify-content:space-between;align-items:flex-end}.record-bottom-row>div:first-child{flex:1;min-width:0}
+#recordSelection{font-size:12px;font-weight:600;color:#315c43}#recordStatus{font-size:12px;min-height:18px;color:#53695c;overflow-wrap:anywhere;max-height:40px;overflow:auto}
+#recordStatus[data-state=error]{color:#a62f21}.record-actions{justify-content:flex-end;flex-wrap:wrap}
+.ren-v13 .record-primary{background:#145735;color:white;border-color:#145735;font-weight:600}
+#recordPane.record-preview-wide .record-sidebar{display:none}#recordPane.record-preview-wide .record-split{grid-template-columns:minmax(0,1fr)}
+@media(max-width:1150px){.record-toolbar button{min-width:0;padding:4px 8px}.record-output label{max-width:125px;white-space:normal}.record-bottom-row{align-items:flex-start}.record-actions{max-width:60%}}
+@media(max-height:780px){#pdfsub-records{padding:10px;gap:8px}#recordPane{gap:8px}.record-heading h2{font-size:15px}.record-editor{padding:8px 10px}.record-list{max-height:30%;min-height:70px}.record-editor textarea{min-height:54px}.record-bottom{padding:8px 10px}.record-source{display:none}}
+@media(max-width:850px){#recordPane{overflow:auto}.record-split{flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 500px;min-height:0}.record-list{max-height:210px;min-height:100px;flex:none}.record-preview-panel{height:500px}.record-sidebar{overflow:visible}.record-output{flex-wrap:wrap}.record-output label{max-width:none;flex-basis:100%}.record-output input{flex-basis:55%}.record-bottom-row{flex-wrap:wrap}.record-actions{max-width:none;flex:1}.record-bottom{position:sticky;bottom:0;z-index:2}.record-heading{flex-shrink:0}#recordPane.record-preview-wide .record-split{grid-template-rows:500px}}
+@media(max-height:790px){#reportRenamePane .ren-second-row{margin-top:4px}.ren-v13 #renSummary{max-width:40%}}
+
+
+
+[hidden]{display:none!important}
+.feature-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.feature-choices label{display:flex;gap:10px;align-items:center;border:1px solid #dce4e8;border-radius:7px;padding:12px;background:#fafcfb;cursor:pointer}
+@media(max-width:700px){.feature-choices{grid-template-columns:1fr}}
+
+.workspace-hide-gemini #geminiPane{display:none!important}
+
+.workspace-hide-sign #quickSignPdfBtn,.workspace-hide-gemini #geminiSplitter{display:none!important}
+
+.record-ai-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;padding:5px 0;color:#486077}.record-ai-options label{display:flex;align-items:center;gap:5px}.record-ai-options span{margin-left:auto}.record-ai-options button{padding:4px 8px}#recordReadInfo{color:#175b3c;white-space:normal;margin:3px 0}#recordAnalyze{margin-bottom:5px}
+
+.record-ai-options{flex-shrink:0}
+
+#recordReadInfo{display:block}
+
+#recordTemplateDialog{width:min(1100px,96vw);max-height:calc(100vh - 70px);padding:0;border:1px solid #bfd0c5;border-radius:10px;color:#20352b;font:13px/1.5 'Segoe UI',sans-serif;overflow:hidden}#recordTemplateDialog::backdrop{background:#142c2255}.rt-header,.rt-footer{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 18px;background:#f6faf7}.rt-header h2{font-size:18px;margin:0}.rt-header p{margin:3px 0;color:#617565}.rt-header>button{font-size:22px}.rt-layout{display:grid;grid-template-columns:220px minmax(0,1fr);max-height:calc(100vh - 240px);overflow:auto}.rt-sidebar{padding:14px;border-right:1px solid #dce7df}.rt-sidebar>select{width:100%;margin:8px 0;min-height:160px}.rt-sidebar .hint{font-size:11px;overflow-wrap:anywhere}.rt-editor{padding:14px 18px;min-width:0}.rt-editor label{display:block;margin:6px 0}.rt-editor input:not([type=checkbox]),.rt-editor textarea{display:block;width:100%;min-width:0;padding:7px;border:1px solid #cbd8cf;border-radius:5px;font:inherit}.rt-editor textarea{resize:vertical}.rt-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.rt-buttons{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}.rt-buttons label{margin:0}.rt-editor details{border-top:1px solid #e1e8e3;padding:9px 0}.rt-editor summary{cursor:pointer;font-weight:600;color:#275e40}.rt-sample{border-top:1px solid #cfded3;margin-top:12px;padding-top:8px}.rt-sample h3{font-size:14px}.rt-footer{border-top:1px solid #dce7df}#rtStatus{overflow-wrap:anywhere;max-height:70px;overflow:auto}#rtStatus[data-error=true]{color:#a53021}#rtJson{font:12px/1.5 Consolas,monospace}#rtPreview{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f7f4;border:1px solid #dde8df;padding:10px;font:12px/1.6 'Segoe UI',sans-serif}#recordTemplateDialog button{font:inherit;padding:6px 10px;border:1px solid #c5d5ca;border-radius:5px;background:white;color:#174f32;cursor:pointer}#recordTemplateDialog button:disabled{opacity:.5;cursor:default}#rtSave{background:#145735!important;color:white!important;flex-shrink:0}#rtClose{min-width:32px}#recordTemplateDialog [hidden]{display:none!important}@media(max-width:720px){.rt-layout{grid-template-columns:minmax(0,1fr)}.rt-sidebar{border-right:0;border-bottom:1px solid #dce7df}.rt-sidebar>select{min-height:90px}.rt-grid{grid-template-columns:minmax(0,1fr)}.rt-layout{max-height:calc(100vh - 260px)}}
+
+.rt-editor select{display:block;width:100%;padding:7px;border:1px solid #cbd8cf;border-radius:5px;font:inherit}
+@media(max-width:1150px){.record-ai-options>span{display:none}}

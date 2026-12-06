@@ -12,6 +12,8 @@ const PORTABLE_FIELDS: &[&str] = &[
     "openMode",
     "githubRepo",
     "quickPrompts",
+    "documentAi",
+    "recordTemplates",
 ];
 fn text<'a>(
     value: &'a Value,
@@ -97,6 +99,8 @@ fn updates(value: &Value) -> Result<Vec<(String, String)>, String> {
         }
         output.push(("GitHubRepo".into(), v.trim().into()));
     }
+    if let Some(templates)=value.get("recordTemplates"){let parsed=crate::record_templates::validate(templates).map_err(|e|e.to_string())?;output.push((crate::record_templates::KEY.into(),serde_json::to_string(&parsed).map_err(|e|e.to_string())?));}
+    if let Some(patch)=value.get("documentAi"){output.push((crate::document_ai::KEY.into(),serde_json::to_string(&crate::document_ai::merge(&crate::document_ai::load(),patch)?).map_err(|e|e.to_string())?));}
     let defaults = json!(config::default_quick_prompts());
     let prompts = if boolean(value, "resetPrompts")? == Some(true) {
         Some(&defaults)
@@ -290,8 +294,9 @@ pub fn export(body: &Value) -> Result<Value, String> {
         )?,
         None => Rules::default(),
     };
-    let settings = json!({"templateFolder":read("TemplateFolder",config::DEFAULT_TEMPLATE_FOLDER),"templateFile":read("TemplateFile",""),"model":read("GeminiModel",config::DEFAULT_GEMINI_MODEL),"showAutoFill":!["0","false"].contains(&read("ShowAutoFill","1").to_ascii_lowercase().as_str()),"openMode":open_mode,"githubRepo":read("GitHubRepo",config::DEFAULT_GITHUB_REPO),"quickPrompts":prompts});
-    let bundle = make_export(settings, &rules, ui, &read("GeminiApiKey", ""), include);
+    let settings = json!({"templateFolder":read("TemplateFolder",config::DEFAULT_TEMPLATE_FOLDER),"templateFile":read("TemplateFile",""),"model":read("GeminiModel",config::DEFAULT_GEMINI_MODEL),"showAutoFill":!["0","false"].contains(&read("ShowAutoFill","1").to_ascii_lowercase().as_str()),"openMode":open_mode,"githubRepo":read("GitHubRepo",config::DEFAULT_GITHUB_REPO),"quickPrompts":prompts,"documentAi":crate::document_ai::from_raw(&read(crate::document_ai::KEY,"")),"recordTemplates":crate::record_templates::from_raw(&read(crate::record_templates::KEY,"")).map_err(|e|e.to_string())?});
+    let mut bundle = make_export(settings, &rules, ui, &read("GeminiApiKey", ""), include);
+    bundle["workspace"]=crate::workspace::from_raw(&read(crate::workspace::KEY,""));
     app_log::event(
         "INFO",
         "config_exported",
@@ -323,6 +328,9 @@ fn plan(body: &Value) -> Result<ImportPlan, String> {
         return Err(format!("Trường cấu hình không được nhập: {unknown}"));
     }
     let mut values = updates(&bundle["settings"])?;
+    if let Some(preferences)=bundle.get("workspace") {
+        values.push((crate::workspace::KEY.into(),crate::workspace::merge(&crate::workspace::defaults(),preferences)?.to_string()));
+    }
     if boolean(body, "importPaths")? == Some(false) {
         values.retain(|(key, _)| key != "TemplateFolder" && key != "TemplateFile");
     }

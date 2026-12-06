@@ -40,6 +40,8 @@ struct Pdfium {
     close_text: unsafe extern "C" fn(Handle),
     char_count: unsafe extern "C" fn(Handle) -> c_int,
     get_text: unsafe extern "C" fn(Handle, c_int, c_int, *mut u16) -> c_int,
+    unicode: unsafe extern "C" fn(Handle, c_int) -> u32,
+    char_box: unsafe extern "C" fn(Handle, c_int, *mut f64, *mut f64, *mut f64, *mut f64) -> c_int,
     bitmap: unsafe extern "C" fn(c_int, c_int, c_int) -> Handle,
     fill: unsafe extern "C" fn(Handle, c_int, c_int, c_int, c_int, u32) -> c_int,
     render: unsafe extern "C" fn(Handle, Handle, c_int, c_int, c_int, c_int, c_int, c_int),
@@ -74,6 +76,8 @@ impl Pdfium {
                 close_text: function!("FPDFText_ClosePage"),
                 char_count: function!("FPDFText_CountChars"),
                 get_text: function!("FPDFText_GetText"),
+                unicode: function!("FPDFText_GetUnicode"),
+                char_box: function!("FPDFText_GetCharBox"),
                 bitmap: function!("FPDFBitmap_Create"),
                 fill: function!("FPDFBitmap_FillRect"),
                 render: function!("FPDF_RenderPageBitmap"),
@@ -124,6 +128,66 @@ fn with_document<T>(
         (api.close)(document);
         result
     }
+}
+
+/// Reconstruct visual rows for tables whose PDF text objects have arbitrary order.
+pub fn table_lines(path: &Path, token: &Cancellation) -> Result<String, String> {
+    with_document(path, token, |api, document, count| {
+        let mut output = String::new();
+        for index in 0..count.min(20) {
+            token.check()?;
+            unsafe {
+                let page = (api.page)(document, index as c_int);
+                if page.is_null() {
+                    return Err("Không mở được trang PDF".into());
+                }
+                let text = (api.text)(page);
+                if !text.is_null() {
+                    let mut chars = Vec::new();
+                    for i in 0..(api.char_count)(text).min(100000) {
+                        if let Some(c) = char::from_u32((api.unicode)(text, i)) {
+                            if c.is_control() || c.is_whitespace() {
+                                continue;
+                            }
+                            let (mut left, mut right, mut bottom, mut top) = (0.0, 0.0, 0.0, 0.0);
+                            if (api.char_box)(text, i, &mut left, &mut right, &mut bottom, &mut top)
+                                != 0
+                                && [left, right, bottom, top].iter().all(|v| v.is_finite())
+                            {
+                                chars.push((left, right, (bottom + top) / 2.0, c));
+                            }
+                        }
+                    }
+                    (api.close_text)(text);
+                    chars.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.total_cmp(&b.0)));
+                    let mut rows: Vec<Vec<(f64, f64, f64, char)>> = Vec::new();
+                    for c in chars {
+                        if let Some(row) =
+                            rows.iter_mut().rev().find(|r| (r[0].2 - c.2).abs() < 2.2)
+                        {
+                            row.push(c);
+                        } else {
+                            rows.push(vec![c]);
+                        }
+                    }
+                    for mut row in rows {
+                        row.sort_by(|a, b| a.0.total_cmp(&b.0));
+                        let mut previous = None;
+                        for c in row {
+                            if previous.is_some_and(|end| c.0 - end > 1.4) {
+                                output.push(' ');
+                            }
+                            output.push(c.3);
+                            previous = Some(c.1);
+                        }
+                        output.push('\n');
+                    }
+                }
+                (api.close_page)(page);
+            }
+        }
+        Ok(output)
+    })
 }
 
 #[cfg(test)]

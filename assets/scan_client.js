@@ -10,7 +10,7 @@
     }
     async run(payload,onUpdate) {
       this.cancel();const generation=++this.generation;const controller=new AbortController();this.controller=controller;
-      const statusTask=root.TentamusStatus?.begin(this.prefix.includes('/pdf/')?'Quét và đọc PDF':'Quét thư mục',{source:'file'});this.statusTask=statusTask;
+      const statusTask=root.TentamusStatus?.begin(this.prefix.includes('/records')?(payload.operation==='template-draft'?'Gemini tạo bản nháp mẫu':payload.operation==='template-test'?'Chạy thử config mẫu':payload.operation==='export'?'Xuất Excel thành PDF':'Đọc biên bản thử nghiệm'):this.prefix.includes('/pdf/')?'Quét và đọc PDF':'Quét thư mục',{source:'file'});this.statusTask=statusTask;
       const current=()=>generation===this.generation&&!controller.signal.aborted;
       const request=async(path,body)=>{
         const deadline=new AbortController();const abort=()=>deadline.abort();controller.signal.addEventListener('abort',abort,{once:true});
@@ -29,9 +29,9 @@
           onUpdate(page);cursor=page.cursor;
           if(page.progress)statusTask?.update({completed:page.progress.completed,total:page.progress.total,message:page.progress.label||''});
           if(page.done&&!page.hasMore){
-            const result=page.result||{};const items=result.items||[];
+            const result=page.result||{};const items=result.items||(result.path?[result]:[]);
             const cached=items.filter(item=>item.ocrInfo?.cacheHit).length;
-            statusTask?.finish(result.ok===false?'error':'success',{message:result.error||`${items.length} file`+(cached?` · ${cached} cache`:''),completed:items.length,total:items.length,source:cached?`${cached} cache / ${items.length} file`:'file'});
+            statusTask?.finish(result.ok===false?'error':'success',{message:result.error||`${items.length} file`+(cached?` · ${cached} cache`:''),completed:items.length,total:items.length,source:items.some(i=>i.nameSource==='gemini')?'gemini':items.some(i=>i.nameSource==='local-fallback')?'Đọc trên máy (dự phòng)':cached?`${cached} cache / ${items.length} file`:'file',model:result.model||items.find(i=>i.model)?.model});
             return page.result;
           }
           if(!page.hasMore)await new Promise(resolve=>{const timer=setTimeout(done,120);function done(){clearTimeout(timer);controller.signal.removeEventListener('abort',done);resolve();}controller.signal.addEventListener('abort',done,{once:true});});

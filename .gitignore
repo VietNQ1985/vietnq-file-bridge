@@ -11,3 +11,5 @@
 /installer/WebView2/*.download
 /pdf-renamer/rename_report.csv
 /pdf-renamer/rename_undo_v13.json
+
+/record_cache/

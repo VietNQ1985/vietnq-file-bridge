@@ -400,7 +400,7 @@ fn extract_text(
 ) -> Result<Extraction, String> {
     let (local, key) = local_pdf_cancelled(path, token)?;
     let smart_rules=if rules.ocr_provider=="auto"{json!({"labels":rules.labels,"fields":rules.fields})}else{Value::Null};
-    let extraction = json!({"engine":"rust-pdfium-8193-v2","profile":rules.profile,"scope":rules.scan_scope,"pages":rules.max_pages,"lang":rules.ocr_language,"dpi":rules.ocr_dpi,"ratio":rules.ocr_top_ratio,"options":rules.ocr_tesseract_config,"provider":rules.ocr_provider,"model":if rules.ocr_provider=="local"{""}else{cloud.model()},"cloudPages":if rules.ocr_provider=="local"{0}else{rules.gemini_max_pages},"smartRules":smart_rules});
+    let extraction = json!({"engine":"rust-pdfium-8193-v2","profile":rules.profile,"scope":rules.scan_scope,"pages":rules.max_pages,"lang":rules.ocr_language,"dpi":rules.ocr_dpi,"ratio":rules.ocr_top_ratio,"options":rules.ocr_tesseract_config,"provider":rules.ocr_provider,"model":if rules.ocr_provider=="local"{""}else{cloud.model()},"cloudPages":if rules.ocr_provider=="local"{0}else{rules.gemini_max_pages},"smartRules":smart_rules,"prompt":if rules.ocr_provider=="local"{String::new()}else{cloud.prompt_fingerprint()}});
     let text_cache = cache_dir().join(format!("{}.json", digest(&format!("{key}|{extraction}"))));
     if rules.ocr_cache_enabled {
         if let Ok(bytes) = fs::read(&text_cache) {

@@ -18,6 +18,14 @@ mod rename_rules;
 mod sync;
 mod tray;
 mod updater;
+mod workspace;
+mod excel_export;
+mod testing_records;
+mod workbook_snapshot;
+mod workbook_layout;
+mod document_ai;
+mod record_intelligence;
+mod record_templates;
 mod version_store;
 mod win_fs;
 mod rustyfiles;
@@ -432,7 +440,7 @@ fn handle_request(mut req: Request) {
 
     let (path, q) = parse_query(req.url());
     let method = req.method().clone();
-    if (path.starts_with("/api/config/") || path.starts_with("/api/diagnostics") || path.starts_with("/api/update/") || (method == Method::Post && (path == "/api/settings" || path == "/api/gemini/config"))) && !local_settings_origin(req.headers()) {
+    if (path.starts_with("/api/config/") || path.starts_with("/api/diagnostics") || path.starts_with("/api/update/") || path.starts_with("/api/records/") || path == "/api/document-ai" || path == "/api/workspace" || (method == Method::Post && (path == "/api/settings" || path == "/api/gemini/config"))) && !local_settings_origin(req.headers()) {
         respond_json(req,403,json!({"ok":false,"error":"Mở chức năng cấu hình/chẩn đoán từ giao diện Tentamus trên máy này."}));
         return;
     }
@@ -610,8 +618,14 @@ fn handle_request(mut req: Request) {
             let p = win_fs::browse_dialog(true);
             respond_json(req, 200, json!({ "ok": true, "path": p }));
         }
-        (Method::Get, "/api/pdf/rename/pick-files") => {
-            respond_json(req, 200, json!({"ok": true, "paths": win_fs::browse_pdf_files()}));
+        (Method::Get, "/api/pdf/rename/pick-files") | (Method::Get, "/api/pick-pdf-files") => {
+            let start=std::time::Instant::now();
+            let result=win_fs::browse_pdf_files();
+            let elapsed=start.elapsed().as_millis();
+            respond_json(req,200,match result {
+                Ok(paths)=>json!({"ok":true,"cancelled":paths.is_empty(),"paths":paths,"pickerElapsedMs":elapsed}),
+                Err(error)=>json!({"ok":false,"error":error,"pickerElapsedMs":elapsed}),
+            });
         }
         (Method::Get, "/api/browse-file") | (Method::Get, "/api/pick-file") => {
             let p = win_fs::browse_dialog(false);
@@ -953,6 +967,39 @@ fn handle_request(mut req: Request) {
             sync::complete_apply(&req_id, body);
             respond_json(req, 200, json!({ "ok": true }));
         }
+        (Method::Get, "/assets/records.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/records.js").to_vec());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            let _=req.respond(response);
+        }
+        (Method::Get, "/assets/records.css") => {
+            let mut response=Response::from_data(include_bytes!("../assets/records.css").to_vec());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());
+            response.add_header(Header::from_bytes("Content-Type","text/css; charset=utf-8").unwrap());let _=req.respond(response);
+        }
+        (Method::Get, "/api/records/templates") => respond_json(req,200,record_templates::get()),
+        (Method::Post, "/api/records/templates") => {let result=read_config_body(&mut req).and_then(|body|record_templates::save(&body));respond_json(req,200,result.unwrap_or_else(|error|json!({"ok":false,"error":error})));}
+        (Method::Get, "/assets/record-templates.js") => {let mut response=Response::from_data(include_bytes!("../assets/record_templates.js").to_vec());response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);}
+        (Method::Get, "/api/records/pick-excel") => respond_json(req,200,json!({"ok":true,"paths":win_fs::browse_excel_files()})),
+        (Method::Post, "/api/records/workbook") => {let body=read_json_body(&mut req);respond_json(req,200,testing_records::workbook(&body));}
+        (Method::Post, "/api/records/start") => {let body=read_json_body(&mut req);respond_json(req,200,testing_records::start(body));}
+        (Method::Get, "/api/records/job") => respond_json(req,200,testing_records::status(q.get("id").map(String::as_str).unwrap_or(""),q.get("cursor").and_then(|s|s.parse().ok()))),
+        (Method::Post, "/api/records/cancel") => {let body=read_json_body(&mut req);respond_json(req,200,testing_records::cancel(&body));}
+        (Method::Post, "/api/records/save") => {let body=read_json_body(&mut req);respond_json(req,200,testing_records::save(&body));}
+        (Method::Get, "/assets/workspace.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/workspace.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);
+        }
+        (Method::Get, "/assets/pdf-picker.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/pdf_picker.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());let _=req.respond(response);
+        }
+        (Method::Get, "/api/document-ai") => respond_json(req,200,json!({"ok":true,"documentAi":document_ai::load()})),
+        (Method::Post, "/api/document-ai") => {let result=read_config_body(&mut req).and_then(|body|document_ai::save(&body));respond_json(req,200,result.unwrap_or_else(|error|json!({"ok":false,"error":error})));}
+        (Method::Get, "/api/workspace") => respond_json(req,200,json!({"ok":true,"workspace":workspace::load()})),
+        (Method::Post, "/api/workspace") => {let result=read_config_body(&mut req).and_then(|body|workspace::save(&body));respond_json(req,200,result.unwrap_or_else(|error|json!({"ok":false,"error":error})));}
         (Method::Get, "/api/update/check") => respond_json(req,200,updater::check_update(q.get("refresh").is_some_and(|v|v=="1"))),
         (Method::Get, "/api/update/versions") => respond_json(req,200,updater::versions()),
         (Method::Post, "/api/update/save") => respond_json(req,200,updater::save()),
@@ -965,10 +1012,14 @@ fn handle_request(mut req: Request) {
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(index)=arguments.iter().position(|arg|arg=="--record-export-worker") {
+        let result=arguments.get(index+1).ok_or_else(||anyhow::anyhow!("Thiếu kế hoạch xuất")).and_then(|p|excel_export::worker(Path::new(p)));
+        std::process::exit(if result.is_ok(){0}else{1});
+    }
     if arguments.iter().any(|argument|argument=="--version") {println!("{}",config::APP_VERSION);return;}
     let background = arguments.iter().any(|arg| arg == "--background");
     let requested_view = arguments.iter().find_map(|arg| arg.strip_prefix("--view=").or_else(|| arg.strip_prefix("--tab=")));
-    let initial_view = requested_view.and_then(|view| desktop::View::parse(view).ok()).unwrap_or(desktop::View::Rename);
+    let initial_view = requested_view.and_then(|view| desktop::View::parse(view).ok()).unwrap_or(desktop::View::Current);
     let Some(_guard) = win_fs::acquire_single_instance("VietNQFileBridge_47892_SingleInstance") else {
         if !background {
             let view = requested_view.unwrap_or("current");

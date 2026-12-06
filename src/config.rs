@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const PORT: u16 = 47892;
-pub const APP_VERSION: &str = "4.10.0";
+pub const APP_VERSION: &str = "4.14.1";
 pub const APP_COPYRIGHT: &str = "© 2026 VietNQ · Tentamus Vietnam";
 pub const DEFAULT_TEMPLATE_FOLDER: &str = r"Z:\Sample Code 2026\26-000006\SG-LSG-HL";
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
@@ -60,6 +60,16 @@ pub fn write_ini(key: &str, value: &str) {
 
 pub fn update_ini(updates: &[(String, String)]) -> Result<(), String> {
     save_bundle(&config_path(), updates, None)
+}
+pub fn patch_ini_value(key:&str,transform:impl FnOnce(&str)->Result<String,String>)->Result<String,String>{
+    let _guard=lock().lock();
+    let path=config_path();
+    let before=optional_bytes(&path)?;
+    let raw=std::str::from_utf8(before.as_deref().unwrap_or_default()).map_err(|_|"config.ini không phải UTF-8.")?;
+    let current=read_value(raw,key);
+    let next=transform(&current)?;
+    if next!=current{save_bundle_locked(&path,&[(key.to_owned(),next.clone())],None)?;}
+    Ok(next)
 }
 
 fn optional_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {

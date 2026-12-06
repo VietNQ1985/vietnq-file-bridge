@@ -190,7 +190,7 @@ pub fn change(action: &str, body: &Value) -> Value {
             ensure!(
                 !g.1 && g.0 == 0
                     && !crate::folder_scan::has_active()
-                    && !crate::pdf_renamer::has_active(),
+                    && !crate::pdf_renamer::has_active() && !crate::testing_records::has_active(),
                 "Chờ thao tác đang chạy hoàn tất rồi thử lại"
             );
         }
@@ -229,7 +229,7 @@ pub fn change(action: &str, body: &Value) -> Value {
                 !gate.1
                     && gate.0 == 0
                     && !crate::folder_scan::has_active()
-                    && !crate::pdf_renamer::has_active(),
+                    && !crate::pdf_renamer::has_active() && !crate::testing_records::has_active(),
                 "Chờ thao tác đang chạy hoàn tất rồi thử lại"
             );
             Command::new(copy)

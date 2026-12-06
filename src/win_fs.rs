@@ -331,36 +331,50 @@ pub fn browse_dialog(pick_folder: bool) -> String {
     .unwrap_or_default()
 }
 
-pub fn browse_pdf_files() -> Vec<String> {
-    let _guard = PICKER_LOCK.lock();
+pub fn browse_pdf_files() -> Result<Vec<String>,String> {
+    browse_document_files(false)
+}
+pub fn browse_excel_files() -> Vec<String> {
+    browse_document_files(true).unwrap_or_default()
+}
+fn browse_document_files(excel: bool) -> Result<Vec<String>,String> {
+    let _guard = PICKER_LOCK.try_lock().ok_or("Đã có hộp chọn file/thư mục đang mở. Hoàn tất hoặc hủy hộp đó trước.")?;
     let owner = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as usize };
     std::thread::spawn(move || unsafe {
-        use windows::Win32::UI::Shell::{FOS_ALLOWMULTISELECT, FOS_FILEMUSTEXIST};
+        use windows::Win32::UI::Shell::{FOS_ALLOWMULTISELECT,FOS_FILEMUSTEXIST,FOS_STRICTFILETYPES};
         use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-        let com_ok = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let result = (|| -> Option<Vec<String>> {
-            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-            dialog.SetOptions(dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST).ok()?;
-            let title = to_wide("Chọn file PDF (Ctrl / Shift để chọn nhiều file)");
-            dialog.SetTitle(PCWSTR(title.as_ptr())).ok()?;
-            let label = to_wide("PDF (*.pdf)");
-            let pattern = to_wide("*.pdf");
-            dialog.SetFileTypes(&[COMDLG_FILTERSPEC {pszName: PCWSTR(label.as_ptr()), pszSpec: PCWSTR(pattern.as_ptr())}]).ok()?;
-            show_picker(&dialog, owner).ok()?;
-            let items = dialog.GetResults().ok()?;
-            let mut paths = Vec::new();
-            for index in 0..items.GetCount().ok()? {
-                let item = items.GetItemAt(index).ok()?;
-                let raw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-                if let Ok(path) = raw.to_string() { paths.push(path); }
+        CoInitializeEx(None,COINIT_APARTMENTTHREADED).ok().map_err(|e|e.to_string())?;
+        let result=(|| -> windows::core::Result<Vec<String>> {
+            let dialog:IFileOpenDialog=CoCreateInstance(&FileOpenDialog,None,CLSCTX_INPROC_SERVER)?;
+            dialog.SetOptions(dialog.GetOptions()?|FOS_FORCEFILESYSTEM|FOS_ALLOWMULTISELECT|FOS_FILEMUSTEXIST|FOS_STRICTFILETYPES)?;
+            // PDF and Excel remember their own folder instead of inheriting an unrelated network folder picker.
+            let context=windows::core::GUID::from_u128(if excel{0x4a8d4425_52dc_4877_a571_42a44b1e1001}else{0x4a8d4425_52dc_4877_a571_42a44b1e1002});
+            dialog.SetClientGuid(&context)?;
+            let title=to_wide(if excel{"Chọn workbook Excel (Ctrl / Shift để chọn nhiều)"}else{"Chọn nhiều PDF · Ctrl / Shift để chọn file"});
+            dialog.SetTitle(PCWSTR(title.as_ptr()))?;
+            let label=to_wide(if excel{"Excel (*.xlsx)"}else{"PDF (*.pdf)"});
+            let pattern=to_wide(if excel{"*.xlsx"}else{"*.pdf"});
+            dialog.SetFileTypes(&[COMDLG_FILTERSPEC{pszName:PCWSTR(label.as_ptr()),pszSpec:PCWSTR(pattern.as_ptr())}])?;
+            show_picker(&dialog,owner)?;
+            let items=dialog.GetResults()?;
+            let mut paths=Vec::with_capacity(items.GetCount()? as usize);
+            for index in 0..items.GetCount()?{
+                let raw=items.GetItemAt(index)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+                let name=raw.to_string();
                 windows::Win32::System::Com::CoTaskMemFree(Some(raw.0 as *const _));
+                paths.push(name?);
             }
-            Some(paths)
-        })().unwrap_or_default();
-        if com_ok { CoUninitialize(); }
-        result
-    }).join().unwrap_or_default()
+            Ok(paths)
+        })();
+        CoUninitialize();
+        match result{
+            Ok(paths)=>Ok(paths),
+            Err(error) if error.code().0 as u32==0x800704c7=>Ok(Vec::new()),
+            Err(error)=>Err(format!("Không mở/đọc được hộp chọn file: {error}")),
+        }
+    }).join().map_err(|_|"Hộp chọn file kết thúc bất thường.".to_owned())?
 }
+
 
 pub fn is_autostart_enabled() -> bool {
     unsafe {

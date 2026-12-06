@@ -6,6 +6,63 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.14.1] — 2026-12-06
+
+- Sửa hướng dẫn Công cụ File theo trạng thái thực tế: EXE/Bridge đang kết nối tạo .lnk thật; web độc lập dùng .url và quyền ghi của trình duyệt.
+- Báo rõ phải chọn file nguồn khi dùng chế độ tạo shortcut; Source Folder dùng cho copy.
+- Kiểm tra tạo/đọc lại shortcut Windows, đường dẫn tiếng Việt và bỏ qua file đã tồn tại khi chưa bật ghi đè.
+
+## [v4.14.0] — 2026-12-06
+
+- Thêm Quản lý mẫu trong Excel–PDF/PDF hồ sơ: tạo, nhân bản, bật/tắt, sắp xếp ưu tiên và sửa quy tắc bằng các ô cấu hình hoặc JSON. Thêm mẫu trong phạm vi bộ đọc được hỗ trợ không cần sửa code/cập nhật EXE.
+- Đưa ICP/Fat sang cùng định dạng config với mẫu mới. Cấu hình sheet, vùng mã mẫu, biểu thức mã, chỉ tiêu nằm dọc/ngang, cột/dòng kết quả số hoặc định tính, vùng in dự phòng và mẫu tên PDF.
+- PDF có sẵn dùng dấu hiệu nhận diện, regex dòng kết quả và nguồn chữ (bố cục bảng/chữ PDF gốc/cả hai). Hiện chữ trích xuất để kiểm tra quy tắc.
+- Gemini đọc file mẫu và prompt để tạo/sửa bản nháp config. Chạy thử xem tên/mã/chỉ tiêu/vùng in rồi lưu; không tự ghi đè config đang dùng. Hủy hoặc lỗi key/quota vẫn giữ bản nháp và cho chỉnh thủ công.
+- Mẫu đã lưu được ưu tiên và tự dùng lại khi mở EXE. Config/prompt được lưu trong config.ini, có xuất/nhập JSON riêng và đi theo file xuất/nhập cấu hình toàn ứng dụng. Chặn ghi đè khi một cửa sổ khác đã sửa config.
+- Giữ bộ cài Lite, EXE Desktop, OCR v13 và extension Chrome/Edge/Arito; không thêm Python.
+
+## [v4.13.1] — 2026-12-06
+
+- Sửa thứ tự ưu tiên trong Excel–PDF/PDF hồ sơ: khi mẫu ICP/Fat đã nhận diện đủ, giữ tên, mã mẫu, chỉ tiêu, sheet và vùng in theo bộ đọc mẫu; không gọi Gemini để viết lại kết quả đã có.
+- Gemini tiếp tục hỗ trợ hồ sơ chưa nhận diện đủ. Gợi ý bổ sung phải giữ chỉ tiêu và quy cách tên của mẫu đã nhận diện; lỗi vẫn quay về kết quả trên máy.
+- Hiện rõ “Tên: mẫu ICP/Fat” và lý do không cần gọi Gemini khi đã có kết quả chuẩn. Nút Đọc lại áp dụng cùng thứ tự ưu tiên.
+- Đối chiếu lại cả hai Excel và hai PDF tham chiếu khi bật Gemini; giữ lựa chọn Gemini/prompt của người dùng, cơ chế xuất Excel, extension Arito và bộ cài Lite.
+
+## [v4.13.0] — 2026-12-06
+
+- Thêm lựa chọn Gemini độc lập cho BCKQ, Excel → PDF và PDF hồ sơ. Prompt riêng trong Cấu hình → Gemini / OCR; giữ API key/model chung và nhớ thiết lập sau khi mở lại.
+- Tự đọc Print Area của từng sheet, kể cả nhiều khung in. Chưa đặt vùng in thì dùng mẫu ICP/Fat hoặc gợi ý theo vùng dữ liệu; vẫn sửa được sheet, vùng in và tên trước khi lưu.
+- Gemini gợi ý sheet/tên từ giá trị đã lưu trong Excel hoặc nội dung/ảnh PDF. Vùng in đã lưu của Excel được giữ ưu tiên. Thêm nút Đọc lại và gợi ý tên cho file đang xem.
+- Thiếu key, hết quota, timeout, lỗi mạng, JSON sai hoặc gợi ý không chắc chắn thì tự giữ kết quả đọc trên máy. Hiện rõ nguồn vùng in, nguồn tên và lý do dự phòng. Hủy xử lý không nhận kết quả muộn.
+- Không chấp nhận mã mẫu AI tự bịa hoặc bỏ sót mã đã nhận diện. Tên và PDF luôn được xem trước trước khi anh lưu; giữ nguyên workbook/PDF nguồn đến bước lưu đã chọn.
+- Cấu hình xuất/nhập có cả prompt và lựa chọn Gemini. Cache BCKQ tách theo prompt; đổi prompt sẽ không lấy nhầm kết quả cũ. Bộ cài Lite tiếp tục dùng Rust, không có Python; thiếu WebView2 thì tự tải cài.
+
+## [v4.12.1] — 2026-12-05
+
+- Thiết kế lại Excel–PDF: danh sách file gọn bên trái, thiết lập riêng cho file đang xem, khung PDF rộng bên phải. Thư mục đích và nút lưu luôn hiện ở cỡ cửa sổ máy tính thông dụng.
+- Tự tạo bản xem trước cho Excel mẫu đầu tiên; bấm file khác để xem. Thêm zoom 100–300%, vừa trang/vừa chiều ngang, nhập số trang, mở rộng và mở PDF bằng ứng dụng Windows.
+- Bỏ kết quả xem cũ khi sửa vùng in hoặc chuyển file. Dừng xuất/đọc Excel không tự khởi chạy lại sau khi đã hủy.
+- Báo từng lỗi khi lưu/đổi tên một phần, cho sửa và thử lại. Không ghi đè file đã có. Hoàn tác chỉ cập nhật các PDF thực sự được khôi phục trong lượt gần nhất.
+- Cho xuất sheet/vùng in tự chọn, nhận đuôi PDF viết hoa và lưu tiếp bản sao vào thư mục khác.
+
+## [v4.12.0] — 2026-12-05
+
+- Ký điện tử và nối PDF dùng hộp chọn nhiều file. Nạp danh sách một lần, loại trùng và giữ thứ tự, báo thời gian nạp. Chặn mở chồng hộp chọn và không tự hết thời gian chờ khi người dùng còn chọn file.
+- Chỉ tải chứng thư khi mở mục ký, dùng lại kết quả trong một phút và cho phép làm mới thủ công.
+
+- Tách Đổi tên PDF BCKQ và Đổi tên (Excel–PDF) thành hai mục riêng trong Công cụ PDF.
+- Thêm cài đặt ẩn/hiện tám chức năng theo nhu cầu bộ phận. Cấu hình và Hướng dẫn luôn truy cập được.
+- Lưu lựa chọn, màn hình, tab con và trạng thái thanh bên vào config.ini. EXE và trình duyệt khôi phục màn hình cuối khi mở lại.
+- Sao lưu và nhập cấu hình kèm lựa chọn chức năng hiển thị. Điều hướng bằng phím tắt tuân theo lựa chọn đã lưu.
+
+## [v4.11.0] — 2026-12-05
+
+- Tách Báo cáo kết quả và Biên bản thử nghiệm. Thu gọn cài đặt OCR và trường nhận diện, mở rộng bảng tên và khung PDF.
+- Thêm xuất workbook XLSX thành PDF bằng Microsoft Excel trên máy. Chọn sheet, vùng in, sửa tên, xem trước và chọn thư mục lưu.
+- Nhận diện hai mẫu hồ sơ ICP-MS FOOD và Fat_print. Đặt tên theo mã mẫu và các chỉ tiêu có kết quả.
+- Đọc biên bản PDF theo vị trí bảng để gợi ý tên. Đổi tên nhiều PDF và hoàn tác cùng một lượt.
+- Bản sao dùng để in giữ giá trị đã lưu trong Excel, định dạng và hình ảnh. Hiện cảnh báo ô lỗi trong dữ liệu nguồn. Chặn ghi đè file đã có.
+
 ## [v4.10.0] — 2026-12-05
 
 - Xem bản phát hành GitHub và changelog trong thanh bên. Người dùng chọn thời điểm cập nhật.

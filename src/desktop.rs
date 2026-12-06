@@ -42,6 +42,7 @@ pub enum View {
     Tool,
     Sign,
     Merge,
+    Records,
 }
 impl View {
     pub fn parse(value: &str) -> Result<Self, String> {
@@ -55,6 +56,7 @@ impl View {
             "tool" => Ok(Self::Tool),
             "sign" => Ok(Self::Sign),
             "merge" => Ok(Self::Merge),
+            "records" => Ok(Self::Records),
             _ => Err("Màn hình EXE không hợp lệ.".into()),
         }
     }
@@ -69,6 +71,7 @@ impl View {
             Self::Tool,
             Self::Sign,
             Self::Merge,
+            Self::Records,
         ]
         .get(value)
         .copied()
@@ -76,20 +79,22 @@ impl View {
     }
     fn query(self) -> &'static str {
         match self {
-            Self::Current | Self::Rename => "?tab=rename",
-            Self::Search => "",
+            Self::Current => "",
+            Self::Rename => "?tab=rename",
+            Self::Records => "?tab=records",
+            Self::Search => "?tab=search",
             Self::Settings => "?tab=settings",
             Self::Extension => "?tab=settings&sub=ext",
             Self::M1a => "?tab=m1a&sync=1",
             Self::Tool => "?tab=tool",
-            Self::Sign => "?tab=esign",
-            Self::Merge => "?tab=esign",
+            Self::Sign => "?tab=sign",
+            Self::Merge => "?tab=merge",
         }
     }
     fn script(self) -> String {
         let tab = match self {
             Self::Current => return String::new(),
-            Self::Rename | Self::Sign | Self::Merge => "esign",
+            Self::Rename | Self::Sign | Self::Merge | Self::Records => "esign",
             Self::Search => "search",
             Self::Settings | Self::Extension => "settings",
             Self::M1a => "m1a",
@@ -99,6 +104,7 @@ impl View {
             format!("document.querySelector('.tab-btn[data-tab=\"{tab}\"]')?.click();");
         let sub = match self {
             Self::Rename => Some("rename"),
+            Self::Records => Some("records"),
             Self::Merge => Some("merge"),
             Self::Sign => Some("sign"),
             _ => None,
@@ -292,11 +298,7 @@ pub fn show(view: View) {
                 hwnd,
                 controller: None,
                 webview: None,
-                pending: if view == View::Current {
-                    View::Rename
-                } else {
-                    view
-                },
+                pending: view,
             })
         });
         let _ = ShowWindow(hwnd, SW_SHOWMAXIMIZED);

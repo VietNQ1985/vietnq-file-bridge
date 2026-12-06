@@ -1,7 +1,7 @@
 /* Local configuration transfer and diagnostics; no external requests here. */
 (() => {
   const $ = id => document.getElementById(id);
-  let rules = null, health = null, importConfig = null, diagnostics = null, loadVersion = 0;
+  let rules = null, health = null, importConfig = null, diagnostics = null, loadVersion = 0, documentAi = null;
   async function api(path, body) {
     const response = await bridgeFetch(path, body === undefined ? {} : {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
@@ -21,6 +21,7 @@
       !health?.hasKey ? 'Chưa có API key: sẽ dùng chữ PDF/OCR máy.' :
       health.cooldownSeconds ? `Gemini tạm nghỉ ${health.cooldownSeconds}s; dùng OCR máy. ${health.reason || ''}` :
       `Gemini: ${health.model} · gửi ảnh trang cần đọc tới Google; lỗi → OCR máy.`;
+    $('renUseGemini').checked=provider!=='local';
     $('renOcrStatus').textContent = message;
     $('renOcrStatus').title = message;
   }
@@ -40,11 +41,17 @@
     $('sdOcrTimeout').value = rules.gemini_timeout_secs || 25;
     $('sdOcrMaxPages').value = rules.gemini_max_pages || 3;
     $('sdOcrCache').checked = rules.ocr_cache_enabled !== false;
-    await loadHealth();
+    await loadDocumentAi();await loadHealth();
   }
+  function syncDocumentAi(){if(!documentAi)return;for(const [kind,box,prompt,menu] of [['excel','sdExcelGemini','sdExcelPrompt','recordExcelGemini'],['recordPdf','sdRecordPdfGemini','sdRecordPdfPrompt','recordPdfGemini']]){$(box).checked=documentAi[kind].enabled;$(menu).checked=documentAi[kind].enabled;$(prompt).value=documentAi[kind].prompt;}$('sdReportPrompt').value=documentAi.reportPrompt;}
+  async function loadDocumentAi(){documentAi=(await api('/api/document-ai')).documentAi;syncDocumentAi();}
+  async function toggleDocumentAi(kind,id){const box=$(id),before=!box.checked;box.disabled=true;try{documentAi=(await api('/api/document-ai',{[kind]:{enabled:box.checked}})).documentAi;syncDocumentAi();}catch(e){box.checked=before;$('documentAiStatus').textContent=e.message;}finally{box.disabled=false;}}
+  for(const [id,kind]of [['recordExcelGemini','excel'],['recordPdfGemini','recordPdf']])$(id).onchange=()=>toggleDocumentAi(kind,id);
+  $('recordAiSettings').onclick=()=>openSettingsDialog('ocr');
+  $('renUseGemini').onchange=async()=>{const box=$('renUseGemini'),provider=box.checked?'gemini':'local',before=$('renOcrProvider').value;box.disabled=true;try{await api('/api/settings',{pdfOcr:{ocr_provider:provider}});$('renOcrProvider').value=provider;$('sdOcrProvider').value=provider;updateRenameStatus();}catch(e){$('renOcrProvider').value=before;updateRenameStatus();$('renOcrStatus').textContent=e.message;}finally{box.disabled=false;}};
   function settingsPatch() {
     if (!rules) return {};
-    return {pdfOcr:{ocr_provider:$('sdOcrProvider').value,
+    return {documentAi:documentAi?{excel:{enabled:$('sdExcelGemini').checked,prompt:$('sdExcelPrompt').value},recordPdf:{enabled:$('sdRecordPdfGemini').checked,prompt:$('sdRecordPdfPrompt').value},reportPrompt:$('sdReportPrompt').value}:undefined,pdfOcr:{ocr_provider:$('sdOcrProvider').value,
       gemini_timeout_secs:Number($('sdOcrTimeout').value),gemini_max_pages:Number($('sdOcrMaxPages').value),ocr_cache_enabled:$('sdOcrCache').checked}};
   }
   function uiPreferences() {
@@ -125,9 +132,9 @@
   $('renOcrProvider').addEventListener('change',updateRenameStatus);
   $('renOcrSettings').onclick = () => openSettingsDialog('ocr');
   document.querySelector('[data-sdtab="backup"]').addEventListener('click',() => loadDiagnostics().catch(error => $('diagStatus').textContent = error.message));
-  window.addEventListener('tentamus-config-changed',() => loadHealth().catch(error => $('sdOcrHealth').textContent = error.message));
+  window.addEventListener('tentamus-config-changed',() => loadOcr().catch(error => $('sdOcrHealth').textContent = error.message));
   window.addEventListener('tentamus-rules-saved',() => loadOcr().catch(error => $('sdOcrHealth').textContent = error.message));
   window.addEventListener('tentamus-gemini-changed',() => loadHealth().catch(error => $('sdOcrHealth').textContent = error.message));
   globalThis.TentamusPreferences = {loadOcr,settingsPatch,updateRenameStatus};
-  loadOcr().catch(error => $('sdOcrHealth').textContent = error.message);
+  globalThis.TentamusPreferences.ready=loadOcr().catch(error => $('sdOcrHealth').textContent = error.message);
 })();
