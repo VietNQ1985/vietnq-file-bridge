@@ -3,7 +3,7 @@ const {chromium}=require(process.argv[2]),output=process.argv[3],app=process.arg
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 (async()=>{
  const ping=await(await fetch(base+'/api/ping')).json();
- assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.16.0');
+ assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.16.1');
  const root=path.join(output,'shortcut-fixtures'),sourceDir=path.join(root,'Nguồn có dấu'),otherDir=path.join(root,'Nguồn khác');
  const folders=['SAMPLE-A','SAMPLE-B'],template=path.join(root,'TEMPLATE','SG-LSG-HL');
  for(const d of [sourceDir,otherDir,template,...folders.map(f=>path.join(root,f,'SG-LSG-HL'))])fs.mkdirSync(d,{recursive:true});

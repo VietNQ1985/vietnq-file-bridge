@@ -6,6 +6,16 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.16.1] — 2026-12-06
+
+### 🛠 Sửa lỗi & Tối ưu tab Xem quan trắc gốc (ISO/IEC 17025)
+- **Sửa hiển thị dung lượng `undefined KB`:** Đồng bộ tên trường JSON `sizeKB` và `totalSizeKB` giữa [src/raw_observations.rs](src/raw_observations.rs) và [assets/raw_obs.js](assets/raw_obs.js) trong bảng danh sách, chip thư mục nguồn, khung metadata và file CSV/In biên bản.
+- **Sửa lỗi chặn cửa sổ In biên bản trong WebView2:** Thay `window.open()` (bị WebView2 chặn popup) bằng hộp thoại xem trước nội bộ `#roPrintDialog` kèm nút **🖨 In / Lưu PDF**, **💾 Tải HTML**, và đóng hộp thoại an toàn.
+- **Tối ưu bố cục & không gian xem trước trên màn hình nhỏ:** Chuyển `#tab-rawobs` sang cuộn dọc thông minh với chiều cao tối thiểu vùng bảng/xem trước `>= 440px`, bổ sung nút **📊 Thu gọn tổng hợp** và **⤢ Phóng rộng** khung xem trước.
+- **Tăng tốc xử lý `.lnk` trỏ ổ mạng offline:** Bổ sung `fast_path_exists`/`fast_path_is_file` kết hợp `netprobe` và cờ `SLR_NOSEARCH | SLR_NOTRACK` trong [src/win_fs.rs](src/win_fs.rs), tránh chờ Windows tìm kiếm ~24 giây khi gặp shortcut hỏng.
+
+---
+
 ## [v4.16.0] — 2026-12-06
 
 ### 🎧 Nhóm chức năng CS & 🛡 Nhóm QA (Phân quyền giao diện theo bộ phận)

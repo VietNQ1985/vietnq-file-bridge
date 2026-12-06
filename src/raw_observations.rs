@@ -77,6 +77,7 @@ pub struct RawObsFileItem {
     pub ext: String,
     pub ext_group: String,
     pub size_bytes: u64,
+    #[serde(rename = "sizeKB")]
     pub size_kb: f64,
     pub modified_ms: i64,
     pub modified: String,
@@ -103,6 +104,7 @@ struct SourceScanSummary {
     status: String,
     error: Option<String>,
     matched_count: usize,
+    #[serde(rename = "totalSizeKB")]
     total_size_kb: f64,
     scanned_files: usize,
     scanned_dirs: usize,
@@ -418,7 +420,7 @@ fn build_file_item(
     if is_lnk && !token.is_cancelled() {
         let _io = token.io_guard();
         resolved_path = win_fs::resolve_lnk_target(full_path);
-        if resolved_path.is_empty() || !Path::new(&resolved_path).is_file() {
+        if resolved_path.is_empty() || !win_fs::fast_path_is_file(Path::new(&resolved_path)) {
             broken_link = true;
         }
         if !resolved_path.is_empty() {
@@ -1310,6 +1312,8 @@ mod tests {
         // Should match 4 files (f_other 26-000006-010 must be excluded in sample_id mode)
         assert_eq!(items.len(), 4);
         assert!(!items.iter().any(|i| i.name.contains("010_other")));
+        assert!(serde_json::to_value(&items[0]).unwrap()["sizeKB"].is_number());
+        assert!(summary["bySource"][0]["totalSizeKB"].is_number());
 
         assert_eq!(summary["totalFiles"], 4);
         assert_eq!(summary["sourcesTotal"], 3);

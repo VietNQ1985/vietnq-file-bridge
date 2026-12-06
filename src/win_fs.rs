@@ -78,6 +78,24 @@ pub fn list_files_fast(dir: &Path, recursive: bool) -> Vec<ListedFile> {
     crate::folder_scan::list_sync(dir, recursive)
 }
 
+pub fn fast_path_exists(p: &Path) -> bool {
+    if let Some(server) = crate::rustyfiles::netprobe::server_of(p) {
+        if !crate::rustyfiles::netprobe::answers(&server) {
+            return false;
+        }
+    }
+    p.exists()
+}
+
+pub fn fast_path_is_file(p: &Path) -> bool {
+    if let Some(server) = crate::rustyfiles::netprobe::server_of(p) {
+        if !crate::rustyfiles::netprobe::answers(&server) {
+            return false;
+        }
+    }
+    p.is_file()
+}
+
 /// Resolves a `.lnk` shortcut using Unicode COM IShellLinkW + IPersistFile
 /// with 4-level fallback (standard GetPath, SLGP_RAWPATH, drive-letter remapping Z:\ -> Y:\, common root anchor, SLR_NO_UI).
 pub fn resolve_lnk_target(lnk_path: &Path) -> String {
@@ -93,7 +111,7 @@ pub fn resolve_lnk_target(lnk_path: &Path) -> String {
             let mut fd = WIN32_FIND_DATAW::default();
             let _ = link.GetPath(&mut buf, &mut fd, 0);
             let target = from_wide_slice(&buf);
-            if !target.is_empty() && Path::new(&target).exists() {
+            if !target.is_empty() && fast_path_exists(Path::new(&target)) {
                 return Some(target);
             }
 
@@ -101,7 +119,7 @@ pub fn resolve_lnk_target(lnk_path: &Path) -> String {
             buf.fill(0);
             let _ = link.GetPath(&mut buf, &mut fd, 4);
             let raw = from_wide_slice(&buf);
-            if !raw.is_empty() && Path::new(&raw).exists() {
+            if !raw.is_empty() && fast_path_exists(Path::new(&raw)) {
                 return Some(raw);
             }
 
@@ -115,7 +133,7 @@ pub fn resolve_lnk_target(lnk_path: &Path) -> String {
                 && lnk_str.as_bytes()[1] == b':'
             {
                 let remapped = format!("{}{}", &lnk_str[..2], &candidate[2..]);
-                if Path::new(&remapped).exists() {
+                if fast_path_exists(Path::new(&remapped)) {
                     return Some(remapped);
                 }
             }
@@ -128,19 +146,22 @@ pub fn resolve_lnk_target(lnk_path: &Path) -> String {
                     let cand_lower = candidate.to_lowercase();
                     if let Some(idx) = cand_lower.find(&anchor) {
                         let remapped2 = format!("{}{}", parts[0], &candidate[idx..]);
-                        if Path::new(&remapped2).exists() {
+                        if fast_path_exists(Path::new(&remapped2)) {
                             return Some(remapped2);
                         }
                     }
                 }
             }
 
-            // Fallback 4: Silent Shell Resolve (SLR_NO_UI = 1 | SLR_NOUPDATE = 8)
-            if link.Resolve(HWND::default(), 1 | 8).is_ok() {
+            // Fallback 4: Silent Shell Resolve (SLR_NO_UI=1 | SLR_NOUPDATE=8 | SLR_NOSEARCH=16 | SLR_NOTRACK=32)
+            let net_silent = !candidate.is_empty()
+                && crate::rustyfiles::netprobe::server_of(Path::new(&candidate))
+                    .is_some_and(|srv| !crate::rustyfiles::netprobe::answers(&srv));
+            if !net_silent && link.Resolve(HWND::default(), 1 | 8 | 16 | 32).is_ok() {
                 buf.fill(0);
                 let _ = link.GetPath(&mut buf, &mut fd, 0);
                 let resolved = from_wide_slice(&buf);
-                if !resolved.is_empty() && Path::new(&resolved).exists() {
+                if !resolved.is_empty() && fast_path_exists(Path::new(&resolved)) {
                     return Some(resolved);
                 }
             }
@@ -156,9 +177,9 @@ pub fn resolve_lnk_target(lnk_path: &Path) -> String {
 
 pub fn resolve_actual_path(path_str: &str) -> PathBuf {
     let p = PathBuf::from(path_str.trim());
-    if path_str.to_ascii_lowercase().ends_with(".lnk") && p.exists() {
+    if path_str.to_ascii_lowercase().ends_with(".lnk") && fast_path_exists(&p) {
         let target = resolve_lnk_target(&p);
-        if !target.is_empty() && Path::new(&target).exists() {
+        if !target.is_empty() && fast_path_exists(Path::new(&target)) {
             return PathBuf::from(target);
         }
     }

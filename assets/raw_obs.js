@@ -191,22 +191,29 @@
 
   function renderSummary() {
     const wrap = el('roSummaryWrap');
+    const tBtn = el('roToggleSummaryBtn');
     if (!summary) {
       wrap.hidden = true;
+      if (tBtn) tBtn.hidden = true;
       return;
     }
     wrap.hidden = false;
+    if (tBtn) {
+      tBtn.hidden = false;
+      tBtn.textContent = '📊 Thu gọn tổng hợp';
+    }
     const flags = summary.qaFlags || {};
     const totalWarnings = (flags.brokenLinks || 0) + (flags.emptyFiles || 0) + (flags.draftSuspects || 0) +
       (flags.duplicateNames || 0) + (flags.modifiedAfterCreate || 0);
     const qList = Array.isArray(summary.byQuery) ? summary.byQuery : [];
     const matchedQueries = qList.filter(q => q.count > 0).length;
+    const totalKB = summary.totalSizeKB ?? summary.totalSizeKb ?? 0;
 
     el('roKpiFiles').textContent = String(summary.totalFiles ?? items.length);
     el('roKpiFilesSub').textContent = `Quét ${summary.scannedFiles ?? 0} file / ${summary.elapsedMs ?? 0} ms`;
 
-    const mb = ((summary.totalSizeKB || 0) / 1024).toFixed(2);
-    el('roKpiSize').textContent = `${summary.totalSizeKB ?? 0} KB`;
+    const mb = (totalKB / 1024).toFixed(2);
+    el('roKpiSize').textContent = `${totalKB} KB`;
     el('roKpiSizeSub').textContent = `≈ ${mb} MB tổng dung lượng`;
 
     el('roKpiSources').textContent = `${summary.sourcesOnline ?? 0}/${summary.sourcesTotal ?? 0} Online`;
@@ -236,9 +243,10 @@
       const isOff = s.status !== 'online';
       btn.className = 'ro-chip' + (isOff ? ' offline' : '') + (el('roFilterSource').value === s.sourceId ? ' active' : '');
       btn.title = isOff ? (s.error || 'Không truy cập được') : `${s.path} · ${s.scannedFiles} file đã quét`;
+      const srcKB = s.totalSizeKB ?? s.totalSizeKb ?? 0;
       btn.textContent = isOff
         ? `⚠ ${s.label}: Offline`
-        : `${s.label}: ${s.matchedCount} (${s.totalSizeKB} KB)` + (s.truncated ? ' [Giới hạn]' : '');
+        : `${s.label}: ${s.matchedCount} (${srcKB} KB)` + (s.truncated ? ' [Giới hạn]' : '');
       btn.onclick = () => {
         if (isOff) { setStatus(s.error || `Không mở được ${s.path}`, true); return; }
         el('roFilterSource').value = el('roFilterSource').value === s.sourceId ? '' : s.sourceId;
@@ -368,7 +376,7 @@
           <div class="ro-rel-path">${esc(item.sourceLabel)} › ${esc(item.relPath)}</div>
           <div style="margin-top:2px"><span class="ro-pill cat">${esc(CATEGORY_LABELS[item.isoCategory] || item.isoCategory)}</span><span class="ro-pill ext">${esc(item.ext ? item.ext.toUpperCase() : 'FILE')}</span>${item.isLnk ? '<span class="ro-pill flag-info">.lnk</span>' : ''}</div>
         </td>
-        <td>${item.sizeKB} KB</td>
+        <td>${item.sizeKB ?? item.sizeKb ?? 0} KB</td>
         <td style="white-space:nowrap"><div>Sửa: ${esc(item.modified)}</div><div style="color:#62786c;font-size:11px">Tạo: ${esc(item.created)}</div></td>
         <td>${flagsHtml}</td>
         <td>${hashHtml}</td>
@@ -430,7 +438,7 @@
       <div><b>Nguồn:</b> ${esc(item.sourceLabel)} (${esc(CATEGORY_LABELS[item.isoCategory] || item.isoCategory)})</div>
       <div><b>Khớp truy vấn:</b> ${esc((item.matchedQueries || []).join(', ') || '—')} (${esc(item.matchIn)})</div>
       <div><b>Tạo lúc:</b> ${esc(item.created)} · <b>Sửa lúc:</b> ${esc(item.modified)}</div>
-      <div><b>Thuộc tính:</b> ${item.sizeKB} KB · ${item.readonly ? 'Chỉ đọc (NTFS)' : 'Ghi chú chỉ đọc'} · <b>SHA-256:</b> ${hInfo?.sha256 ? esc(hInfo.sha256.slice(0, 16) + '…') : 'Chưa tính'}</div>
+      <div><b>Thuộc tính:</b> ${item.sizeKB ?? item.sizeKb ?? 0} KB · ${item.readonly ? 'Chỉ đọc (NTFS)' : 'Ghi chú chỉ đọc'} · <b>SHA-256:</b> ${hInfo?.sha256 ? esc(hInfo.sha256.slice(0, 16) + '…') : 'Chưa tính'}</div>
       <div style="grid-column:1/-1;word-break:break-all"><b>Đường dẫn gốc:</b> ${esc(item.isLnk && item.resolvedPath ? item.resolvedPath : item.path)}</div>
     `;
     el('roQaNoteInput').value = qaNotes[item.path] || '';
@@ -643,7 +651,7 @@
       i.sourceLabel,
       CATEGORY_LABELS[i.isoCategory] || i.isoCategory,
       i.ext,
-      i.sizeKB,
+      i.sizeKB ?? i.sizeKb ?? 0,
       i.created,
       i.modified,
       (i.qaFlags || []).map(f => QA_FLAG_META[f]?.label || f).join('; '),
@@ -662,15 +670,15 @@
     setStatus(`Đã xuất CSV kiểm kê (${filteredItems.length} dòng).`);
   }
 
+  let lastPrintHtml = '';
+
   function printRegister() {
     if (!summary) return;
-    const win = window.open('', '_blank', 'width=1100,height=800');
-    if (!win) { setStatus('Trình duyệt đã chặn cửa sổ in.', true); return; }
     const srcRows = (summary.bySource || []).map(s => `
       <tr>
         <td>${esc(s.label)}</td><td>${esc(CATEGORY_LABELS[s.category] || s.category)}</td>
         <td><code>${esc(s.path)}</code></td><td>${s.status === 'online' ? 'Online' : 'OFFLINE'}</td>
-        <td>${s.matchedCount}</td><td>${s.totalSizeKB} KB</td>
+        <td>${s.matchedCount}</td><td>${s.totalSizeKB ?? s.totalSizeKb ?? 0} KB</td>
       </tr>`).join('');
     const fileRows = filteredItems.map((i, idx) => `
       <tr>
@@ -678,13 +686,13 @@
         <td><b>${esc(i.name)}</b><br><small>${esc(i.relPath)}</small></td>
         <td>${esc(i.sourceLabel)}</td>
         <td>${esc((i.matchedQueries || []).join(', '))}</td>
-        <td>${i.sizeKB} KB</td>
+        <td>${i.sizeKB ?? i.sizeKb ?? 0} KB</td>
         <td>${esc(i.modified)}</td>
         <td>${esc((i.qaFlags || []).map(f => QA_FLAG_META[f]?.label || f).join('; ') || 'Hợp lệ')}</td>
         <td><code>${esc(hashes.get(i.path)?.sha256 || 'Chưa tính')}</code></td>
         <td>${esc(qaNotes[i.path] || '')}</td>
       </tr>`).join('');
-    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Biên bản Kiểm kê Hồ sơ Quan trắc Gốc (ISO/IEC 17025 §7.5)</title>
+    const docHtml = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Biên bản Kiểm kê Hồ sơ Quan trắc Gốc (ISO/IEC 17025 §7.5)</title>
       <style>
         body{font:12px/1.45 'Segoe UI',sans-serif;color:#111;margin:20px}
         h1{font-size:17px;margin:0 0 4px;color:#145735} h2{font-size:13px;margin:14px 0 6px;color:#145735}
@@ -693,19 +701,16 @@
         th,td{border:1px solid #bbb;padding:4px 6px;text-align:left;vertical-align:top;word-break:break-word}
         th{background:#eef4f0}
         .sign-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:26px;text-align:center}
-        @media print{body{margin:8mm}.no-print{display:none}}
+        @media print{body{margin:8mm}}
       </style></head><body>
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div>
-          <h1>BIÊN BẢN TRUY XUẤT &amp; KIỂM KÊ HỒ SƠ QUAN TRẮC GỐC (ISO/IEC 17025 §7.5)</h1>
-          <div>Tentamus Vietnam · Tentamus Lab Assistant</div>
-        </div>
-        <button class="no-print" onclick="window.print()">🖨 In / Lưu PDF</button>
+      <div>
+        <h1>BIÊN BẢN TRUY XUẤT &amp; KIỂM KÊ HỒ SƠ QUAN TRẮC GỐC (ISO/IEC 17025 §7.5)</h1>
+        <div>Tentamus Vietnam · Tentamus Lab Assistant</div>
       </div>
       <div class="meta">
         <b>Truy vấn:</b> ${esc(lastQuery)} (Chế độ: ${esc(lastFilterMode)}) ·
         <b>Thời điểm truy xuất:</b> ${esc(summary.checkedAt || '')} ·
-        <b>Tổng file hiển thị / tìm thấy:</b> ${filteredItems.length} / ${summary.totalFiles} (${summary.totalSizeKB} KB) ·
+        <b>Tổng file hiển thị / tìm thấy:</b> ${filteredItems.length} / ${summary.totalFiles} (${summary.totalSizeKB ?? 0} KB) ·
         <b>Nguồn Online:</b> ${summary.sourcesOnline}/${summary.sourcesTotal}
       </div>
       <h2>1. Tình trạng các thư mục nguồn</h2>
@@ -716,8 +721,15 @@
         <div><b>Người lập bảng / Nhân viên CS–Lab</b><br><i>(Ký, ghi rõ họ tên &amp; ngày)</i><br><br><br></div>
         <div><b>Kiểm soát Chất lượng (QA)</b><br><i>(Ký xác nhận toàn vẹn hồ sơ)</i><br><br><br></div>
       </div>
-      </body></html>`);
-    win.document.close();
+      </body></html>`;
+    lastPrintHtml = docHtml;
+    const dlg = el('roPrintDialog');
+    const frame = el('roPrintFrame');
+    if (dlg && frame) {
+      frame.srcdoc = docHtml;
+      dlg.showModal();
+      setStatus('Đã mở bản xem trước Biên bản kiểm kê ISO 17025.');
+    }
   }
 
   function wire() {
@@ -727,6 +739,48 @@
       const p = el('roSourcesPanel');
       p.hidden = !p.hidden;
     };
+    const toggleSumBtn = el('roToggleSummaryBtn');
+    if (toggleSumBtn) {
+      toggleSumBtn.onclick = () => {
+        const w = el('roSummaryWrap');
+        if (!w || !summary) return;
+        w.hidden = !w.hidden;
+        toggleSumBtn.textContent = w.hidden ? '📊 Hiện tổng hợp' : '📊 Thu gọn tổng hợp';
+      };
+    }
+    const wideBtn = el('roWidePreviewBtn');
+    if (wideBtn) {
+      wideBtn.onclick = () => {
+        const wide = el('tab-rawobs')?.classList.toggle('ro-wide-preview');
+        wideBtn.textContent = wide ? '⤡ Hiện danh sách' : '⤢ Phóng rộng';
+      };
+    }
+    const printNowBtn = el('roPrintNowBtn');
+    if (printNowBtn) {
+      printNowBtn.onclick = () => {
+        const frame = el('roPrintFrame');
+        try {
+          frame?.contentWindow?.focus();
+          frame?.contentWindow?.print();
+        } catch (e) { setStatus('Không mở được hộp thoại in: ' + e.message, true); }
+      };
+    }
+    const dlHtmlBtn = el('roDownloadHtmlBtn');
+    if (dlHtmlBtn) {
+      dlHtmlBtn.onclick = () => {
+        if (!lastPrintHtml) return;
+        const url = URL.createObjectURL(new Blob([lastPrintHtml], { type: 'text/html;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `BienBan_QuanTracGoc_ISO17025_${new Date().toISOString().slice(0, 10)}.html`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
+    const printCloseBtn = el('roPrintCloseBtn');
+    if (printCloseBtn) {
+      printCloseBtn.onclick = () => el('roPrintDialog')?.close();
+    }
     el('roAddSourceBtn').onclick = () => {
       sources = collectSourcesFromDom();
       sources.push({ id: '', label: '', path: '', category: 'raw_record', scanMode: 'recursive', enabled: true });

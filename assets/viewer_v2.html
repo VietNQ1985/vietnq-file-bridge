@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.16.0 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.16.1 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -597,7 +597,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.16.0</b></div>
+      <div class="vc-current">Đang dùng <b>v4.16.1</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -609,7 +609,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.16.0</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.16.1</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -748,6 +748,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <p>Truy xuất đa thư mục theo Sample Code / Sample ID · Kiểm tra toàn vẹn · Tổng hợp số lượng · Lưu vết biên bản QA</p>
     </div>
     <div class="ro-head-actions">
+      <button id="roToggleSummaryBtn" type="button" class="btn sm" hidden>📊 Thu gọn tổng hợp</button>
       <button id="roToggleSources" type="button" class="btn sm">📁 Khai báo thư mục nguồn (<span id="roSourcesBadge">0/0 nguồn bật</span>)</button>
     </div>
   </div>
@@ -852,6 +853,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <div class="ro-card-head">
         <strong id="roPreviewTitle">Chưa chọn hồ sơ</strong>
         <div class="row" style="gap:6px">
+          <button id="roWidePreviewBtn" type="button" class="btn sm" title="Phóng rộng khung xem trước / hiện lại danh sách">⤢ Phóng rộng</button>
           <button id="roOpenNativeBtn" type="button" class="btn sm" disabled>↗ Mở ứng dụng</button>
           <button id="roExplorerBtn" type="button" class="btn sm" disabled>📁 Explorer</button>
         </div>
@@ -884,6 +886,18 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </div>
 </section>
+
+<dialog id="roPrintDialog" aria-labelledby="roPrintDlgTitle">
+  <div class="ro-print-dlg-head">
+    <strong id="roPrintDlgTitle">Biên bản Truy xuất &amp; Kiểm kê Hồ sơ Quan trắc Gốc (ISO/IEC 17025 §7.5)</strong>
+    <div class="ro-print-dlg-actions">
+      <button id="roPrintNowBtn" type="button" class="btn sm primary">🖨 In / Lưu PDF</button>
+      <button id="roDownloadHtmlBtn" type="button" class="btn sm">💾 Tải HTML</button>
+      <button id="roPrintCloseBtn" type="button" class="btn sm">✕ Đóng</button>
+    </div>
+  </div>
+  <iframe id="roPrintFrame" title="Xem trước Biên bản kiểm kê ISO 17025"></iframe>
+</dialog>
 
 <!-- ================= TAB: FILE TOOL ================= -->
 <section id="tab-tool" class="panel">
