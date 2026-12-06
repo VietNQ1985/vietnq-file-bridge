@@ -6,6 +6,18 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.0] — 2026-12-06
+
+### ✨ Hộp thoại "Học mẫu mới" 3 bước siêu gọn cho Excel → PDF
+- **Nút ✨ Học mẫu mới & gợi ý tự động ngay khi gặp file Excel lạ:** Nếu file Excel mới thêm vào chưa có mẫu chuẩn nhận diện, app tự động hiện thẻ gợi ý **✨ Học mẫu từ file này** ngay trong cột thiết lập.
+- **Quy trình 3 bước không cần hiểu Regex hay tọa độ ô (`#quickTemplateDlg`, `assets/record_templates.js`):**
+  1. Chọn 1 file Excel mẫu đại diện (hoặc lấy luôn file đang xem).
+  2. Đặt tên mẫu + nhập ví dụ tên PDF muốn xuất (hoặc bấm nhanh 3 mẫu gợi ý sẵn).
+  3. Bấm **✨ Tự học & Kiểm tra trên file mẫu**: AI tự phân tích Excel → tự chạy thử ngay và hiển thị rõ ràng *Tên PDF sẽ lưu*, *Sheet / Vùng in*, *Mã mẫu* và *Chỉ tiêu*.
+- **Tự ưu tiên & tự áp dụng ngay sau khi lưu:** Bấm **💾 Lưu mẫu này & Áp dụng**, mẫu mới tự động lên đầu danh sách ưu tiên và chạy phân tích lại ngay cho file đang mở; các lần sau chạy 100% trên máy không cần AI. Vẫn giữ nguyên mục **⚙ Chỉnh nâng cao (IT/QA)** cho quản trị viên.
+
+---
+
 ## [v4.19.2] — 2026-12-06
 
 ### 🪟 Thanh tiêu đề Custom Titlebar (Cấu hình & Hướng dẫn cạnh nút Minimize)

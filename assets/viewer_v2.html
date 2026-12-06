@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.19.2 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.0 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -577,7 +577,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.19.2</b>
+    <b class="tb-ver">v4.20.0</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -646,7 +646,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.19.2</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.0</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -658,7 +658,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.19.2</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.0</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1313,7 +1313,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div id="pdfsub-records" class="pdf-sub-pane ren-v13" style="display:none">
     <div id="recordPane">
       <div class="record-heading"><div><h2>Excel → PDF · Hồ sơ thử nghiệm</h2><p class="record-hint">1. Thêm file → 2. Kiểm tra bản xem trước và tên → 3. Chọn thư mục, lưu PDF</p></div><div class="record-toolbar"><button type="button" id="recordPickExcel" class="record-primary">+ Thêm Excel…</button><button type="button" id="recordPickPdf">+ Thêm PDF có sẵn…</button><button type="button" id="recordUndo" title="Hoàn tác lượt đổi tên PDF gần nhất; không xóa PDF xuất từ Excel" disabled>Hoàn tác đổi tên</button></div></div>
-      <div class="record-ai-options"><label><input type="checkbox" id="recordExcelGemini"> Gemini cho Excel → PDF</label><label><input type="checkbox" id="recordPdfGemini"> Gemini cho PDF hồ sơ</label><button type="button" id="recordTemplates">Quản lý mẫu…</button><button type="button" id="recordAiSettings">Chỉnh prompt…</button><span>Ưu tiên mẫu đã lưu · Gemini hỗ trợ khi thiếu thông tin</span></div>
+      <div class="record-ai-options"><label><input type="checkbox" id="recordExcelGemini"> Gemini cho Excel → PDF</label><label><input type="checkbox" id="recordPdfGemini"> Gemini cho PDF hồ sơ</label><button type="button" id="recordQuickLearn" class="record-primary">✨ Học mẫu mới</button><button type="button" id="recordTemplates">Quản lý mẫu (nâng cao)…</button><button type="button" id="recordAiSettings">Chỉnh prompt…</button><span>Ưu tiên mẫu đã lưu · Gemini hỗ trợ khi thiếu thông tin</span></div>
       <div class="record-split">
         <aside class="record-sidebar" aria-label="File và thiết lập PDF">
           <div class="record-list-head"><label><input type="checkbox" id="recordSelectAll" disabled> Chọn tất cả</label><span id="recordCount">0 file</span></div>
@@ -1322,7 +1322,12 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
             <div class="record-editor-head"><strong>Thiết lập file đang xem</strong><span id="recordKind"></span></div>
             <div id="recordSheetFields" class="record-fields"><label for="recordSheet">Sheet cần xuất<select id="recordSheet"></select></label><label for="recordRange">Vùng in<input id="recordRange" placeholder="Ví dụ A1:J23" spellcheck="false"></label></div>
             <label class="record-name-label" for="recordName">Tên PDF khi lưu<textarea id="recordName" rows="3" placeholder="Nhập tên PDF.pdf" spellcheck="false"></textarea></label>
-            <p id="recordReadInfo" class="record-source" role="status"></p><button id="recordAnalyze" type="button">Đọc lại và gợi ý tên</button>
+            <p id="recordReadInfo" class="record-source" role="status"></p>
+            <div id="recordUnmatchedBanner" class="record-unmatched-banner" hidden>
+              <span>💡 Chưa có mẫu chuẩn cho file Excel này.</span>
+              <button type="button" id="recordLearnFromCurrent">✨ Học mẫu từ file này</button>
+            </div>
+            <button id="recordAnalyze" type="button">Đọc lại và gợi ý tên</button>
             <p id="recordSource" class="record-source"></p>
             <details id="recordWarning" hidden><summary>Kiểm tra dữ liệu nguồn</summary><p id="recordWarningText"></p></details>
             <button id="recordRebuild" type="button">Tạo lại PDF file này</button>
@@ -1534,6 +1539,62 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
  <details><summary>JSON nâng cao</summary><textarea id="rtJson" rows="15" aria-label="JSON mẫu đang sửa" spellcheck="false"></textarea><button type="button" id="rtApplyJson">Đọc JSON vào các ô trên</button><p class="hint">Config là dữ liệu, không chạy script. Sửa JSON rồi bấm Đọc JSON, Chạy thử hoặc Lưu.</p></details></div>
  <section class="rt-sample"><h3>File mẫu và kết quả chạy thử</h3><label>File Excel hoặc PDF<input id="rtSample" placeholder="Đường dẫn file mẫu…"></label><div class="rt-buttons"><button type="button" id="rtUseCurrent">File đang xem</button><button type="button" id="rtPickExcel">Chọn Excel…</button><button type="button" id="rtPickPdf">Chọn PDF…</button><button type="button" id="rtTest">Chạy thử config</button></div><details><summary>Chữ PDF để kiểm tra quy tắc</summary><pre id="rtExtracted">Chạy thử trên PDF để xem chữ trích xuất.</pre></details><pre id="rtPreview" aria-live="polite">Chạy thử để xem tên, mã mẫu, chỉ tiêu và vùng in trước khi lưu.</pre><label>Prompt / mô tả quy tắc của mẫu<textarea id="rtPrompt" rows="4" placeholder="Ví dụ: Mã mẫu ở A10:A40, chỉ tiêu ở B7:F7, kết quả trên dòng 12; tên gồm các mã mẫu và chỉ tiêu có kết quả…"></textarea></label><p class="hint">Gemini gửi nội dung cần đọc tới Google bằng key/model đang cấu hình. Kết quả chỉ điền vào bản nháp; không tự lưu config. Lỗi Gemini vẫn chỉnh và chạy thử thủ công được.</p><button type="button" id="rtGenerate">Gemini tạo / sửa bản nháp config</button><button type="button" id="rtCancel" hidden>Dừng xử lý</button></section>
  </div></div><footer class="rt-footer"><div id="rtStatus" role="status" aria-live="polite">Chưa thay đổi config.</div><button type="button" id="rtSave" class="record-primary">Lưu config để dùng</button></footer>
+</dialog>
+
+<dialog id="quickTemplateDlg" aria-labelledby="qtTitle">
+  <header class="qt-head">
+    <div>
+      <h2 id="qtTitle">✨ Học mẫu Excel mới (3 bước đơn giản)</h2>
+      <p>Chỉ cần chọn 1 file Excel mẫu và ví dụ tên PDF muốn lưu — App tự tạo quy tắc để các lần sau chạy trên máy.</p>
+    </div>
+    <button type="button" id="qtClose" aria-label="Đóng">×</button>
+  </header>
+  <div class="qt-body">
+    <section class="qt-step">
+      <div class="qt-step-title"><span class="qt-num">1</span> Chọn 1 file Excel mẫu đại diện</div>
+      <div class="qt-row">
+        <input type="text" id="qtPath" placeholder="Chọn hoặc dán đường dẫn file .xlsx…" spellcheck="false">
+        <button type="button" id="qtPickExcel">Chọn Excel…</button>
+        <button type="button" id="qtUseCurrent">File đang xem</button>
+      </div>
+    </section>
+
+    <section class="qt-step">
+      <div class="qt-step-title"><span class="qt-num">2</span> Đặt tên mẫu &amp; ví dụ tên PDF muốn xuất</div>
+      <input type="text" id="qtName" placeholder="Tên mẫu gợi nhớ (vd: Độ ẩm, Kim loại nặng, Tro toàn phần…)">
+      <textarea id="qtExample" rows="2" placeholder="Ví dụ: 26-000123_DoAm_Record.pdf — hoặc mô tả ngắn: Lấy mã mẫu + các chỉ tiêu có kết quả"></textarea>
+      <div class="qt-chips">
+        <button type="button" class="qt-chip" data-example="Lấy các mã mẫu và các chỉ tiêu có kết quả, đặt tên dạng {codes}_{elements}_Record.pdf">+ Mã mẫu + Chỉ tiêu + _Record.pdf</button>
+        <button type="button" class="qt-chip" data-example="Chỉ lấy các mã mẫu trong sheet chính, đặt tên dạng {codes}_KQ.pdf">+ Chỉ Mã mẫu + _KQ.pdf</button>
+        <button type="button" class="qt-chip" data-example="Lấy mã mẫu, giữ nguyên Print Area trong Excel, tên PDF ghép mã mẫu và chỉ tiêu">+ Giữ Print Area + Mã mẫu + Chỉ tiêu</button>
+      </div>
+    </section>
+
+    <section class="qt-step">
+      <div class="qt-step-title"><span class="qt-num">3</span> Tự học quy tắc &amp; kiểm tra kết quả</div>
+      <div class="qt-row">
+        <button type="button" id="qtLearnBtn">✨ Tự học &amp; Kiểm tra trên file mẫu</button>
+        <button type="button" id="qtCancelBtn" hidden>Dừng</button>
+      </div>
+      <div id="qtResult" class="qt-result" data-valid="true" hidden>
+        <div id="qtBadge" class="qt-res-badge"></div>
+        <div class="qt-res-grid">
+          <span>Tên PDF sẽ lưu:</span><b id="qtResName">—</b>
+          <span>Sheet / Vùng in:</span><b id="qtResSheet">—</b>
+          <span>Mã mẫu đọc được:</span><b id="qtResCodes">—</b>
+          <span>Chỉ tiêu tìm thấy:</span><b id="qtResElements">—</b>
+        </div>
+        <div id="qtResNote" style="font-size:11.5px;color:#475569"></div>
+      </div>
+    </section>
+  </div>
+  <footer class="qt-foot">
+    <div id="qtStatus" role="status" aria-live="polite">Chọn file Excel và nhập ví dụ tên PDF, sau đó bấm Tự học &amp; Kiểm tra.</div>
+    <div class="qt-foot-actions">
+      <button type="button" id="qtOpenAdvanced">⚙ Chỉnh nâng cao (IT/QA)</button>
+      <button type="button" id="qtSaveBtn" disabled>💾 Lưu mẫu này &amp; Áp dụng</button>
+    </div>
+  </footer>
 </dialog>
 <script src="/assets/status-bar.js"></script>
 <script src="/assets/scan-client.js"></script>

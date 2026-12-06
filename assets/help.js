@@ -127,7 +127,7 @@
       ],
       tips: [
         '<b>Kiểm tra chéo 2 tầng:</b> Khi dùng Gemini model <code>-lite</code>, kết quả có độ tin cậy thấp được tự động kiểm tra lại bằng <code>gemini-3.8-flash</code>.',
-        '<b>Tùy biến mẫu mới:</b> Bấm quản lý mẫu Excel–PDF trong cài đặt Gemini/OCR để khai báo thêm biểu mẫu mới không cần sửa code.'
+        '<b>Học mẫu mới trong 30 giây:</b> Gặp biểu mẫu Excel mới, bấm <b>✨ Học mẫu mới</b> (hoặc nút trên cảnh báo vàng khi chưa nhận diện được mẫu), chọn 1 file mẫu + ví dụ tên PDF muốn lưu → bấm <b>Tự học &amp; Kiểm tra</b> → <b>Lưu mẫu</b>. Từ lần sau chạy ngay trên máy!'
       ]
     },
     {

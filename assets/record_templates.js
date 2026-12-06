@@ -53,5 +53,153 @@
  function download(name,data){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
  $('rtExport').onclick=()=>{try{commit();download('Tentamus_Record_Templates.json',settings);say('Đã xuất config mẫu và prompt.');}catch(e){say(e.message,true);}};
  $('rtImportBtn').onclick=()=>$('rtImport').click();$('rtImport').onchange=async()=>{const file=$('rtImport').files[0];if(!file)return;try{if(file.size>256*1024)throw Error('File mẫu vượt 256 KB.');const parsed=JSON.parse((await file.text()).replace(/^\uFEFF/,'')),table=parsed.settings?.recordTemplates||parsed;if(table.schemaVersion!==1||!Array.isArray(table.templates)||table.templates.length>64)throw Error('Không đúng JSON config mẫu.');settings=clone(table);index=0;fill();say('Đã nhập vào bản nháp. Config đang sử dụng chưa thay đổi; Chạy thử / Lưu để áp dụng.');}catch(e){say(e.message,true);}finally{$('rtImport').value='';}};
- globalThis.TentamusRecordTemplates={open,reload:load,settings:()=>clone(settings),isBusy:()=>busy};
+
+ /* ================= SIMPLE 3-STEP TEMPLATE WIZARD (#quickTemplateDlg) ================= */
+ const qtDlg=$('quickTemplateDlg');
+ let qtBusy=false,qtJobRunning=false,quickDraft=null;
+ function slugifyId(text){
+  const s=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+  return (s||'mau_moi').slice(0,48);
+ }
+ function qtSay(text,error=false){if(!$('qtStatus'))return;$('qtStatus').textContent=text;$('qtStatus').dataset.error=error;}
+ function setQtBusy(value,job=false){
+  qtBusy=value;qtJobRunning=job;
+  if(!qtDlg)return;
+  for(const n of qtDlg.querySelectorAll('button,input,textarea'))n.disabled=value;
+  $('qtClose').disabled=false;
+  $('qtCancelBtn').disabled=false;
+  $('qtCancelBtn').hidden=!value||!job;
+  if(!value&&!quickDraft)$('qtSaveBtn').disabled=true;
+ }
+ async function qtWork(fn,job=false){
+  if(qtBusy)return;
+  const token=++generation;setQtBusy(true,job);
+  try{return await fn(token);}
+  catch(e){if(token===generation)qtSay(e.message,true);}
+  finally{if(token===generation)setQtBusy(false);}
+ }
+ async function ensureLoaded(){
+  if(loaded&&settings&&defaults)return;
+  const data=await api('/api/records/templates',undefined,30000,true);
+  defaults=data.defaults;settings=clone(data.settings||defaults);revision=data.revision;loaded=true;
+ }
+ async function openQuick(prefillPath=''){
+  if(!qtDlg)return;
+  quickDraft=null;
+  if($('qtResult'))$('qtResult').hidden=true;
+  if($('qtSaveBtn'))$('qtSaveBtn').disabled=true;
+  const cur=globalThis.TentamusRecords?.current();
+  const initialPath=(typeof prefillPath==='string'&&prefillPath.trim())||(cur&&!cur.pdf?cur.path:'')||'';
+  $('qtPath').value=initialPath;
+  if(initialPath&&!$('qtName').value.trim()){
+   $('qtName').value=initialPath.split(/[\\/]/).pop().replace(/\.xlsx$/i,'');
+  }
+  qtSay(initialPath?'Đã điền sẵn file mẫu. Nhập ví dụ tên PDF rồi bấm Tự học & Kiểm tra.':'Chọn 1 file Excel mẫu và ví dụ tên PDF muốn xuất.');
+  if(!qtDlg.open)qtDlg.showModal();
+ }
+ if(qtDlg){
+  const cancelQuick=()=>{++generation;scanner.cancel();setQtBusy(false);qtSay('Đã dừng xử lý. Anh có thể sửa lại ví dụ hoặc chọn file khác.');};
+  $('qtCancelBtn').onclick=cancelQuick;
+  $('qtClose').onclick=()=>{if(qtBusy&&qtJobRunning)cancelQuick();qtDlg.close();};
+  qtDlg.addEventListener('cancel',()=>{if(qtBusy&&qtJobRunning)cancelQuick();});
+  $('qtPickExcel').onclick=()=>qtWork(async token=>{
+   const r=await api('/api/records/pick-excel',undefined,0);
+   if(token!==generation||!r.paths?.length)return;
+   $('qtPath').value=r.paths[0];
+   if(!$('qtName').value.trim())$('qtName').value=r.paths[0].split(/[\\/]/).pop().replace(/\.xlsx$/i,'');
+   qtSay('Đã chọn file Excel mẫu. Hãy nhập tên mẫu và ví dụ tên PDF.');
+  });
+  $('qtUseCurrent').onclick=()=>{
+   const cur=globalThis.TentamusRecords?.current();
+   if(!cur||cur.pdf){qtSay('Hiện chưa chọn file Excel nào trong danh sách bên trái.',true);return;}
+   $('qtPath').value=cur.path;
+   if(!$('qtName').value.trim())$('qtName').value=cur.oldName.replace(/\.xlsx$/i,'');
+   qtSay('Đã chọn file đang xem làm mẫu.');
+  };
+  for(const chip of qtDlg.querySelectorAll('.qt-chip')){
+   chip.onclick=()=>{$('qtExample').value=chip.dataset.example||'';};
+  }
+  $('qtLearnBtn').onclick=()=>qtWork(async token=>{
+   const path=$('qtPath').value.trim();
+   if(!path)throw Error('Bước 1: Vui lòng chọn 1 file Excel mẫu (.xlsx).');
+   if(!/\.xlsx$/i.test(path))throw Error('Hộp thoại này dùng cho file Excel (.xlsx). Với PDF có sẵn hãy dùng Chỉnh nâng cao.');
+   const example=$('qtExample').value.trim();
+   if(!example)throw Error('Bước 2: Hãy nhập ví dụ tên file PDF muốn xuất hoặc bấm 1 nút gợi ý bên dưới.');
+   await ensureLoaded();
+   if(token!==generation)return;
+   const name=$('qtName').value.trim()||path.split(/[\\/]/).pop().replace(/\.xlsx$/i,'')||'Mẫu Excel mới';
+   const baseTpl={
+    id:uniqueId(slugifyId(name)),
+    name,
+    enabled:true,
+    prompt:`Tên mẫu: ${name}\nVí dụ / quy tắc mong muốn: ${example}`,
+    codePattern:defaults.templates[0].codePattern,
+    uppercaseCodes:true,
+    filenameTemplate:'{codes}_{elements}_Record.pdf',
+    codesSeparator:' ',
+    elementsSeparator:' ',
+    requireElements:false,
+    elements:[],
+    excel:excel(),
+    pdf:null
+   };
+   const fullPrompt=`Đây là mẫu biểu mới tên "${name}". Yêu cầu đặt tên & đọc dữ liệu: ${example}. Hãy đọc cấu trúc file Excel và ưu tiên giữ Print Area sẵn có nếu hợp lệ.`;
+   qtSay('Đang nhờ AI phân tích cấu trúc file Excel và tạo quy tắc… (có thể bấm Dừng)');
+   const draftRes=await scanner.run({operation:'template-draft',template:baseTpl,prompt:fullPrompt,path},()=>{});
+   if(token!==generation||!draftRes)return;
+   if(!draftRes.ok)throw Error(draftRes.error||'Không tạo được bản nháp mẫu từ AI.');
+   const candidate={...draftRes.template,name,enabled:true};
+   qtSay('Đang chạy thử quy tắc vừa học trên file mẫu để kiểm tra…');
+   const trialSettings=clone(settings);
+   trialSettings.templates=[candidate,...trialSettings.templates];
+   const testRes=await scanner.run({operation:'template-test',settings:trialSettings,templateId:candidate.id,path},()=>{});
+   if(token!==generation||!testRes)return;
+   if(!testRes.ok)throw Error(testRes.error||'Chạy thử bản nháp thất bại.');
+   quickDraft=candidate;
+   const p=testRes.preview||{};
+   $('qtResult').hidden=false;
+   $('qtResult').dataset.valid=String(!!testRes.valid);
+   $('qtBadge').textContent=testRes.valid
+    ?'✅ Đã học xong mẫu và kiểm tra thành công! Bấm Lưu mẫu để sử dụng ngay.'
+    :'⚠ Đã tạo bản nháp nhưng dữ liệu đọc được chưa đầy đủ (có thể chỉnh lại mô tả hoặc dùng Chỉnh nâng cao).';
+   $('qtResName').textContent=p.name||'(Chưa ghép được tên PDF)';
+   $('qtResSheet').textContent=`${p.sheet||'—'} · Vùng in: ${p.range||'Chưa xác định'}`;
+   $('qtResCodes').textContent=(p.codes||[]).join(' · ')||'(Chưa tìm thấy mã mẫu)';
+   $('qtResElements').textContent=(p.elements||[]).join(' · ')||'(Không áp dụng / Chưa thấy chỉ tiêu)';
+   $('qtResNote').textContent=[draftRes.notes,p.warning].filter(Boolean).join(' · ');
+   $('qtSaveBtn').disabled=false;
+   qtSay(testRes.valid?'Sẵn sàng! Kiểm tra tên PDF phía trên rồi bấm 💾 Lưu mẫu này & Áp dụng.':'Đã có bản nháp — có thể thử mô tả rõ hơn hoặc bấm 💾 Lưu / Chỉnh nâng cao.',!testRes.valid);
+  },true);
+
+  $('qtSaveBtn').onclick=()=>qtWork(async token=>{
+   if(!quickDraft)throw Error('Hãy bấm Tự học & Kiểm tra trước khi lưu.');
+   await ensureLoaded();
+   if(token!==generation)return;
+   const next=clone(settings);
+   next.templates=[clone(quickDraft),...next.templates.filter(t=>t.id!==quickDraft.id)];
+   const r=await api('/api/records/templates',{settings:next,revision});
+   if(token!==generation)return;
+   settings=r.settings;revision=r.revision;index=0;loaded=true;
+   if(dlg.open)fill();
+   const savedName=quickDraft.name;
+   quickDraft=null;
+   qtDlg.close();
+   window.dispatchEvent(new CustomEvent('tentamus-record-templates-changed',{detail:{autoReanalyze:true,templateName:savedName}}));
+  });
+
+  $('qtOpenAdvanced').onclick=async()=>{
+   const draftToInspect=quickDraft?clone(quickDraft):null;
+   const samplePath=$('qtPath').value.trim();
+   qtDlg.close();
+   await open();
+   if(samplePath)$('rtSample').value=samplePath;
+   if(draftToInspect&&settings){
+    settings.templates=[draftToInspect,...settings.templates.filter(t=>t.id!==draftToInspect.id)];
+    index=0;fill();
+    say('Đã chuyển bản nháp từ hướng dẫn nhanh sang trình chỉnh nâng cao (chưa lưu).');
+   }
+  };
+ }
+ if($('recordQuickLearn'))$('recordQuickLearn').onclick=()=>openQuick();
+ globalThis.TentamusRecordTemplates={open,openQuick,reload:load,settings:()=>clone(settings),isBusy:()=>busy};
 })();

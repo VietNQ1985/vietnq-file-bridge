@@ -15,7 +15,7 @@
   const selected=()=>rows.filter(r=>r.checked&&!r.saved);
   function controls(){
     const busy=!!operation,row=current(),list=selected(),ready=list.filter(r=>r.pdf||r.id);
-    for(const id of ['recordPickExcel','recordPickPdf','recordPickOut','recordOut','recordSelectAll','recordExcelGemini','recordPdfGemini','recordTemplates'])el(id).disabled=busy;
+    for(const id of ['recordPickExcel','recordPickPdf','recordPickOut','recordOut','recordSelectAll','recordExcelGemini','recordPdfGemini','recordTemplates','recordQuickLearn'])if(el(id))el(id).disabled=busy;
     for(const id of ['recordSheet','recordRange','recordName','recordRebuild','recordAnalyze'])el(id).disabled=busy||!row||(id==='recordRebuild'&&row.pdf);
     el('recordUndo').disabled=busy||!canUndo;el('recordBuild').disabled=busy||!list.some(r=>!r.pdf&&!r.id);
     el('recordSave').disabled=busy||!list.length||ready.length!==list.length||list.some(r=>!validName(r));
@@ -59,6 +59,7 @@
     el('recordRange').value=row.range||'';el('recordName').value=row.name||'';el('recordKind').textContent=row.pdf?'PDF có sẵn':'Excel → PDF';
     updateReadInfo(row);
     el('recordSource').textContent=row.path;el('recordSource').title=row.path;el('recordWarning').hidden=!row.warning;el('recordWarningText').textContent=row.warning||'';
+    if(el('recordUnmatchedBanner'))el('recordUnmatchedBanner').hidden=!(!row.pdf&&!row.templateId);
     el('recordPreviewTitle').textContent=row.name||row.oldName;el('recordPreviewTitle').title=row.name||row.oldName;controls();
   }
   function clearPreview(hint='Chọn một file ở danh sách bên trái.'){
@@ -245,5 +246,6 @@
   report.querySelector('.ren-group legend').textContent='Chọn nguồn PDF';el('renPreviewZoom').value='fit';
   el('recordSendToSign').onclick=()=>{const paths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);if(paths.length)window.__esignAddFilesAndOpen?.(paths);};
   el('recordSendToMerge').onclick=()=>{const paths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);if(paths.length>=2)window.__mergeAddFilesAndOpen?.(paths);};
-  window.TentamusRecords={addExcel,addPdf,current:()=>current(),rows:()=>rows,select:index=>select(rows[index]?.uid)};window.addEventListener("tentamus-record-templates-changed",()=>message("Đã lưu mẫu. Thêm file mới hoặc bấm Đọc lại để dùng config mới."));renderList();undoState();
+  if(el('recordLearnFromCurrent'))el('recordLearnFromCurrent').onclick=()=>globalThis.TentamusRecordTemplates?.openQuick(current()?.path||'');
+  window.TentamusRecords={addExcel,addPdf,current:()=>current(),rows:()=>rows,select:index=>select(rows[index]?.uid)};window.addEventListener("tentamus-record-templates-changed",e=>{const tpl=e?.detail?.templateName;message(tpl?`Đã lưu mẫu "${tpl}". Đang áp dụng vào file hiện tại…`:"Đã lưu mẫu. Thêm file mới hoặc bấm Đọc lại để dùng config mới.");if(e?.detail?.autoReanalyze&&current()&&!current().pdf&&!operation)el('recordAnalyze').click();});renderList();undoState();
 })();
