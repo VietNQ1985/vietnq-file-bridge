@@ -11,10 +11,17 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
+pub const STRONG_VERIFY_MODEL: &str = "gemini-3.8-flash";
+pub const PRO_VERIFY_MODEL: &str = "gemini-3.1-pro";
 pub const FALLBACK_MODELS: &[&str] = &[
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
-    "gemini-2.0-flash",
+    "gemini-3.1-pro",
     "gemini-2.5-pro",
 ];
 
@@ -383,7 +390,7 @@ pub fn fetch_models(api_key: &str, force_refresh: bool) -> Result<(Vec<Value>, S
             continue;
         }
 
-        if ["embedding", "aqa", "tts", "imagen", "veo", "robotics", "computer-use", "image-generation", "live-", "native-audio", "legacy"]
+        if ["embedding", "aqa", "tts", "imagen", "veo", "robotics", "computer-use", "image-generation", "-image", "live-", "native-audio", "legacy"]
             .iter()
             .any(|bad| lower.contains(bad))
         {
@@ -1010,7 +1017,7 @@ QUY TẮC: Khớp ĐỒNG THỜI `sample_code` VÀ đúng chỉ tiêu; điền s
                             "contents": [{ "role": "user", "parts": [{ "text": verify_prompt }] }],
                             "generationConfig": { "responseMimeType": "application/json", "temperature": 0.0 }
                         });
-                        if let Ok((vraw, vmodel)) = call_with_fallback(&api_key, "gemini-2.5-flash", &vpayload) {
+                        if let Ok((vraw, vmodel)) = call_with_fallback(&api_key, STRONG_VERIFY_MODEL, &vpayload) {
                             if let Some(varr) = parse_json_array_lenient(&vraw).as_array() {
                                 for verified_item in varr {
                                     let vxid = &verified_item["xid"];
@@ -1185,7 +1192,7 @@ Trả về DUY NHẤT mảng JSON cùng cấu trúc (`sample_code`, `ten_param`,
                         "contents": [{ "role": "user", "parts": [{ "text": verify_prompt }] }],
                         "generationConfig": { "responseMimeType": "application/json", "temperature": 0.0 }
                     });
-                    if let Ok((vraw, vmodel)) = call_with_fallback(&api_key, "gemini-2.5-flash", &vpayload) {
+                    if let Ok((vraw, vmodel)) = call_with_fallback(&api_key, STRONG_VERIFY_MODEL, &vpayload) {
                         if let Some(varr) = parse_json_array_lenient(&vraw).as_array() {
                             for vitem in varr {
                                 let v_sc = vitem["sample_code"].as_str().unwrap_or("").trim();
@@ -1534,9 +1541,9 @@ pub fn handle_raw_generate(body: &Value) -> Value {
 
                 // ISO 6346 Check Digit mismatch on ANY model -> re-verify with a stronger model
                 let verify_target = if used_model.to_ascii_lowercase().contains("lite") {
-                    "gemini-2.5-flash"
+                    STRONG_VERIFY_MODEL
                 } else {
-                    "gemini-2.5-pro"
+                    PRO_VERIFY_MODEL
                 };
                 if !verify_target.eq_ignore_ascii_case(&used_model) {
                     if let Ok((vresp, vmodel, _)) =
@@ -1654,7 +1661,7 @@ mod document_guard_tests {
         assert_eq!(b[1]["xid"], 3);
 
         // Non-lite model: never triggers extra verify pass
-        assert!(needs_second_tier_verify("gemini-2.5-flash", &items, true).is_empty());
+        assert!(needs_second_tier_verify("gemini-3.8-flash", &items, true).is_empty());
     }
     #[test]
     fn classify_gemini_error_distinguishes_fallbackable_and_auth_errors() {
@@ -1690,7 +1697,7 @@ mod document_guard_tests {
     #[test]
     fn fallback_candidates_skip_unavailable_and_cooling_down_models() {
         let mut tried = HashSet::new();
-        tried.insert("gemini-2.5-flash".to_string());
+        tried.insert("gemini-3.8-flash".to_string());
         let suffix = uuid::Uuid::new_v4().to_string();
         let m_unavail = format!("gemini-test-unavail-{suffix}");
         let m_cool = format!("gemini-test-cool-{suffix}");
@@ -1701,15 +1708,20 @@ mod document_guard_tests {
 
         let cands = candidate_fallback_models(
             "",
-            "gemini-2.5-flash",
+            "gemini-3.8-flash",
             &tried,
             Some(&m_cool),
             false,
         );
-        assert!(!cands.contains(&"gemini-2.5-flash".to_string()));
+        assert!(!cands.contains(&"gemini-3.8-flash".to_string()));
         assert!(!cands.contains(&m_unavail));
         assert!(!cands.contains(&m_cool));
-        assert!(cands.contains(&"gemini-2.5-flash-lite".to_string()));
+        assert_eq!(cands.first().map(String::as_str), Some("gemini-3.6-flash"));
+        let idx_35 = cands.iter().position(|m| m == "gemini-3.5-flash").unwrap();
+        let idx_35_lite = cands.iter().position(|m| m == "gemini-3.5-flash-lite").unwrap();
+        let idx_31_lite = cands.iter().position(|m| m == "gemini-3.1-flash-lite").unwrap();
+        let idx_25 = cands.iter().position(|m| m == "gemini-2.5-flash").unwrap();
+        assert!(idx_35 < idx_35_lite && idx_35_lite < idx_31_lite && idx_31_lite < idx_25);
         clear_model_cache();
     }
 }

@@ -6,6 +6,16 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.19.1] — 2026-12-06
+
+### ⚡ Chuẩn hóa Model Gemini 3.x & Thứ tự Fallback mới → cũ
+- **Model mặc định:** Chỉnh `DEFAULT_GEMINI_MODEL` về lại **`gemini-3.5-flash-lite`** (khớp model mặc định nhanh – tiết kiệm cho phòng Lab, vẫn hỗ trợ chọn `auto`).
+- **Kiểm chứng chéo 2 tầng (`STRONG_VERIFY_MODEL` / `PRO_VERIFY_MODEL`):** Khi model `-lite` đánh dấu `low confidence` hoặc sai Check Digit **ISO 6346**, hệ thống tự xác minh lại bằng **`gemini-3.8-flash`** (hoặc **`gemini-3.1-pro`** nếu lượt đầu đã chạy Flash) thay vì `gemini-2.5-*`.
+- **Thứ tự Fallback ngược từ mới → cũ:** `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash` → `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-2.5-flash` → `gemini-2.5-flash-lite` → `gemini-3.1-pro` → `gemini-2.5-pro`; đồng thời loại trừ các model tạo ảnh (`-image`) khỏi danh sách OCR/văn bản.
+- Đồng bộ danh sách model 3.x ở Cấu hình UI ([viewer_v2.html](assets/viewer_v2.html)), Hướng dẫn ([help.js](assets/help.js)), và Extension ([m1a_dkkn.js](extension/m1a_dkkn.js)).
+
+---
+
 ## [v4.19.0] — 2026-12-06
 
 ### 🛡 Tự động Fallback Model Gemini & Gia cố Độ chính xác OCR

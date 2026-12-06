@@ -20,9 +20,12 @@
   const GEMINI_MODEL = 'gemini-3.5-flash-lite';
   const GEMINI_MODELS = [
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+    { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+    { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
     { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite' },
-    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' },
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' }
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' }
   ];
   const GEMINI_MODEL_STORAGE = '__ARITO_M1A_M7K_GEMINI_MODEL__';
   const GEMINI_AUTO_FALLBACK_STORAGE = '__ARITO_M1A_M7K_GEMINI_AUTO_FALLBACK__';

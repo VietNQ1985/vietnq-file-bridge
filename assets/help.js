@@ -126,7 +126,7 @@
         'Bấm <b>💾 Lưu PDF đã chọn</b>; ngay sau khi lưu xuất hiện nút chuyển 1 chạm <b>✍ Ký tất cả PDF vừa lưu</b> và <b>🔗 Nối tất cả PDF vừa lưu</b>.'
       ],
       tips: [
-        '<b>Kiểm tra chéo 2 tầng:</b> Khi dùng Gemini model <code>-lite</code>, kết quả có độ tin cậy thấp được tự động kiểm tra lại bằng <code>gemini-2.5-flash</code>.',
+        '<b>Kiểm tra chéo 2 tầng:</b> Khi dùng Gemini model <code>-lite</code>, kết quả có độ tin cậy thấp được tự động kiểm tra lại bằng <code>gemini-3.8-flash</code>.',
         '<b>Tùy biến mẫu mới:</b> Bấm quản lý mẫu Excel–PDF trong cài đặt Gemini/OCR để khai báo thêm biểu mẫu mới không cần sửa code.'
       ]
     },

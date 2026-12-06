@@ -107,7 +107,7 @@ impl GeminiOcr {
     pub fn configured_for_reasoning(timeout_secs: u64) -> Self {
         let mut s = Self::configured(timeout_secs);
         if s.is_lite_model() {
-            s.model = "gemini-2.5-flash".into();
+            s.model = crate::gemini::STRONG_VERIFY_MODEL.into();
         }
         s
     }
