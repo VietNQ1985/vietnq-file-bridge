@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.16.2 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.16.3 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -307,9 +307,27 @@ progress{width:100%;height:14px;accent-color:var(--brand)}
 #m1aLbImg{max-width:92vw;max-height:82vh;transition:transform .15s ease;border-radius:8px;box-shadow:0 16px 48px rgba(0,0,0,.55)}
 
 /* ================= DIALOGS ================= */
-dialog#readmeDlg{max-width:540px;border:1px solid var(--border-strong);border-radius:12px;padding:18px 20px;color:var(--text);box-shadow:0 20px 50px rgba(15,23,42,.2)}
-dialog#readmeDlg h3{margin:0 0 8px;color:var(--brand)}
-dialog#readmeDlg ul{margin:6px 0 14px;padding-left:20px;line-height:1.55}
+dialog#readmeDlg{width:min(820px,94vw);max-height:86vh;border:1px solid var(--border-strong);border-radius:12px;padding:0;color:var(--text);overflow:hidden;box-shadow:0 20px 50px rgba(15,23,42,.22)}
+dialog#readmeDlg[open]{display:flex;flex-direction:column}
+.readme-head{background:linear-gradient(135deg,#14532d,#166534);color:#fff;padding:11px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0}
+.readme-head h3{margin:0;font-size:15px;color:#fff}
+.readme-layout{display:grid;grid-template-columns:195px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
+#readmeNav{background:#f4f8f6;border-right:1px solid var(--border);padding:8px;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.readme-nav-btn{text-align:left;padding:7px 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#244435;font-size:12.5px;font-weight:600;cursor:pointer}
+.readme-nav-btn:hover{background:#e7f3ec}
+.readme-nav-btn.active{background:#145735;color:#fff}
+#readmeBody{padding:14px 18px;overflow-y:auto;font-size:13px;line-height:1.55}
+#readmeBody h4{margin:0 0 6px;font-size:16px;color:#145735}
+.readme-purpose{margin:0 0 12px;padding:8px 10px;background:#f4f9f6;border-left:3px solid #145735;border-radius:4px;color:#244435}
+.readme-sec-title{font-weight:700;font-size:12px;text-transform:uppercase;color:#475569;margin:10px 0 5px}
+.readme-steps,.readme-tips{margin:0 0 10px;padding-left:20px}
+.readme-steps li,.readme-tips li{margin-bottom:5px}
+.readme-foot{padding:9px 16px;background:#f8fafc;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:#475569;flex-shrink:0}
+.help-dot-btn{width:24px;height:24px;min-width:24px;padding:0;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#145735;font-weight:700;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;line-height:1;flex-shrink:0}
+.help-dot-btn:hover{background:#e8f5ed;border-color:#145735}
+.sd-head .help-dot-btn{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.45);color:#fff}
+.sd-head .help-dot-btn:hover{background:rgba(255,255,255,.28)}
+@media(max-width:680px){.readme-layout{grid-template-columns:1fr}.readme-layout #readmeNav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--border)}}
 dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);border-radius:12px;padding:0;color:var(--text);overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,.25)}
 .sd-head{background:linear-gradient(135deg,#14532d,#166534);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:14px}
 .sd-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:10px 14px 0;background:#f8fafc;border-bottom:1px solid var(--border)}
@@ -597,7 +615,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.16.2</b></div>
+      <div class="vc-current">Đang dùng <b>v4.16.3</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -609,7 +627,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.16.2</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.16.3</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -625,6 +643,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         <input type="text" id="pathInput" class="grow" placeholder="Dán đường dẫn folder mẫu (vd: \\Server\Lab\S001\KQ)">
         <button id="applyPath" class="btn" type="button">Áp dụng</button>
         <button id="folder" class="btn primary" type="button">Chọn…</button>
+        <button type="button" class="help-dot-btn" data-help="search" title="Hướng dẫn Hồ sơ &amp; Kết quả (F1)" aria-label="Hướng dẫn">?</button>
       </div>
       <div class="row" id="permRow" hidden>
         <button id="grant" class="btn warn" type="button" hidden>Cấp quyền…</button>
@@ -757,6 +776,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <button id="roStopBtn" type="button" class="btn sm warn" hidden>⏹ Dừng</button>
     <button id="roFromAritoBtn" type="button" class="btn sm" title="Lấy mã mẫu đang chọn trên Arito / Tab Hồ sơ">🔗 Arito</button>
     <button id="roToggleSources" type="button" class="btn sm" title="Khai báo & quản lý nhiều thư mục nguồn quan trắc">⚙ Thư mục (<span id="roSourcesBadge">0/0</span>)</button>
+    <button type="button" class="help-dot-btn" data-help="rawobs" title="Hướng dẫn Xem quan trắc gốc ISO 17025 (F1)" aria-label="Hướng dẫn">?</button>
   </div>
 
   <div class="ro-strip">
@@ -899,7 +919,10 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 <section id="tab-tool" class="panel">
   <div class="tool-body">
     <div class="card">
-      <h3>Cấu hình sao chép theo cấu trúc folder</h3>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h3 style="margin:0">Cấu hình sao chép theo cấu trúc folder</h3>
+        <button type="button" class="help-dot-btn" data-help="tool" title="Hướng dẫn Công cụ File hàng loạt (F1)" aria-label="Hướng dẫn">?</button>
+      </div>
 
       <div class="field">
         <div class="field-label">
@@ -1005,6 +1028,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <input id="m1aDkknFilter" type="text" placeholder="Số ĐKKN cần quét…" style="width:155px">
       <button id="m1aCmdDkkn" class="btn primary" type="button" disabled title="Quét & OCR hàng loạt phiếu ĐKKN theo số ĐKKN">📋 Quét ĐKKN</button>
       <button id="m1aCmdStop" class="btn warn" type="button" hidden>⏹ Dừng</button>
+      <button type="button" class="help-dot-btn" data-help="m1a" title="Hướng dẫn M1A ↔ ĐKKN OCR (F1)" aria-label="Hướng dẫn">?</button>
     </div>
   </div>
   <div id="m1aStatusStrip" class="m1a-status-strip">
@@ -1047,7 +1071,10 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <button class="btn pdf-sub-btn" data-pdfsub="rename" type="button">🏷 Đổi tên PDF BCKQ</button>
       <button class="btn pdf-sub-btn" data-pdfsub="records" type="button">📋 Đổi tên (Excel–PDF)</button>
     </div>
-    <span class="hint">Xử lý PDF trực tiếp trên máy</span>
+    <div class="row" style="gap:8px;align-items:center">
+      <span class="hint">Xử lý PDF trực tiếp trên máy</span>
+      <button type="button" class="help-dot-btn" data-help="pdf" title="Hướng dẫn công cụ PDF đang mở (F1)" aria-label="Hướng dẫn">?</button>
+    </div>
   </div>
   <div id="pdfsub-sign" class="pdf-sub-pane tool-body">
     <div class="card">
@@ -1289,7 +1316,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 
   <div class="sd-head">
     <span id="sdTitle">Cấu hình — Tentamus Lab Assistant</span>
-
+    <button type="button" class="help-dot-btn" data-help="settings" title="Hướng dẫn Cấu hình &amp; Phân quyền Bộ phận (F1)" aria-label="Hướng dẫn">?</button>
   </div>
   <div class="sd-tabs">
     <button class="sd-tab active" type="button" data-sdtab="gen">Cài đặt chung</button>
@@ -1447,18 +1474,19 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 
 </main>
 
-<dialog id="readmeDlg">
-  <h3>Tentamus Lab Assistant — © 2026 VietNQ</h3>
-  <p class="hint" style="margin:0 0 8px">Phát triển độc quyền nội bộ cho <strong>Tentamus Vietnam LLC</strong> · Tác giả: <strong>VietNQ</strong></p>
-  <ul>
-    <li><strong>OCR đổi tên PDF:</strong> Chọn bộ đọc OCR máy / Tự động Gemini / Ưu tiên Gemini. Gemini dùng chung API key; lỗi sẽ đọc bằng chữ PDF hoặc OCR máy. Chế độ Gemini gửi ảnh trang cần đọc tới Google; giới hạn thời gian/trang trong Cấu hình → OCR PDF.</li>
-    <li><strong>Sao lưu &amp; Log:</strong> Xuất/nhập cấu hình JSON, mặc định không kèm API key; kiểm tra trước khi áp dụng và có bản .bak. Xem/xuất log chẩn đoán trong Cấu hình → Sao lưu &amp; Log; mã log PDF nằm trong CSV và tooltip của dòng.</li>
-    <li><strong>Tab Tìm Folder:</strong> Chọn <em>Folder mẫu</em> (vd <code>...\Root\S001\KQ</code>) và cấp quyền thư mục gốc nằm trên 2 cấp (<code>Root</code>). Hệ thống tự ghi nhớ cấu hình cho lần mở sau.</li>
-    <li><strong>Tìm nhanh:</strong> Mã mẫu tự điền từ dòng đang chọn trên lưới Arito; bạn có thể gõ trực tiếp mã khác vào ô <em>Mã</em> hoặc tick <em>Quét hết</em>.</li>
-    <li><strong>Xem trước &amp; Mở:</strong> Click 1 dòng để xem trước (Excel, PDF, Word, ảnh, text...); nhấp đúp hoặc bấm <em>Tải về / Mở</em> để tải/mở file; bấm <em>Copy path</em> để dán thẳng vào Windows Explorer.</li>
-    <li><strong>Tab File Tool:</strong> Kéo thả file, nhấn <code>Ctrl+V</code> dán file hoặc chọn folder nguồn, nhập danh sách mã mẫu (hoặc lấy nhanh từ lưới) rồi bấm <em>Thực hiện</em> để copy hàng loạt theo cấu trúc thư mục.</li>
-  </ul>
-  <div style="text-align:right"><button id="closeReadme" class="btn primary" type="button">Đóng</button></div>
+<dialog id="readmeDlg" aria-labelledby="readmeHeading">
+  <div class="readme-head">
+    <h3 id="readmeHeading">❓ Hướng dẫn nhanh theo chức năng — Tentamus Lab Assistant</h3>
+    <span style="font-size:12px;opacity:.9">Phím tắt: <b>F1</b> (Mở đúng mục đang đứng) · <b>Alt+1..6</b></span>
+  </div>
+  <div class="readme-layout">
+    <nav id="readmeNav" aria-label="Mục lục hướng dẫn"></nav>
+    <div id="readmeBody"></div>
+  </div>
+  <div class="readme-foot">
+    <span>Phát triển nội bộ cho <strong>Tentamus Vietnam LLC</strong> · © 2026 VietNQ</span>
+    <button id="closeReadme" class="btn primary sm" type="button">Đóng</button>
+  </div>
 </dialog>
 
 
@@ -4799,6 +4827,7 @@ if (settingsDlg) {
 <script src="/assets/records.js"></script>
 <script src="/assets/record-templates.js"></script>
 <script src="/assets/raw-obs.js"></script>
+<script src="/assets/help.js"></script>
 <script src="/assets/workspace.js"></script>
 </body>
 </html>

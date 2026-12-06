@@ -1049,6 +1049,12 @@ fn handle_request(mut req: Request) {
             response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
             let _ = req.respond(response);
         }
+        (Method::Get, "/assets/help.js") => {
+            let mut response = Response::from_data(include_bytes!("../assets/help.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type", "application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            let _ = req.respond(response);
+        }
         (Method::Get, "/api/update/check") => respond_json(req,200,updater::check_update(q.get("refresh").is_some_and(|v|v=="1"))),
         (Method::Get, "/api/update/versions") => respond_json(req,200,updater::versions()),
         (Method::Post, "/api/update/save") => respond_json(req,200,updater::save()),

@@ -6,6 +6,15 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.16.3] — 2026-12-06
+
+### ❓ Hướng dẫn nhanh theo từng menu (`?` & `F1`)
+- **Nút `?` ngay tại từng chức năng:** Thêm nút `?` nhỏ gọn trên thanh công cụ của mọi menu (`Hồ sơ & Kết quả`, `Quan trắc gốc ISO 17025`, `M1A ↔ ĐKKN`, `Công cụ File`, `Công cụ PDF`, `Cấu hình`).
+- **Tự động mở đúng ngữ cảnh đang đứng:** Bấm `?` (hoặc nhấn phím `F1`, hoặc bấm `❓ Hướng dẫn` ở thanh bên) sẽ mở đúng hướng dẫn của màn hình hoặc tab con PDF đang thao tác (*Ký số*, *Nối PDF*, *Đổi tên BCKQ*, *Excel–PDF*).
+- **Hộp thoại hướng dẫn 2 cột (`#readmeDlg` & `assets/help.js`):** Mỗi mục có 3 phần rõ ràng (*Mục đích · Các bước thực hiện · Mẹo & Lưu ý*) kèm mục lục bên trái để chuyển nhanh sang hướng dẫn của các bộ phận khác.
+
+---
+
 ## [v4.16.2] — 2026-12-06
 
 ### ✨ Tái thiết kế giao diện Xem quan trắc gốc gọn gàng & thoáng rộng
