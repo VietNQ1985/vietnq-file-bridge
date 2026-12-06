@@ -3,7 +3,7 @@
   const el=id=>document.getElementById(id);
   const cacheKey='tentamus_workspace_v1';
   const featureNames=[
-    ['search','Hồ sơ & Kết quả'],['m1a','M1A ↔ ĐKKN OCR'],['tool','Copy / Shortcut hàng loạt'],
+    ['search','Hồ sơ & Kết quả'],['rawobs','Quan trắc gốc (ISO 17025)'],['m1a','M1A ↔ ĐKKN OCR'],['tool','Copy / Shortcut hàng loạt'],
     ['sign','Ký điện tử PDF'],['merge','Nối / Gộp PDF'],['rename','Đổi tên PDF BCKQ'],
     ['records','Đổi tên (Excel–PDF)'],['gemini','Gemini AI']
   ];
@@ -53,14 +53,14 @@
     return tab==='esign'?pdfIds.some(enabled):enabled(tab);
   }
   function navigate(tab,pdf,settings) {
-    if(!visibleTab(tab))tab=['search','m1a','tool','esign','settings'].find(visibleTab);
+    if(!visibleTab(tab))tab=['search','rawobs','m1a','tool','esign','settings'].find(visibleTab);
     if(tab==='esign'&&!enabled(pdf))pdf=pdfIds.find(enabled);
     document.querySelector('.tab-btn[data-tab="'+tab+'"]')?.click();
     if(tab==='esign')document.querySelector('.pdf-sub-btn[data-pdfsub="'+pdf+'"]')?.click();
     if(tab==='settings')switchSettingsTab(settings||'gen');
   }
   function visibility() {
-    for(const id of ['search','m1a','tool'])document.querySelector('.tab-btn[data-tab="'+id+'"]').hidden=!enabled(id);
+    for(const id of ['search','rawobs','m1a','tool'])document.querySelector('.tab-btn[data-tab="'+id+'"]').hidden=!enabled(id);
     for(const id of pdfIds)document.querySelector('.pdf-sub-btn[data-pdfsub="'+id+'"]').hidden=!enabled(id);
     const pdfNav=document.querySelector('.tab-btn[data-tab="esign"]');
     pdfNav.hidden=!pdfIds.some(enabled);
@@ -105,9 +105,11 @@
     el('featuresStatus').textContent='Có thay đổi chưa lưu.';
   };
   const presets={
-    lab:['search','tool','gemini'],
-    reporting:['search','sign','merge','rename','records','gemini'],
+    lab:['search','rawobs','tool','records','gemini'],
+    reporting:['search','rawobs','sign','merge','rename','records','gemini'],
     receiving:['m1a','sign','merge','rename','gemini'],
+    cs:['search','rawobs','m1a','merge','rename','gemini'],
+    qa:['search','rawobs','records','rename','sign','merge','gemini'],
     all:featureNames.map(x=>x[0])
   };
   for(const btn of document.querySelectorAll('[data-preset]')){
@@ -136,7 +138,7 @@
     visibility();
     const params=new URLSearchParams(location.search),requested=params.get('tab');
     const pdf=pdfIds.includes(requested)?requested:requested==='esign'?'sign':config.lastPdfTab;
-    const tab=pdfIds.includes(requested)||requested==='esign'?'esign':['search','m1a','tool','settings'].includes(requested)?requested:config.lastTab;
+    const tab=pdfIds.includes(requested)||requested==='esign'?'esign':['search','rawobs','m1a','tool','settings'].includes(requested)?requested:config.lastTab;
     navigate(tab,pdf,params.get('sub')||config.lastSettingsTab);
     restoring=false;remember();
   })();

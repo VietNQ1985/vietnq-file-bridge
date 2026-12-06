@@ -32,6 +32,7 @@ mod rustyfiles;
 mod scan_task;
 mod scan_jobs;
 mod folder_scan;
+mod raw_observations;
 
 use flate2::read::GzDecoder;
 use serde_json::{json, Value};
@@ -440,7 +441,7 @@ fn handle_request(mut req: Request) {
 
     let (path, q) = parse_query(req.url());
     let method = req.method().clone();
-    if (path.starts_with("/api/config/") || path.starts_with("/api/diagnostics") || path.starts_with("/api/update/") || path.starts_with("/api/records/") || path == "/api/document-ai" || path == "/api/workspace" || (method == Method::Post && (path == "/api/settings" || path == "/api/gemini/config"))) && !local_settings_origin(req.headers()) {
+    if (path.starts_with("/api/config/") || path.starts_with("/api/diagnostics") || path.starts_with("/api/update/") || path.starts_with("/api/records/") || path.starts_with("/api/raw-obs/") || path == "/api/document-ai" || path == "/api/workspace" || (method == Method::Post && (path == "/api/settings" || path == "/api/gemini/config"))) && !local_settings_origin(req.headers()) {
         respond_json(req,403,json!({"ok":false,"error":"Mở chức năng cấu hình/chẩn đoán từ giao diện Tentamus trên máy này."}));
         return;
     }
@@ -1011,6 +1012,43 @@ fn handle_request(mut req: Request) {
         (Method::Post, "/api/document-ai") => {let result=read_config_body(&mut req).and_then(|body|document_ai::save(&body));respond_json(req,200,result.unwrap_or_else(|error|json!({"ok":false,"error":error})));}
         (Method::Get, "/api/workspace") => respond_json(req,200,json!({"ok":true,"workspace":workspace::load()})),
         (Method::Post, "/api/workspace") => {let result=read_config_body(&mut req).and_then(|body|workspace::save(&body));respond_json(req,200,result.unwrap_or_else(|error|json!({"ok":false,"error":error})));}
+        (Method::Get, "/api/raw-obs/sources") => respond_json(req, 200, raw_observations::get_sources()),
+        (Method::Post, "/api/raw-obs/sources") => {
+            let result = read_config_body(&mut req).and_then(|body| raw_observations::save_sources(&body));
+            respond_json(req, 200, result.unwrap_or_else(|error| json!({"ok":false,"error":error})));
+        }
+        (Method::Post, "/api/raw-obs/start") => {
+            let body = read_json_body(&mut req);
+            respond_json(req, 200, raw_observations::start(body));
+        }
+        (Method::Get, "/api/raw-obs/job") => respond_json(
+            req,
+            200,
+            raw_observations::status(
+                q.get("id").map(String::as_str).unwrap_or(""),
+                q.get("cursor").and_then(|s| s.parse().ok()),
+            ),
+        ),
+        (Method::Post, "/api/raw-obs/cancel") => {
+            let body = read_json_body(&mut req);
+            respond_json(req, 200, raw_observations::cancel(&body));
+        }
+        (Method::Post, "/api/raw-obs/hash") => {
+            let body = read_json_body(&mut req);
+            respond_json(req, 200, raw_observations::hash_files(&body));
+        }
+        (Method::Get, "/assets/raw-obs.js") => {
+            let mut response = Response::from_data(include_bytes!("../assets/raw_obs.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type", "application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            let _ = req.respond(response);
+        }
+        (Method::Get, "/assets/raw-obs.css") => {
+            let mut response = Response::from_data(include_bytes!("../assets/raw_obs.css").to_vec());
+            response.add_header(Header::from_bytes("Content-Type", "text/css; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            let _ = req.respond(response);
+        }
         (Method::Get, "/api/update/check") => respond_json(req,200,updater::check_update(q.get("refresh").is_some_and(|v|v=="1"))),
         (Method::Get, "/api/update/versions") => respond_json(req,200,updater::versions()),
         (Method::Post, "/api/update/save") => respond_json(req,200,updater::save()),

@@ -16,13 +16,14 @@ pub fn merge(current: &Value, patch: &Value) -> Result<Value, String> {
             "hiddenFeatures" => {
                 let list = value
                     .as_array()
-                    .filter(|a| a.len() <= 8)
+                    .filter(|a| a.len() <= 16)
                     .ok_or("Danh sách chức năng không hợp lệ.")?;
                 let mut unique = Vec::<String>::new();
                 for entry in list {
                     let name = entry.as_str().ok_or("Tên chức năng không hợp lệ.")?;
                     if ![
-                        "search", "m1a", "tool", "sign", "merge", "rename", "records", "gemini",
+                        "search", "rawobs", "m1a", "tool", "sign", "merge", "rename", "records",
+                        "gemini",
                     ]
                     .contains(&name)
                     {
@@ -37,7 +38,7 @@ pub fn merge(current: &Value, patch: &Value) -> Result<Value, String> {
             "lastTab" | "lastPdfTab" | "lastSettingsTab" => {
                 let value = value.as_str().ok_or("Tên màn hình không hợp lệ.")?;
                 let allowed: &[&str] = match key.as_str() {
-                    "lastTab" => &["search", "m1a", "tool", "esign", "settings"],
+                    "lastTab" => &["search", "rawobs", "m1a", "tool", "esign", "settings"],
                     "lastPdfTab" => &["sign", "merge", "rename", "records"],
                     _ => &["gen", "features", "prompts", "ocr", "backup", "ext"],
                 };
@@ -80,15 +81,16 @@ mod tests {
     fn visibility_and_last_screen_are_independent_patches() {
         let a = merge(
             &defaults(),
-            &json!({"hiddenFeatures":["sign","rename","sign"],"lastPdfTab":"records"}),
+            &json!({"hiddenFeatures":["sign","rawobs","rename","sign"],"lastPdfTab":"records"}),
         )
         .unwrap();
         let b = merge(
             &a,
-            &json!({"lastTab":"settings","lastSettingsTab":"features"}),
+            &json!({"lastTab":"rawobs","lastSettingsTab":"features"}),
         )
         .unwrap();
-        assert_eq!(b["hiddenFeatures"], json!(["sign", "rename"]));
+        assert_eq!(b["hiddenFeatures"], json!(["sign", "rawobs", "rename"]));
+        assert_eq!(b["lastTab"], "rawobs");
         assert_eq!(b["lastPdfTab"], "records");
         assert_eq!(from_raw(&b.to_string()), b);
         assert!(merge(&b, &json!({"lastPdfTab":"<script>"})).is_err());

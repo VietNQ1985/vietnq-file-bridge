@@ -6,6 +6,22 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.16.0] — 2026-12-06
+
+### 🎧 Nhóm chức năng CS & 🛡 Nhóm QA (Phân quyền giao diện theo bộ phận)
+- **Bổ sung 2 preset bộ phận mới trong Cài đặt → Tính năng:**
+  - **🎧 CS / Chăm sóc KH** (`search`, `rawobs`, `m1a`, `merge`, `rename`, `gemini`): tập trung tra cứu hồ sơ, xem quan trắc gốc, kiểm tra M1A–ĐKKN và xử lý/gửi báo cáo PDF cho khách hàng.
+  - **🛡 QA / Đảm bảo chất lượng** (`search`, `rawobs`, `records`, `rename`, `sign`, `merge`, `gemini`): tập trung đánh giá dữ liệu thô, kiểm tra hồ sơ thử nghiệm Excel–PDF, ký/nối và rà soát toàn vẹn ISO 17025.
+- **Nâng cấp các preset Lab & Reporting:** tích hợp thêm quyền truy cập tab **Quan trắc gốc (`rawobs`)** và xuất Excel–PDF (`records`) cho phòng Lab.
+
+### 🔬 Xem quan trắc gốc (Chuẩn ISO/IEC 17025 §7.5 & §7.11 — Chỉ đọc)
+- **Khai báo nhiều thư mục nguồn (`RawObservationSources`):** `src/raw_observations.rs` hỗ trợ cấu hình đồng thời nhiều thư mục Local/UNC, phân loại hồ sơ ISO 17025 (`Hồ sơ quan trắc gốc`, `Dữ liệu máy phân tích`, `Bảng tính xử lý KQ`, `Ảnh chụp / Sắc ký đồ`, `Báo cáo KQ / CoA`, `Phiếu YC / ĐKKN`) và chọn kiểu quét (`Theo thư mục mã mẫu`, `Đệ quy`, `Chỉ cấp 1`).
+- **Lọc theo Sample Code hoặc Sample ID chính xác:** hỗ trợ nhập nhiều mã cùng lúc, nút lấy mã đang chọn từ Arito (`🔗 Lấy mã Arito`), chế độ **Chính xác Sample ID** giữ biên token ký tự chữ-số (tránh `26-000006-01` khớp nhầm `26-000006-010`) và tùy chọn khớp linh hoạt bỏ dấu `-`/`_`.
+- **Bảng tổng hợp số lượng & kiểm tra toàn vẹn ISO 17025:** thống kê tổng số file, tổng dung lượng (KB/MB), tình trạng Online/Offline từng thư mục, phân bổ theo nguồn/loại hồ sơ/định dạng, bảng độ phủ từng mã mẫu (báo đỏ mã chưa có hồ sơ) và gắn cờ tự động (`Link .lnk hỏng`, `File rỗng 0 KB`, `Sửa sau ngày tạo >24h`, `Nghi bản nháp/copy`, `Trùng tên giữa nguồn`).
+- **Xem trước chỉ đọc, SHA-256 & Biên bản kiểm kê QA:** xem trực tiếp PDF/Ảnh/Excel/CSV/TXT ở chế độ chỉ đọc, ghi chú QA theo từng file, tính mã băm **SHA-256** theo lô (`/api/raw-obs/hash`), xuất CSV UTF-8 BOM, in **Biên bản Truy xuất & Kiểm kê Hồ sơ Quan trắc Gốc (ISO/IEC 17025 §7.5)** và gửi thẳng sang **Nối PDF** hoặc **Gemini AI**.
+
+---
+
 ## [v4.15.0] — 2026-12-06
 
 ### 🚀 Tối ưu Tốc độ & Độ ổn định (Gói 1)
