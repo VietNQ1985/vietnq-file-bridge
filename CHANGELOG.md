@@ -6,6 +6,19 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.19.0] — 2026-12-06
+
+### 🛡 Tự động Fallback Model Gemini & Gia cố Độ chính xác OCR
+- **Chuỗi Auto-Fallback Model thống nhất cho toàn bộ ứng dụng (`src/gemini.rs`, `src/ocr_provider.rs`):**
+  - Tự động chuyển sang model dự phòng (`gemini-2.5-flash` → `gemini-2.5-flash-lite` → `gemini-2.0-flash` → `gemini-2.5-pro` và danh sách model khả dụng từ API key) khi gặp **HTTP `429` (hết quota)**, **`503`/`502`/`504` (quá tải)**, **`404` (model ngừng hỗ trợ)** hoặc **timeout** ở cả 3 luồng: Chat/Trích xuất Arito, M1A ↔ ĐKKN (`handle_raw_generate`), và Đổi tên PDF BCKQ / Excel–PDF.
+  - **Cô lập Cooldown theo từng model:** Khi 1 model chạm giới hạn 429/503, chỉ model đó tạm nghỉ 30–60 giây; lượt gọi tiếp theo tự động bỏ qua model đang nghỉ để chạy thẳng model dự phòng còn quota (không khóa cả dịch vụ Gemini).
+  - Đổi mặc định `DEFAULT_GEMINI_MODEL` sang **`auto`** ([config.rs](src/config.rs), [viewer_v2.html](assets/viewer_v2.html)) để mọi máy trạm tự chọn model khả dụng tốt nhất ngay lần đầu.
+- **Gia cố độ chính xác OCR trên cả 3 luồng:**
+  - **M1A ↔ ĐKKN:** Kiểm tra Check Digit **ISO 6346** cho mã Container trên **tất cả mọi model** (không chỉ `-lite`), tự động kiểm chứng lại bằng model mạnh hơn khi sai Check Digit hoặc trả về cảnh báo `iso6346Warning`.
+  - **PDF BCKQ & Excel–PDF:** Tối ưu ảnh trang PDF (tăng tương phản + JPEG nén chuẩn 1600px) trước khi gửi Gemini Vision giúp đọc sắc nét và giảm timeout; bổ sung **quét cứu toàn trang (`ocr_top_ratio = 1.0`)** khi cắt đầu trang bị thiếu trường bắt buộc; hiển thị tên model thực tế đã dùng trong bảng kết quả Đổi tên PDF.
+
+---
+
 ## [v4.18.1] — 2026-12-06
 
 ### 🧹 Tinh gọn giao diện (Bỏ mục Đánh giá & Góp ý trong app)

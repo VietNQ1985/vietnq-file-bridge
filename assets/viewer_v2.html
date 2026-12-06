@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.18.1 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.19.0 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -615,7 +615,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.18.1</b></div>
+      <div class="vc-current">Đang dùng <b>v4.19.0</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -627,7 +627,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.18.1</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.19.0</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1347,10 +1347,11 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <div class="field">
         <span class="field-label">Model Gemini mặc định</span>
         <div class="row">
-          <input type="text" id="sdModel" class="grow" list="sdModelList" placeholder="gemini-3.5-flash-lite hoặc auto">
-          <datalist id="sdModelList"><option value="auto"></option><option value="gemini-3.5-flash-lite"></option></datalist>
+          <input type="text" id="sdModel" class="grow" list="sdModelList" placeholder="auto (tự chọn &amp; tự chuyển model dự phòng)">
+          <datalist id="sdModelList"><option value="auto"></option><option value="gemini-2.5-flash"></option><option value="gemini-2.5-flash-lite"></option><option value="gemini-2.5-pro"></option></datalist>
           <button id="sdLoadModels" class="btn sm" type="button">↻ Tải DS model</button>
         </div>
+        <div class="hint">Chọn <code>auto</code> để tự chọn model khả dụng tốt nhất; khi gặp 429/503/404, app tự chuyển sang model dự phòng.</div>
       </div>
       <div class="field">
         <span class="field-label">Chế độ mở trên Arito (1 màn hình / 2 màn hình)</span>
@@ -4020,7 +4021,7 @@ async function openSettingsDialog(initialTab) {
     byId('sdTpl').value = d.templateFolder || '';
     byId('sdKey').value = '';
     byId('sdKeyMask').textContent = d.hasGeminiKey ? ('Đang dùng Key: ' + d.geminiKeyMask + ' (bỏ trống ô trên nếu giữ nguyên)') : 'Chưa có API Key.';
-    byId('sdModel').value = d.geminiModel || 'gemini-3.5-flash-lite';
+    byId('sdModel').value = d.geminiModel || 'auto';
     if (byId('sdOpenMode')) byId('sdOpenMode').value = d.openMode || 'both';
     byId('sdShowAutoFill').checked = d.showAutoFill !== false;
     byId('sdAutoStart').checked = !!d.autoStart;
@@ -4097,7 +4098,7 @@ if (settingsDlg) {
     const payload = {
       templateFolder: byId('sdTpl').value.trim(),
       apiKey: byId('sdKey').value.trim(),
-      model: byId('sdModel').value.trim() || 'gemini-3.5-flash-lite',
+      model: byId('sdModel').value.trim() || 'auto',
       openMode: byId('sdOpenMode') ? byId('sdOpenMode').value : 'both',
       showAutoFill: byId('sdShowAutoFill').checked,
       autoStart: byId('sdAutoStart').checked,
@@ -4215,7 +4216,7 @@ if (settingsDlg) {
         const d = await r.json();
         if (d && d.ok) {
           keyPill.textContent = d.hasGeminiKey
-            ? `🔑 API Key chung (${d.geminiKeyMask || 'OK'}) · ${d.geminiModel || 'gemini-3.5-flash-lite'}`
+            ? `🔑 API Key chung (${d.geminiKeyMask || 'OK'}) · ${d.geminiModel || 'auto'}`
             : '⚠ Chưa có API Key trong config.ini — bấm Đổi Key';
           keyPill.style.background = d.hasGeminiKey ? '#f0fdf4' : '#fef2f2';
           keyPill.style.color = d.hasGeminiKey ? '#166534' : '#991b1b';
@@ -4710,7 +4711,8 @@ if (settingsDlg) {
       const box=document.createElement('input');box.type='checkbox';box.className='ren-row-select';box.checked=!!item.selected;box.disabled=busy||!scanComplete;box.setAttribute('aria-label','Chọn '+item.oldName);
       box.onclick=e=>e.stopPropagation();box.onchange=()=>{item.selected=box.checked;updateActions();};row.insertCell().append(box);
       const state={ready:'Sẵn sàng',check:'Cần kiểm tra',error:'Lỗi',unchanged:'Giữ nguyên',pending:'Đang đọc'}[item.status]||item.status;
-      const source=(item.textSource||'')+(item.ocrInfo?.cacheHit?' · cache':'')+(item.ocrInfo?.fallbackReasons?.length?' · dự phòng':'');
+      const modelTag=item.ocrInfo?.models?.length?' ('+item.ocrInfo.models.join(', ')+')':'';
+      const source=(item.textSource||'')+modelTag+(item.ocrInfo?.cacheHit?' · cache':'')+(item.ocrInfo?.fallbackReasons?.length?' · dự phòng':'');
       for(const value of [state,item.oldName,item.newName,item.date,item.documentNo,item.companyFull,item.vehicleNo,item.customerSampleCode,source,item.status==='ready'&&!item.ocrInfo?.fallbackReasons?.length?'':item.note]){const cell=row.insertCell();cell.textContent=value||'';cell.title=value||'';}
       row.title=item.path+(item.diagnosticId?'\nLog: '+item.diagnosticId:'');row.onclick=()=>{if(!busy||scanning)loadEditor(index);};row.ondblclick=row.onclick;pdfRows.set(keyPath(item.path),row);return row;
     }

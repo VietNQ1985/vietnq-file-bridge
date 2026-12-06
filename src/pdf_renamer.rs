@@ -480,6 +480,62 @@ fn extract_text(
             texts.push(text);
         }
     }
+    let combined_initial = texts.join("\n");
+    let initial_fields = rename_rules::extract_fields(&combined_initial, rules)?;
+    let initial_missing = missing_required(&initial_fields, rules).len();
+    if rules.ocr_top_ratio < 0.98 && initial_missing > 0 && (used_ocr || used_gemini) {
+        token.check()?;
+        let full_rendered = native_pdf::render_page_cancelled(
+            &local,
+            0,
+            rules.ocr_dpi as f64 / 72.0,
+            0.0,
+            1.0,
+            token,
+        )?;
+        let mut rescue_chunk = None;
+        let can_cloud =
+            (rules.ocr_provider == "gemini" || rules.ocr_provider == "auto") && rules.gemini_max_pages > 0;
+        if can_cloud {
+            if let Ok(res) = cloud.recognize(&full_rendered.png, token) {
+                used_gemini = true;
+                uncertain |= res.uncertain;
+                if !models.contains(&res.model) {
+                    models.push(res.model);
+                }
+                rescue_chunk = Some(res.text);
+            }
+        }
+        if rescue_chunk.is_none() {
+            if let Ok(ocr_full) = native_pdf::ocr_cancelled(
+                &full_rendered.png,
+                &rules.ocr_language,
+                &rules.ocr_tesseract_config,
+                rules.ocr_dpi,
+                token,
+            ) {
+                used_ocr = true;
+                rescue_chunk = Some(ocr_full);
+            }
+        }
+        if let Some(full_txt) = rescue_chunk {
+            let rescued_text = format!("{full_txt}\n{combined_initial}");
+            let rescued_fields = rename_rules::extract_fields(&rescued_text, rules)?;
+            let rescued_missing = missing_required(&rescued_fields, rules).len();
+            if rescued_missing < initial_missing {
+                texts = vec![rescued_text];
+                app_log::event(
+                    "INFO",
+                    "pdf_ocr_fullpage_rescue",
+                    json!({
+                        "diagnosticId": diagnostic_id,
+                        "beforeMissing": initial_missing,
+                        "afterMissing": rescued_missing
+                    }),
+                );
+            }
+        }
+    }
     let source = if used_gemini {
         if used_ocr { "gemini+ocr" } else if has_text { "text+gemini" } else { "gemini" }
     } else if used_ocr {

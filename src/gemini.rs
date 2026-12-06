@@ -11,11 +11,19 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
+pub const FALLBACK_MODELS: &[&str] = &[
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-2.5-pro",
+];
+
 struct ModelCache {
     cached_at: Option<Instant>,
     models: Vec<Value>,
     recommended: String,
     unavailable: HashSet<String>,
+    cooldowns: HashMap<String, Instant>,
 }
 
 static MODEL_CACHE: OnceLock<Mutex<ModelCache>> = OnceLock::new();
@@ -29,6 +37,7 @@ fn mcache() -> &'static Mutex<ModelCache> {
             models: Vec::new(),
             recommended: String::new(),
             unavailable: HashSet::new(),
+            cooldowns: HashMap::new(),
         })
     })
 }
@@ -39,6 +48,40 @@ pub fn clear_model_cache() {
     c.models.clear();
     c.recommended.clear();
     c.unavailable.clear();
+    c.cooldowns.clear();
+}
+
+pub fn mark_model_cooldown(model: &str, secs: u64) {
+    if model.trim().is_empty() {
+        return;
+    }
+    let mut c = mcache().lock();
+    let now = Instant::now();
+    c.cooldowns.retain(|_, until| *until > now);
+    c.cooldowns
+        .insert(model.trim().to_string(), now + Duration::from_secs(secs));
+}
+
+pub fn mark_model_unavailable(model: &str) {
+    if model.trim().is_empty() {
+        return;
+    }
+    let mut c = mcache().lock();
+    c.unavailable.insert(model.trim().to_string());
+    c.cached_at = None;
+}
+
+pub fn is_model_unavailable(model: &str) -> bool {
+    mcache().lock().unavailable.contains(model.trim())
+}
+
+pub fn is_model_cooling_down(model: &str) -> bool {
+    let mut c = mcache().lock();
+    let now = Instant::now();
+    c.cooldowns.retain(|_, until| *until > now);
+    c.cooldowns
+        .get(model.trim())
+        .is_some_and(|until| *until > now)
 }
 
 pub fn ocr_cache_dir() -> PathBuf {
@@ -416,78 +459,199 @@ fn extract_reply(resp: &Value) -> String {
     "(Gemini không trả về nội dung văn bản.)".to_string()
 }
 
-pub fn call_with_fallback(api_key: &str, requested_model: &str, payload: &Value) -> Result<(String, String), String> {
-    let is_auto = requested_model.is_empty() || requested_model.eq_ignore_ascii_case("auto");
+pub fn classify_gemini_error(err: &str) -> (Option<u16>, bool, bool) {
+    static RE_STATUS: OnceLock<Regex> = OnceLock::new();
+    let status = RE_STATUS
+        .get_or_init(|| Regex::new(r"(?:Gemini API \(|HTTP )(\d{3})(?:\)|:)").unwrap())
+        .captures(err)
+        .and_then(|c| c.get(1))
+        .and_then(|m| m.as_str().parse::<u16>().ok());
+
+    if matches!(status, Some(400 | 401 | 403)) {
+        return (status, false, false);
+    }
+
+    let low = err.to_ascii_lowercase();
+    let unavailable = status == Some(404)
+        || low.contains("no longer available")
+        || low.contains("is not found")
+        || low.contains("not supported for generatecontent");
+
+    let transient = matches!(status, Some(429 | 500 | 502 | 503 | 504))
+        || low.contains("resource_exhausted")
+        || low.contains("quota")
+        || low.contains("rate limit")
+        || low.contains("overloaded")
+        || low.contains("temporarily unavailable")
+        || low.contains("timed out")
+        || low.contains("timeout")
+        || low.contains("lỗi kết nối");
+
+    (status, unavailable, transient)
+}
+
+pub fn candidate_fallback_models(
+    api_key: &str,
+    primary: &str,
+    tried: &HashSet<String>,
+    suggested: Option<&str>,
+    allow_fetch: bool,
+) -> Vec<String> {
+    if allow_fetch {
+        let need_fetch = {
+            let c = mcache().lock();
+            c.models.is_empty()
+        };
+        if need_fetch && !api_key.trim().is_empty() {
+            let _ = fetch_models(api_key, false);
+        }
+    }
+
+    let now = Instant::now();
+    let (rec, cached_ids, unavailable, cooldowns) = {
+        let mut c = mcache().lock();
+        c.cooldowns.retain(|_, until| *until > now);
+        let ids: Vec<String> = c
+            .models
+            .iter()
+            .filter_map(|m| m["id"].as_str().map(ToString::to_string))
+            .collect();
+        (
+            c.recommended.clone(),
+            ids,
+            c.unavailable.clone(),
+            c.cooldowns.clone(),
+        )
+    };
+
+    let mut out = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut push_if_ok = |id: &str| {
+        let t = id.trim();
+        if t.is_empty()
+            || t == primary
+            || tried.contains(t)
+            || unavailable.contains(t)
+            || cooldowns.get(t).is_some_and(|u| *u > now)
+            || !seen.insert(t.to_string())
+        {
+            return;
+        }
+        out.push(t.to_string());
+    };
+
+    if let Some(s) = suggested {
+        push_if_ok(s);
+    }
+    if !rec.is_empty() {
+        push_if_ok(&rec);
+    }
+    for id in &cached_ids {
+        push_if_ok(id);
+    }
+    for &id in FALLBACK_MODELS {
+        push_if_ok(id);
+    }
+    out
+}
+
+pub fn call_raw_with_fallback(
+    api_key: &str,
+    requested_model: &str,
+    payload: &Value,
+    timeout_secs: u64,
+) -> Result<(Value, String, Option<String>), (String, Option<u16>)> {
+    let req_trimmed = requested_model.trim();
+    let is_auto = req_trimmed.is_empty() || req_trimmed.eq_ignore_ascii_case("auto");
     let mut resolved = if !is_auto {
-        requested_model.to_string()
+        req_trimmed.to_string()
     } else {
         let saved = config::get_gemini_model();
-        if !saved.is_empty() && !saved.eq_ignore_ascii_case("auto") && requested_model.is_empty() {
+        if !saved.is_empty() && !saved.eq_ignore_ascii_case("auto") && req_trimmed.is_empty() {
             saved
         } else {
-            let (_, rec) = fetch_models(api_key, false)?;
-            rec
+            match fetch_models(api_key, false) {
+                Ok((_, rec)) if !rec.is_empty() => rec,
+                _ => FALLBACK_MODELS[0].to_string(),
+            }
         }
     };
 
+    let initial_model = resolved.clone();
     let mut tried: HashSet<String> = HashSet::new();
+    if is_model_unavailable(&resolved) || is_model_cooling_down(&resolved) {
+        let cands = candidate_fallback_models(api_key, &resolved, &tried, None, true);
+        if let Some(alt) = cands.into_iter().next() {
+            tried.insert(resolved.clone());
+            resolved = alt;
+        }
+    }
+
     let re_sug = Regex::new(r"(?i)use\s+models/([a-zA-Z0-9._-]+)").unwrap();
 
-    for attempt in 0..3 {
+    for attempt in 0..4 {
         tried.insert(resolved.clone());
         let url = format!(
             "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
             urlencoding::encode(&resolved),
             urlencoding::encode(api_key)
         );
-        match http_json("POST", &url, Some(payload), 240) {
-            Ok(resp) => return Ok((extract_reply(&resp), resolved)),
+        match http_json("POST", &url, Some(payload), timeout_secs) {
+            Ok(resp) => {
+                let fallback_from = if resolved != initial_model {
+                    Some(initial_model)
+                } else {
+                    None
+                };
+                return Ok((resp, resolved, fallback_from));
+            }
             Err(err) => {
-                let low = err.to_ascii_lowercase();
-                let unavailable = err.contains("(404)")
-                    || low.contains("no longer available")
-                    || low.contains("is not found")
-                    || low.contains("not supported for generatecontent");
-
-                if unavailable && attempt < 2 {
-                    {
-                        let mut c = mcache().lock();
-                        c.unavailable.insert(resolved.clone());
-                        c.cached_at = None;
+                let (status, unavailable, transient) = classify_gemini_error(&err);
+                if (unavailable || transient) && attempt < 3 {
+                    if unavailable {
+                        mark_model_unavailable(&resolved);
+                        let _ = fetch_models(api_key, true);
+                    } else {
+                        mark_model_cooldown(&resolved, if status == Some(429) { 60 } else { 30 });
                     }
-                    let mut next = String::new();
-                    if let Some(cap) = re_sug.captures(&err) {
-                        let cand = cap[1].to_string();
-                        if !tried.contains(&cand) {
-                            next = cand;
-                        }
-                    }
-                    if next.is_empty() {
-                        if let Ok((list, rec)) = fetch_models(api_key, true) {
-                            if !rec.is_empty() && !tried.contains(&rec) {
-                                next = rec;
-                            } else {
-                                for m in list {
-                                    if let Some(id) = m["id"].as_str() {
-                                        if !tried.contains(id) {
-                                            next = id.to_string();
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if !next.is_empty() {
+                    let suggested = re_sug.captures(&err).map(|cap| cap[1].to_string());
+                    let cands = candidate_fallback_models(
+                        api_key,
+                        &resolved,
+                        &tried,
+                        suggested.as_deref(),
+                        true,
+                    );
+                    if let Some(next) = cands.into_iter().next() {
+                        crate::app_log::event(
+                            "WARN",
+                            "gemini_model_fallback",
+                            json!({
+                                "from": resolved,
+                                "to": next,
+                                "status": status,
+                                "unavailable": unavailable
+                            }),
+                        );
                         resolved = next;
                         continue;
                     }
                 }
-                return Err(err);
+                return Err((err, status));
             }
         }
     }
-    Err("Không gọi được Gemini API sau 3 lần thử.".to_string())
+    Err(("Không gọi được Gemini API sau 4 lần thử.".to_string(), None))
+}
+
+pub fn call_with_fallback(
+    api_key: &str,
+    requested_model: &str,
+    payload: &Value,
+) -> Result<(String, String), String> {
+    call_raw_with_fallback(api_key, requested_model, payload, 240)
+        .map(|(resp, used_model, _)| (extract_reply(&resp), used_model))
+        .map_err(|(err, _)| err)
 }
 
 pub fn ensure_binary_cached(
@@ -1289,19 +1453,6 @@ pub fn handle_raw_generate(body: &Value) -> Value {
         return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key trong Tentamus Lab Assistant (config.ini)." });
     }
     let requested = body["model"].as_str().unwrap_or("").trim();
-    let model = if requested.is_empty() || requested.eq_ignore_ascii_case("auto") {
-        let saved = config::get_gemini_model();
-        if saved.eq_ignore_ascii_case("auto") {
-            match fetch_models(&api_key, false) {
-                Ok((_, rec)) => rec,
-                Err(_) => config::DEFAULT_GEMINI_MODEL.to_string(),
-            }
-        } else {
-            saved
-        }
-    } else {
-        requested.to_string()
-    };
 
     // Optimize any oversized inlineData JPEG/PNG images (e.g. M1A/DKKN 4MB photos -> crisp 1280px ~130KB)
     let mut contents = body["contents"].clone();
@@ -1344,43 +1495,98 @@ pub fn handle_raw_generate(body: &Value) -> Value {
         payload["generationConfig"] = body["generationConfig"].clone();
     }
 
-    let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
-        urlencoding::encode(&model),
-        urlencoding::encode(&api_key)
-    );
-    match http_json("POST", &url, Some(&payload), 180) {
-        Ok(resp) => {
-            // ISO 6346 Container Check Digit Auto-Verify:
-            // If a -lite model returned an 11-char container code that fails ISO 6346 check digit,
-            // automatically re-verify that single image with gemini-2.5-flash!
-            if model.to_ascii_lowercase().contains("lite") {
-                let text = extract_reply(&resp);
-                if let Ok(parsed) = serde_json::from_str::<Value>(text.trim()) {
-                    if let Some(cont) = parsed["container"].as_str() {
-                        let clean_c: String = cont.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-                        if clean_c.len() == 11 && !crate::ocr_opt::validate_iso6346_container(&clean_c) {
-                            let verify_model = "gemini-2.5-flash";
-                            let vurl = format!(
-                                "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
-                                urlencoding::encode(verify_model),
-                                urlencoding::encode(&api_key)
-                            );
-                            if let Ok(vresp) = http_json("POST", &vurl, Some(&payload), 180) {
+    let parse_container = |resp: &Value| -> Option<String> {
+        let raw = extract_reply(resp);
+        let trimmed = raw
+            .trim()
+            .trim_start_matches("```json")
+            .trim_start_matches("```")
+            .trim_end_matches("```")
+            .trim();
+        let parsed: Value = serde_json::from_str(trimmed).ok()?;
+        let cont = parsed["container"].as_str()?;
+        let clean_c: String = cont
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_uppercase())
+            .collect();
+        if clean_c.len() == 11 {
+            Some(clean_c)
+        } else {
+            None
+        }
+    };
+
+    match call_raw_with_fallback(&api_key, requested, &payload, 180) {
+        Ok((resp, used_model, fallback_from)) => {
+            if let Some(clean_c) = parse_container(&resp) {
+                let valid = crate::ocr_opt::validate_iso6346_container(&clean_c);
+                if valid {
+                    return json!({
+                        "ok": true,
+                        "model": used_model,
+                        "fallbackFrom": fallback_from,
+                        "iso6346Valid": true,
+                        "iso6346Container": clean_c,
+                        "payload": resp
+                    });
+                }
+
+                // ISO 6346 Check Digit mismatch on ANY model -> re-verify with a stronger model
+                let verify_target = if used_model.to_ascii_lowercase().contains("lite") {
+                    "gemini-2.5-flash"
+                } else {
+                    "gemini-2.5-pro"
+                };
+                if !verify_target.eq_ignore_ascii_case(&used_model) {
+                    if let Ok((vresp, vmodel, _)) =
+                        call_raw_with_fallback(&api_key, verify_target, &payload, 180)
+                    {
+                        if let Some(vclean_c) = parse_container(&vresp) {
+                            let new_valid = crate::ocr_opt::validate_iso6346_container(&vclean_c);
+                            if new_valid || vclean_c != clean_c {
+                                let warn = if new_valid {
+                                    None
+                                } else {
+                                    Some("Mã container không khớp Check Digit ISO 6346 — cần kiểm tra lại bằng mắt thường.")
+                                };
                                 return json!({
                                     "ok": true,
-                                    "model": verify_model,
+                                    "model": vmodel,
+                                    "fallbackFrom": fallback_from,
                                     "verifiedIso6346": true,
+                                    "iso6346Valid": new_valid,
+                                    "iso6346Container": vclean_c,
+                                    "iso6346Warning": warn,
                                     "payload": vresp
                                 });
                             }
                         }
                     }
                 }
+                return json!({
+                    "ok": true,
+                    "model": used_model,
+                    "fallbackFrom": fallback_from,
+                    "iso6346Valid": false,
+                    "iso6346Container": clean_c,
+                    "iso6346Warning": "Mã container không khớp Check Digit ISO 6346 — cần kiểm tra lại bằng mắt thường.",
+                    "payload": resp
+                });
             }
-            json!({ "ok": true, "model": model, "payload": resp })
+            json!({
+                "ok": true,
+                "model": used_model,
+                "fallbackFrom": fallback_from,
+                "payload": resp
+            })
         }
-        Err(e) => json!({ "ok": false, "model": model, "error": e }),
+        Err((e, status)) => json!({
+            "ok": false,
+            "model": requested,
+            "status": status,
+            "error": e
+        }),
     }
 }
 #[cfg(test)]
@@ -1449,5 +1655,61 @@ mod document_guard_tests {
 
         // Non-lite model: never triggers extra verify pass
         assert!(needs_second_tier_verify("gemini-2.5-flash", &items, true).is_empty());
+    }
+    #[test]
+    fn classify_gemini_error_distinguishes_fallbackable_and_auth_errors() {
+        assert_eq!(
+            classify_gemini_error("Gemini API (429): Quota exceeded / RESOURCE_EXHAUSTED"),
+            (Some(429), false, true)
+        );
+        assert_eq!(
+            classify_gemini_error("Gemini API (503): The model is overloaded."),
+            (Some(503), false, true)
+        );
+        assert_eq!(
+            classify_gemini_error("Gemini API (404): models/foo is not found"),
+            (Some(404), true, false)
+        );
+        assert_eq!(
+            classify_gemini_error("Lỗi kết nối Gemini API: operation timed out"),
+            (None, false, true)
+        );
+        assert_eq!(
+            classify_gemini_error("Gemini API (401): API key not valid"),
+            (Some(401), false, false)
+        );
+        assert_eq!(
+            classify_gemini_error("Gemini API (403): Permission denied"),
+            (Some(403), false, false)
+        );
+        assert_eq!(
+            classify_gemini_error("Gemini API (400): Invalid payload"),
+            (Some(400), false, false)
+        );
+    }
+    #[test]
+    fn fallback_candidates_skip_unavailable_and_cooling_down_models() {
+        let mut tried = HashSet::new();
+        tried.insert("gemini-2.5-flash".to_string());
+        let suffix = uuid::Uuid::new_v4().to_string();
+        let m_unavail = format!("gemini-test-unavail-{suffix}");
+        let m_cool = format!("gemini-test-cool-{suffix}");
+        mark_model_unavailable(&m_unavail);
+        mark_model_cooldown(&m_cool, 60);
+        assert!(is_model_unavailable(&m_unavail));
+        assert!(is_model_cooling_down(&m_cool));
+
+        let cands = candidate_fallback_models(
+            "",
+            "gemini-2.5-flash",
+            &tried,
+            Some(&m_cool),
+            false,
+        );
+        assert!(!cands.contains(&"gemini-2.5-flash".to_string()));
+        assert!(!cands.contains(&m_unavail));
+        assert!(!cands.contains(&m_cool));
+        assert!(cands.contains(&"gemini-2.5-flash-lite".to_string()));
+        clear_model_cache();
     }
 }
