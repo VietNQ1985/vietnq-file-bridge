@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.19.1 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.19.2 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -25,7 +25,35 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{font:13px/1.45 'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--text);background:var(--bg);display:flex;flex-direction:row;overflow:hidden;padding-bottom:36px}
+body{font:13px/1.45 'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--text);background:var(--bg);display:flex;flex-direction:column;overflow:hidden;padding-bottom:36px}
+#appShell{flex:1;min-height:0;display:flex;flex-direction:row;overflow:hidden}
+#appTitlebar{
+  height:36px;flex:0 0 36px;background:var(--surface);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;padding:0 0 0 12px;
+  user-select:none;z-index:30;
+}
+.tb-brand{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--brand);white-space:nowrap}
+.tb-brand img{width:18px;height:18px;border-radius:4px;display:block}
+.tb-ver{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:10px;background:var(--brand-soft);color:var(--brand);border:1px solid var(--brand-border)}
+.tb-drag{flex:1;height:100%;min-width:24px}
+.tb-right{display:flex;align-items:center;height:100%;gap:5px}
+.tb-btn{
+  height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);
+  color:var(--text-muted);font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;transition:all .12s;
+}
+.tb-btn:hover{background:#f1f5f9;color:var(--text);border-color:var(--border-strong)}
+.tb-btn.active{background:var(--brand-soft);color:var(--brand);border-color:var(--brand-border);box-shadow:var(--shadow-sm)}
+.tb-sep{width:1px;height:18px;background:var(--border);margin:0 4px}
+.tb-sep[hidden],#winControls[hidden]{display:none !important}
+#winControls{display:flex;align-items:center;height:100%;margin-left:2px}
+.win-btn{
+  width:44px;height:36px;border:0;background:transparent;color:#334155;
+  font-size:13px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  transition:background .12s,color .12s;
+}
+.win-btn:hover{background:#e2e8f0;color:#0f172a}
+#winCloseBtn:hover{background:#e81123;color:#fff}
+@media(max-width:720px){.tb-brand span{display:none}}
 #appStatusBar{position:fixed;bottom:0;left:0;right:0;height:36px;display:flex;align-items:center;gap:10px;padding:4px 12px;border-top:1px solid var(--border-strong);background:#f8fafc;z-index:45;font-size:11.5px;color:var(--text-muted)}
 #appStatusState{font-weight:700;white-space:nowrap;color:var(--brand)}
 #appStatusBar[data-state="error"] #appStatusState,#appStatusBar[data-state="blocked"] #appStatusState{color:#b42318}
@@ -545,6 +573,26 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 </head>
 <body>
 
+<header id="appTitlebar" aria-label="Thanh tiêu đề ứng dụng">
+  <div class="tb-brand">
+    <img src="/favicon.png?v=400" alt="Tentamus">
+    <span>Tentamus Lab Assistant</span>
+    <b class="tb-ver">v4.19.2</b>
+  </div>
+  <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
+  <div class="tb-right">
+    <button class="tb-btn tab-btn" data-tab="settings" id="navSettingsBtn" role="tab" aria-selected="false" title="Cấu hình API Key, Folder mẫu &amp; Cập nhật (Alt+6)">⚙ Cấu hình &amp; Cập nhật</button>
+    <button class="tb-btn" id="readmeBtn" type="button" title="Hướng dẫn sử dụng &amp; Bản quyền (F1)">❓ Hướng dẫn</button>
+    <span id="winCtrlSep" class="tb-sep" hidden></span>
+    <div id="winControls" hidden>
+      <button id="winMinBtn" class="win-btn" type="button" title="Thu nhỏ (Minimize)" aria-label="Thu nhỏ">—</button>
+      <button id="winMaxBtn" class="win-btn" type="button" title="Phóng to / Khôi phục" aria-label="Phóng to / Khôi phục">❐</button>
+      <button id="winCloseBtn" class="win-btn" type="button" title="Ẩn xuống khay hệ thống (Đóng)" aria-label="Đóng">✕</button>
+    </div>
+  </div>
+</header>
+
+<div id="appShell">
 <!-- ================= ENTERPRISE LEFT SIDEBAR ================= -->
 <aside id="appSidebar" aria-label="Điều hướng chính Tentamus Lab Assistant">
   <div>
@@ -595,27 +643,10 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <span class="nav-desc">Ký số · Nối PDF · Đổi tên</span>
         </span>
       </button>
-
-      <div class="sb-sep"></div>
-      <div class="sb-section">Hệ thống</div>
-      <button class="nav-item tab-btn" data-tab="settings" id="navSettingsBtn" role="tab" aria-selected="false" title="Cấu hình API Key, Folder mẫu & Cập nhật (Alt+6)">
-        <span class="nav-ico">⚙</span>
-        <span class="nav-text">
-          <span class="nav-title">Cấu hình &amp; Cập nhật</span>
-          <span class="nav-desc">API Key · Prompt · GitHub</span>
-        </span>
-      </button>
-      <button class="nav-item" id="readmeBtn" type="button" title="Hướng dẫn sử dụng & Bản quyền">
-        <span class="nav-ico">❓</span>
-        <span class="nav-text">
-          <span class="nav-title">Hướng dẫn</span>
-          <span class="nav-desc">Tài liệu &amp; Bản quyền</span>
-        </span>
-      </button>
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.19.1</b></div>
+      <div class="vc-current">Đang dùng <b>v4.19.2</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -627,7 +658,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.19.1</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.19.2</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1474,6 +1505,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 </section>
 
 </main>
+</div>
 
 <dialog id="readmeDlg" aria-labelledby="readmeHeading">
   <div class="readme-head">
@@ -1581,6 +1613,41 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 })();
 byId('readmeBtn').onclick = () => byId('readmeDlg').showModal();
 byId('closeReadme').onclick = () => byId('readmeDlg').close();
+
+(function initTitlebarControls() {
+  const wv = window.chrome?.webview;
+  const bar = byId('appTitlebar');
+  const ctrls = byId('winControls');
+  const sep = byId('winCtrlSep');
+  const minBtn = byId('winMinBtn');
+  const maxBtn = byId('winMaxBtn');
+  const closeBtn = byId('winCloseBtn');
+  window.TentamusWindow = {
+    onState(maximized) {
+      if (maxBtn) {
+        maxBtn.textContent = maximized ? '❐' : '☐';
+        maxBtn.title = maximized ? 'Thu nhỏ lại kích thước trước' : 'Phóng to hết màn hình';
+      }
+    }
+  };
+  if (!wv || !bar || !ctrls) return;
+  ctrls.hidden = false;
+  if (sep) sep.hidden = false;
+  minBtn?.addEventListener('click', () => wv.postMessage('win:minimize'));
+  maxBtn?.addEventListener('click', () => wv.postMessage('win:toggleMaximize'));
+  closeBtn?.addEventListener('click', () => wv.postMessage('win:close'));
+  bar.addEventListener('mousedown', e => {
+    if (e.button === 0 && e.detail === 1 && !e.target.closest('button,input,select,a')) {
+      wv.postMessage('win:drag');
+    }
+  });
+  bar.addEventListener('dblclick', e => {
+    if (!e.target.closest('button,input,select,a')) {
+      wv.postMessage('win:toggleMaximize');
+    }
+  });
+  wv.postMessage('win:queryState');
+})();
 
 // ================= PERSISTENCE (localStorage + IndexedDB) =================
 function saveConfig() {

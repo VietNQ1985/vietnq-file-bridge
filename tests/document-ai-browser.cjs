@@ -3,7 +3,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
 const {chromium}=require(process.argv[2]),out=process.argv[3],app=process.argv[4],base='http://127.0.0.1:47892';
 const post=async(p,b)=>(await fetch(base+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
 (async()=>{
- const ping=await(await fetch(base+'/api/ping')).json();assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.19.1');assert.equal(ping.hasGeminiKey,false);
+ const ping=await(await fetch(base+'/api/ping')).json();assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.19.2');assert.equal(ping.hasGeminiKey,false);
  const browser=await chromium.launch({channel:'chromium',headless:true});
  try{
   const page=await browser.newPage({viewport:{width:1366,height:768}}),errors=[],starts=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url()===base+'/api/records/start')starts.push(r.postDataJSON());});

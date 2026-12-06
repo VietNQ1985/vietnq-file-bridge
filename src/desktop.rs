@@ -12,14 +12,15 @@ use webview2_com::{
     CreateCoreWebView2EnvironmentCompletedHandler, DownloadStartingEventHandler,
     ExecuteScriptCompletedHandler, Microsoft::Web::WebView2::Win32::*,
     NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    NewWindowRequestedEventHandler,
+    NewWindowRequestedEventHandler, WebMessageReceivedEventHandler,
 };
 use windows::{
     core::{Interface, PCWSTR, PWSTR},
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
         System::{LibraryLoader::GetModuleHandleW, WinRT::EventRegistrationToken},
-        UI::WindowsAndMessaging::*,
+        UI::{Input::KeyboardAndMouse::ReleaseCapture, WindowsAndMessaging::*},
     },
 };
 
@@ -306,6 +307,15 @@ pub fn show(view: View) {
                 pending: view,
             })
         });
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
         let _ = ShowWindow(hwnd, SW_SHOWMAXIMIZED);
         activate_once(hwnd);
         VISIBLE.store(true, Ordering::Release);
@@ -351,6 +361,57 @@ pub fn show(view: View) {
         }
     }
 }
+pub fn is_window_command(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "win:minimize" | "win:toggleMaximize" | "win:close" | "win:drag" | "win:queryState"
+    )
+}
+
+unsafe fn notify_window_state(hwnd: HWND) {
+    let maximized = IsZoomed(hwnd).as_bool();
+    let webview = WINDOW.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(|state| state.webview.clone())
+    });
+    if let Some(webview) = webview {
+        let script = format!("window.TentamusWindow?.onState?.({maximized});");
+        let handler = ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = webview.ExecuteScript(PCWSTR(win_fs::to_wide(&script).as_ptr()), &handler);
+    }
+}
+
+unsafe fn handle_window_command(hwnd: HWND, cmd: &str) {
+    if !is_window_command(cmd) {
+        return;
+    }
+    match cmd {
+        "win:minimize" => {
+            let _ = ShowWindow(hwnd, SW_MINIMIZE);
+        }
+        "win:toggleMaximize" => {
+            let target = if IsZoomed(hwnd).as_bool() {
+                SW_RESTORE
+            } else {
+                SW_MAXIMIZE
+            };
+            let _ = ShowWindow(hwnd, target);
+        }
+        "win:close" => {
+            let _ = PostMessageW(hwnd, WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+        "win:drag" => {
+            let _ = ReleaseCapture();
+            let _ = SendMessageW(hwnd, WM_NCLBUTTONDOWN, WPARAM(HTCAPTION as usize), LPARAM(0));
+        }
+        "win:queryState" => {
+            notify_window_state(hwnd);
+        }
+        _ => {}
+    }
+}
+
 unsafe fn execute_view(webview: &ICoreWebView2, view: View) {
     let script = view.script();
     if script.is_empty() {
@@ -369,7 +430,26 @@ unsafe fn setup(hwnd: HWND, controller: ICoreWebView2Controller) -> windows::cor
     let settings = webview.Settings()?;
     settings.SetAreDevToolsEnabled(false)?;
     settings.SetIsStatusBarEnabled(false)?;
+    let _ = settings.SetIsWebMessageEnabled(true);
     let mut token = EventRegistrationToken::default();
+    let msg_hwnd = hwnd;
+    let web_message = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+        if let Some(args) = args {
+            let mut source = PWSTR::null();
+            if args.Source(&mut source).is_ok() {
+                let src = take_pwstr(source);
+                if local_url(&src) {
+                    let mut msg = PWSTR::null();
+                    if args.TryGetWebMessageAsString(&mut msg).is_ok() {
+                        let cmd = take_pwstr(msg);
+                        handle_window_command(msg_hwnd, cmd.trim());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }));
+    let _ = webview.add_WebMessageReceived(&web_message, &mut token);
     if let Ok(downloads) = webview.cast::<ICoreWebView2_4>() {
         let handler = DownloadStartingEventHandler::create(Box::new(|_, args| {
             if let Some(args) = args {
@@ -451,6 +531,7 @@ unsafe fn setup(hwnd: HWND, controller: ICoreWebView2Controller) -> windows::cor
             if let Some(webview) = sender {
                 execute_view(&webview, pending);
             }
+            notify_window_state(hwnd);
         } else {
             *ERROR.lock() = "Không tải được giao diện localhost. Hãy mở lại EXE.".into();
         }
@@ -479,6 +560,30 @@ unsafe extern "system" fn window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match message {
+        WM_NCCALCSIZE => {
+            if wparam.0 != 0 {
+                let params = &mut *(lparam.0 as *mut NCCALCSIZE_PARAMS);
+                if IsZoomed(hwnd).as_bool() {
+                    let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                    let mut mi = MONITORINFO {
+                        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                        ..Default::default()
+                    };
+                    if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+                        params.rgrc[0] = mi.rcWork;
+                    }
+                } else {
+                    let pad = GetSystemMetrics(SM_CXPADDEDBORDER);
+                    let cx = GetSystemMetrics(SM_CXSIZEFRAME) + pad;
+                    let cy = GetSystemMetrics(SM_CYSIZEFRAME) + pad;
+                    params.rgrc[0].left += cx;
+                    params.rgrc[0].right -= cx;
+                    params.rgrc[0].bottom -= cy;
+                }
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, message, wparam, lparam)
+        }
         WM_DPICHANGED => {
             // Keep the native frame and WebView correctly sized when the
             // user drags the Arito companion window between DPI scales.
@@ -526,6 +631,9 @@ unsafe extern "system" fn window_proc(
                 let _ = GetClientRect(hwnd, &mut bounds);
                 let _ = controller.SetBounds(bounds);
                 let _ = controller.NotifyParentWindowPositionChanged();
+            }
+            if message == WM_SIZE {
+                notify_window_state(hwnd);
             }
             LRESULT(0)
         }
@@ -578,5 +686,12 @@ mod tests {
         }
         assert!(View::parse("javascript:alert(1)").is_err());
         assert!(View::Rename.script().contains("data-pdfsub=\"rename\""));
+        assert!(is_window_command("win:minimize"));
+        assert!(is_window_command("win:toggleMaximize"));
+        assert!(is_window_command("win:close"));
+        assert!(is_window_command("win:drag"));
+        assert!(is_window_command("win:queryState"));
+        assert!(!is_window_command("win:exec"));
+        assert!(!is_window_command(""));
     }
 }

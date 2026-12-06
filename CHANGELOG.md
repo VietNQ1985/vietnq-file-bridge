@@ -6,6 +6,15 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.19.2] — 2026-12-06
+
+### 🪟 Thanh tiêu đề Custom Titlebar (Cấu hình & Hướng dẫn cạnh nút Minimize)
+- **Đưa nhóm Hệ thống lên thanh tiêu đề cửa sổ (`#appTitlebar` + `WM_NCCALCSIZE`):** Di chuyển 2 nút **⚙ Cấu hình & Cập nhật** (`Alt+6`) và **❓ Hướng dẫn** (`F1`) ra khỏi thanh bên trái, đặt gọn ở góc trên-phải ngay bên trái cụm nút cửa sổ Windows (**`—` Minimize / `❐` Maximize / `✕` Đóng**).
+- **Thanh bên trái thoáng rộng hơn:** Giữ lại trọn vẹn 5 nhóm chức năng làm việc + thẻ cập nhật GitHub ở thanh bên, dễ nhìn trên cả màn hình laptop lẫn màn hình phụ.
+- **Hỗ trợ kéo di chuyển, nhấp đúp phóng to/thu nhỏ & giữ nguyên hoạt động trên trình duyệt:** Trên trình duyệt Chrome/Edge, 2 nút Cấu hình và Hướng dẫn tự động hiển thị gọn ở thanh trên mà không hiện cụm nút cửa sổ WebView2.
+
+---
+
 ## [v4.19.1] — 2026-12-06
 
 ### ⚡ Chuẩn hóa Model Gemini 3.x & Thứ tự Fallback mới → cũ
