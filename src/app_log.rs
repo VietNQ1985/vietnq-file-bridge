@@ -35,15 +35,10 @@ pub fn redact(text: &str) -> String {
         result = result.replace(secret, "[REDACTED]");
     }
     static KEY: OnceLock<Regex> = OnceLock::new();
-    static GH_PAT: OnceLock<Regex> = OnceLock::new();
     static QUERY: OnceLock<Regex> = OnceLock::new();
     static PATH: OnceLock<Regex> = OnceLock::new();
     result = KEY
         .get_or_init(|| Regex::new(r"AIza[A-Za-z0-9_-]{12,}").unwrap())
-        .replace_all(&result, "[REDACTED]")
-        .into_owned();
-    result = GH_PAT
-        .get_or_init(|| Regex::new(r"(?:gh[pous]|github_pat)_[A-Za-z0-9_]{20,}").unwrap())
         .replace_all(&result, "[REDACTED]")
         .into_owned();
     result = QUERY
@@ -77,9 +72,6 @@ pub fn sanitize(value: &Value) -> Value {
                         "password",
                         "secret",
                         "secrets",
-                        "token",
-                        "githubtoken",
-                        "feedbackgithubtoken",
                         "prompt",
                         "text",
                         "content",
@@ -201,7 +193,6 @@ pub fn report(limit: usize) -> Value {
 }
 pub fn init() {
     register_secret(&crate::config::read_ini("GeminiApiKey"));
-    register_secret(&crate::config::read_ini(crate::feedback::KEY_GH_TOKEN));
     event(
         "INFO",
         "app_started",

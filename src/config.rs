@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const PORT: u16 = 47892;
-pub const APP_VERSION: &str = "4.18.0";
+pub const APP_VERSION: &str = "4.18.1";
 pub const APP_COPYRIGHT: &str = "© 2026 VietNQ · Tentamus Vietnam";
 pub const DEFAULT_TEMPLATE_FOLDER: &str = r"Z:\Sample Code 2026\26-000006\SG-LSG-HL";
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
@@ -131,9 +131,7 @@ fn save_bundle_locked(path:&Path, updates:&[(String,String)], rules:Option<(&Pat
         }
     }
     for (key, value) in updates {
-        if key.eq_ignore_ascii_case("GeminiApiKey") || key.eq_ignore_ascii_case(crate::feedback::KEY_GH_TOKEN) {
-            crate::app_log::register_secret(value);
-        }
+        if key.eq_ignore_ascii_case("GeminiApiKey") { crate::app_log::register_secret(value); }
     }
     Ok(())
 }

@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.18.1] — 2026-12-06
+
+### 🧹 Tinh gọn giao diện (Bỏ mục Đánh giá & Góp ý trong app)
+- Gỡ bỏ tính năng đánh giá/góp ý tích hợp (nút `★`, hộp thoại đánh giá và tab cấu hình feedback) để giữ giao diện làm việc gọn nhẹ, tập trung cho Lab / CS / QA; người dùng trao đổi góp ý trực tiếp khi cần.
+- Khôi phục toàn bộ thanh công cụ và menu về trạng thái sạch của bản `v4.16.3` (vẫn giữ nguyên nút hướng dẫn `?` / `F1` và các tính năng nghiệp vụ).
+
+---
+
 ## [v4.18.0] — 2026-12-06
 
 ### 🐙 Gửi Feedback trực tiếp về GitHub gom theo Tên máy / IP LAN

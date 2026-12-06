@@ -15,11 +15,6 @@ const PORTABLE_FIELDS: &[&str] = &[
     "documentAi",
     "recordTemplates",
     "rawObservationSources",
-    "feedbackFolder",
-    "feedbackWebhookUrl",
-    "feedbackGithubRepo",
-    "feedbackGithubGroupBy",
-    "feedbackGithubMode",
 ];
 fn text<'a>(
     value: &'a Value,
@@ -107,21 +102,6 @@ fn updates(value: &Value) -> Result<Vec<(String, String)>, String> {
     }
     if let Some(templates)=value.get("recordTemplates"){let parsed=crate::record_templates::validate(templates).map_err(|e|e.to_string())?;output.push((crate::record_templates::KEY.into(),serde_json::to_string(&parsed).map_err(|e|e.to_string())?));}
     if let Some(sources)=value.get("rawObservationSources"){let parsed=crate::raw_observations::validate(sources)?;output.push((crate::raw_observations::KEY.into(),serde_json::to_string(&parsed).map_err(|e|e.to_string())?));}
-    if let Some(v) = text(value, "feedbackFolder", 1024, false)? {
-        output.push((crate::feedback::KEY_FOLDER.into(), crate::feedback::validate_folder(v)?));
-    }
-    if let Some(v) = text(value, "feedbackWebhookUrl", 1024, false)? {
-        output.push((crate::feedback::KEY_WEBHOOK.into(), crate::feedback::validate_webhook(v)?));
-    }
-    if let Some(v) = text(value, "feedbackGithubRepo", 200, false)? {
-        output.push((crate::feedback::KEY_GH_REPO.into(), crate::feedback::validate_github_repo(v)?));
-    }
-    if let Some(v) = text(value, "feedbackGithubGroupBy", 32, false)? {
-        output.push((crate::feedback::KEY_GH_GROUP_BY.into(), crate::feedback::validate_github_group_by(v)?));
-    }
-    if let Some(v) = text(value, "feedbackGithubMode", 32, false)? {
-        output.push((crate::feedback::KEY_GH_MODE.into(), crate::feedback::validate_github_mode(v)?));
-    }
     if let Some(patch)=value.get("documentAi"){output.push((crate::document_ai::KEY.into(),serde_json::to_string(&crate::document_ai::merge(&crate::document_ai::load(),patch)?).map_err(|e|e.to_string())?));}
     let defaults = json!(config::default_quick_prompts());
     let prompts = if boolean(value, "resetPrompts")? == Some(true) {
@@ -256,44 +236,30 @@ fn make_export(
     rules: &Rules,
     ui: Value,
     key: &str,
-    gh_token: &str,
     include_secrets: bool,
 ) -> Value {
-    let any_secret = !key.is_empty() || !gh_token.is_empty();
-    let mut bundle = json!({"format":FORMAT,"schemaVersion":1,"appVersion":config::APP_VERSION,"exportedAt":chrono::Utc::now().to_rfc3339(),"settings":settings,"pdfRules":rules,"uiPreferences":ui,"secretsIncluded":include_secrets && any_secret});
-    if include_secrets && any_secret {
-        let mut sec = serde_json::Map::new();
-        if !key.is_empty() {
-            sec.insert("geminiApiKey".into(), json!(key));
-        }
-        if !gh_token.is_empty() {
-            sec.insert("feedbackGithubToken".into(), json!(gh_token));
-        }
-        bundle["secrets"] = Value::Object(sec);
+    let mut bundle = json!({"format":FORMAT,"schemaVersion":1,"appVersion":config::APP_VERSION,"exportedAt":chrono::Utc::now().to_rfc3339(),"settings":settings,"pdfRules":rules,"uiPreferences":ui,"secretsIncluded":include_secrets && !key.is_empty()});
+    if include_secrets && !key.is_empty() {
+        bundle["secrets"] = json!({"geminiApiKey":key});
     }
-    fn omit(value: &mut Value, secret: &str) {
+    fn omit(value: &mut Value, key: &str) {
         match value {
-            Value::String(text) => *text = text.replace(secret, "[API_KEY_OMITTED]"),
+            Value::String(text) => *text = text.replace(key, "[API_KEY_OMITTED]"),
             Value::Object(object) => {
                 for value in object.values_mut() {
-                    omit(value, secret);
+                    omit(value, key);
                 }
             }
             Value::Array(array) => {
                 for value in array {
-                    omit(value, secret);
+                    omit(value, key);
                 }
             }
             _ => {}
         }
     }
-    if !include_secrets {
-        if !key.is_empty() {
-            omit(&mut bundle, key);
-        }
-        if !gh_token.is_empty() {
-            omit(&mut bundle, gh_token);
-        }
+    if !include_secrets && !key.is_empty() {
+        omit(&mut bundle, key);
     }
     bundle
 }
@@ -333,15 +299,8 @@ pub fn export(body: &Value) -> Result<Value, String> {
         )?,
         None => Rules::default(),
     };
-    let settings = json!({"templateFolder":read("TemplateFolder",config::DEFAULT_TEMPLATE_FOLDER),"templateFile":read("TemplateFile",""),"model":read("GeminiModel",config::DEFAULT_GEMINI_MODEL),"showAutoFill":!["0","false"].contains(&read("ShowAutoFill","1").to_ascii_lowercase().as_str()),"openMode":open_mode,"githubRepo":read("GitHubRepo",config::DEFAULT_GITHUB_REPO),"quickPrompts":prompts,"documentAi":crate::document_ai::from_raw(&read(crate::document_ai::KEY,"")),"recordTemplates":crate::record_templates::from_raw(&read(crate::record_templates::KEY,"")).map_err(|e|e.to_string())?,"rawObservationSources":crate::raw_observations::from_raw(&read(crate::raw_observations::KEY,"")).unwrap_or_default(),"feedbackFolder":read(crate::feedback::KEY_FOLDER,""),"feedbackWebhookUrl":read(crate::feedback::KEY_WEBHOOK,""),"feedbackGithubRepo":read(crate::feedback::KEY_GH_REPO,""),"feedbackGithubGroupBy":read(crate::feedback::KEY_GH_GROUP_BY,"machine"),"feedbackGithubMode":read(crate::feedback::KEY_GH_MODE,"issue")});
-    let mut bundle = make_export(
-        settings,
-        &rules,
-        ui,
-        &read("GeminiApiKey", ""),
-        &read(crate::feedback::KEY_GH_TOKEN, ""),
-        include,
-    );
+    let settings = json!({"templateFolder":read("TemplateFolder",config::DEFAULT_TEMPLATE_FOLDER),"templateFile":read("TemplateFile",""),"model":read("GeminiModel",config::DEFAULT_GEMINI_MODEL),"showAutoFill":!["0","false"].contains(&read("ShowAutoFill","1").to_ascii_lowercase().as_str()),"openMode":open_mode,"githubRepo":read("GitHubRepo",config::DEFAULT_GITHUB_REPO),"quickPrompts":prompts,"documentAi":crate::document_ai::from_raw(&read(crate::document_ai::KEY,"")),"recordTemplates":crate::record_templates::from_raw(&read(crate::record_templates::KEY,"")).map_err(|e|e.to_string())?,"rawObservationSources":crate::raw_observations::from_raw(&read(crate::raw_observations::KEY,"")).unwrap_or_default()});
+    let mut bundle = make_export(settings, &rules, ui, &read("GeminiApiKey", ""), include);
     bundle["workspace"]=crate::workspace::from_raw(&read(crate::workspace::KEY,""));
     app_log::event(
         "INFO",
@@ -382,34 +341,20 @@ fn plan(body: &Value) -> Result<ImportPlan, String> {
             key != "TemplateFolder"
                 && key != "TemplateFile"
                 && key != crate::raw_observations::KEY
-                && key != crate::feedback::KEY_FOLDER
         });
     }
     let mut has_secret = false;
-    let import_secrets = boolean(body, "importSecrets")? == Some(true);
     if let Some(secret) = bundle.get("secrets") {
         if secret
             .as_object()
-            .is_none_or(|o| o.keys().any(|k| k != "geminiApiKey" && k != "feedbackGithubToken"))
+            .is_none_or(|o| o.keys().any(|k| k != "geminiApiKey"))
         {
             return Err("Cấu trúc secrets không hợp lệ.".into());
         }
         if let Some(key) = text(secret, "geminiApiKey", 1024, false)? {
-            let trimmed = key.trim();
-            if !trimmed.is_empty() {
-                has_secret = true;
-                if import_secrets {
-                    values.push(("GeminiApiKey".into(), trimmed.into()));
-                }
-            }
-        }
-        if let Some(gh_tok) = text(secret, "feedbackGithubToken", 512, false)? {
-            let trimmed = crate::feedback::validate_github_token(gh_tok)?;
-            if !trimmed.is_empty() {
-                has_secret = true;
-                if import_secrets {
-                    values.push((crate::feedback::KEY_GH_TOKEN.into(), trimmed));
-                }
+            has_secret = !key.trim().is_empty();
+            if has_secret && boolean(body, "importSecrets")? == Some(true) {
+                values.push(("GeminiApiKey".into(), key.trim().into()));
             }
         }
     }
@@ -454,7 +399,6 @@ mod tests {
             &Rules::default(),
             json!({"overwrite":false}),
             "TEST-PRIVATE-KEY",
-            "TEST-GH-TOKEN",
             include,
         )
     }
@@ -462,14 +406,13 @@ mod tests {
     fn portable_bundle_preserves_keys_unless_explicitly_requested_and_validates_before_writing() {
         let without = bundle(false);
         assert!(!without.to_string().contains("TEST-PRIVATE-KEY"));
-        assert!(!without.to_string().contains("TEST-GH-TOKEN"));
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("config-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let ini = root.join("config.ini");
         let rules = root.join("rules.json");
-        let original=b"[Settings]\r\nGeminiApiKey=KEEP-LOCAL-KEY\r\nFeedbackGitHubToken=KEEP-GH-TOKEN\r\nTemplateFolder=C:\\Old\r\nUnknown=keep\r\n";
+        let original=b"[Settings]\r\nGeminiApiKey=KEEP-LOCAL-KEY\r\nTemplateFolder=C:\\Old\r\nUnknown=keep\r\n";
         std::fs::write(&ini, original).unwrap();
         std::fs::write(&rules, b"old rules").unwrap();
         let body = json!({"config":bundle(true),"importPaths":false});
@@ -477,7 +420,6 @@ mod tests {
         apply_at(&body, &ini, &rules).unwrap();
         let after = std::fs::read_to_string(&ini).unwrap();
         assert!(after.contains("GeminiApiKey=KEEP-LOCAL-KEY"));
-        assert!(after.contains("FeedbackGitHubToken=KEEP-GH-TOKEN"));
         assert!(after.contains("TemplateFolder=C:\\Old"));
         assert!(after.contains("Unknown=keep"));
         assert_eq!(
@@ -492,9 +434,9 @@ mod tests {
         let mut explicit = body.clone();
         explicit["importSecrets"] = json!(true);
         apply_at(&explicit, &ini, &rules).unwrap();
-        let final_ini = std::fs::read_to_string(&ini).unwrap();
-        assert!(final_ini.contains("GeminiApiKey=TEST-PRIVATE-KEY"));
-        assert!(final_ini.contains("FeedbackGitHubToken=TEST-GH-TOKEN"));
+        assert!(std::fs::read_to_string(&ini)
+            .unwrap()
+            .contains("GeminiApiKey=TEST-PRIVATE-KEY"));
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
