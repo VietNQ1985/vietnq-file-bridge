@@ -56,12 +56,15 @@ jobs:
 
       - name: Build Setup EXEs (0% PowerShell)
         shell: pwsh
+        env:
+          IS_TAG_REF: ${{ startsWith(github.ref, 'refs/tags/') }}
+          INPUT_INCLUDE_WEBVIEW2: ${{ inputs.include_webview2 }}
         run: |
-          if ('${{ startsWith(github.ref, ''refs/tags/'') }}' -eq 'True') {
+          if ($env:IS_TAG_REF -eq 'true') {
             ./installer/build_setup.ps1
             ./installer/build_setup.ps1 -IncludeWebView2
           } else {
-            $includeRuntime = '${{ inputs.include_webview2 }}' -eq 'true'
+            $includeRuntime = $env:INPUT_INCLUDE_WEBVIEW2 -eq 'true'
             ./installer/build_setup.ps1 -IncludeWebView2:$includeRuntime
           }
 
