@@ -49,25 +49,24 @@ Function .onInit
         ReadRegStr $0 HKCU "Software\VietNQFileTool" "InstallDir"
         ${If} $0 != ""
             StrCpy $INSTDIR "$0"
-        ${Else}
-            StrCpy $R0 "0"
-            ${If} ${FileExists} "$INSTDIR\*.*"
-                StrCpy $R0 "1"
+        ${EndIf}
+        StrCpy $R0 "0"
+        ${If} ${FileExists} "$INSTDIR\*.*"
+            StrCpy $R0 "1"
+        ${EndIf}
+        CreateDirectory "$INSTDIR"
+        ClearErrors
+        FileOpen $1 "$INSTDIR\.tentamus-probe.tmp" w
+        ${If} ${Errors}
+            ${If} $R0 == "0"
+                RMDir "$INSTDIR"
             ${EndIf}
-            CreateDirectory "$INSTDIR"
-            ClearErrors
-            FileOpen $1 "$INSTDIR\.tentamus-probe.tmp" w
-            ${If} ${Errors}
-                ${If} $R0 == "0"
-                    RMDir "$INSTDIR"
-                ${EndIf}
-                StrCpy $INSTDIR "$LOCALAPPDATA\Tentamus Lab Assistant"
-            ${Else}
-                FileClose $1
-                Delete "$INSTDIR\.tentamus-probe.tmp"
-                ${If} $R0 == "0"
-                    RMDir "$INSTDIR"
-                ${EndIf}
+            StrCpy $INSTDIR "$LOCALAPPDATA\Tentamus Lab Assistant"
+        ${Else}
+            FileClose $1
+            Delete "$INSTDIR\.tentamus-probe.tmp"
+            ${If} $R0 == "0"
+                RMDir "$INSTDIR"
             ${EndIf}
         ${EndIf}
     ${EndIf}

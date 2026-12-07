@@ -240,10 +240,32 @@ pub fn normalize_dir(path: &Path) -> PathBuf {
     }
 }
 
+pub fn canonical_or_normalized(path: &Path) -> PathBuf {
+    let norm = normalize_dir(path);
+    if let Ok(canon) = fs::canonicalize(&norm) {
+        return normalize_dir(&canon);
+    }
+    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+    let mut cursor = norm.as_path();
+    while let Some(parent) = cursor.parent() {
+        if let Some(name) = cursor.file_name() {
+            suffix.push(name.to_os_string());
+        }
+        if let Ok(mut resolved) = fs::canonicalize(parent) {
+            for part in suffix.iter().rev() {
+                resolved.push(part);
+            }
+            return normalize_dir(&resolved);
+        }
+        cursor = parent;
+    }
+    norm
+}
+
 fn eq_path(a: &Path, b: &Path) -> bool {
-    normalize_dir(a)
+    canonical_or_normalized(a)
         .to_string_lossy()
-        .eq_ignore_ascii_case(&normalize_dir(b).to_string_lossy())
+        .eq_ignore_ascii_case(&canonical_or_normalized(b).to_string_lossy())
 }
 
 pub fn is_drive_root(path: &Path) -> bool {
@@ -453,6 +475,16 @@ pub fn stop_processes_matching_paths(target_paths: &[PathBuf], wait_ms: u32) -> 
         full_path
             .map(|p| normalized_targets.iter().any(|t| eq_path(t, p)))
             .unwrap_or(false)
+    })
+}
+
+pub fn stop_processes_by_names(exe_names: &[&str], wait_ms: u32) -> Result<()> {
+    if exe_names.is_empty() {
+        return Ok(());
+    }
+    let lower_names: Vec<String> = exe_names.iter().map(|n| n.to_ascii_lowercase()).collect();
+    stop_matching_processes(wait_ms, |exe_name, _full_path| {
+        lower_names.contains(&exe_name.to_ascii_lowercase())
     })
 }
 
@@ -1151,36 +1183,7 @@ pub struct DesktopInstallResult {
     pub legacy_shortcut_backup: Option<PathBuf>,
 }
 
-pub fn install_desktop_launcher(
-    install_dir: &Path,
-    desktop_override: Option<&Path>,
-    location_override: Option<&Path>,
-) -> Result<DesktopInstallResult> {
-    let install = normalize_dir(install_dir);
-    let desktop = match desktop_override {
-        Some(p) => normalize_dir(p),
-        None => get_desktop_directory()?,
-    };
-    fs::create_dir_all(&desktop)?;
-
-    let launcher = install.join("Tentamus Lab Assistant Launcher.exe");
-    let desktop_exe = desktop.join("Tentamus Lab Assistant.exe");
-    if desktop_exe.exists() {
-        set_normal_attributes(&desktop_exe);
-    }
-    fs::copy(&launcher, &desktop_exe).with_context(|| {
-        format!("Cannot copy desktop launcher {} -> {}", launcher.display(), desktop_exe.display())
-    })?;
-    // Ensure hidden/read-only launcher replaced in-place becomes visible again.
-    set_visible_archive(&desktop_exe);
-
-    let (_, desktop_hash) = sha256_file(&desktop_exe)?;
-    let (_, launcher_hash) = sha256_file(&launcher)?;
-    ensure!(
-        desktop_hash.eq_ignore_ascii_case(&launcher_hash),
-        "Desktop EXE verification failed."
-    );
-
+fn write_install_location(install: &Path, location_override: Option<&Path>) -> Result<PathBuf> {
     let location_path = match location_override {
         Some(p) => p.to_path_buf(),
         None => local_app_data()
@@ -1191,6 +1194,61 @@ pub fn install_desktop_launcher(
         &location_path,
         &json!({ "installDirectory": install.to_string_lossy() }),
     )?;
+    Ok(location_path)
+}
+
+pub fn install_desktop_launcher(
+    install_dir: &Path,
+    desktop_override: Option<&Path>,
+    location_override: Option<&Path>,
+) -> Result<DesktopInstallResult> {
+    let install = canonical_or_normalized(install_dir);
+    let desktop = match desktop_override {
+        Some(p) => canonical_or_normalized(p),
+        None => get_desktop_directory()?,
+    };
+    fs::create_dir_all(&desktop)?;
+
+    let launcher = install.join("Tentamus Lab Assistant Launcher.exe");
+    let desktop_exe = desktop.join("Tentamus Lab Assistant.exe");
+    let mut last_copy_err = None;
+    for attempt in 0..3 {
+        if desktop_exe.exists() {
+            set_normal_attributes(&desktop_exe);
+        }
+        match fs::copy(&launcher, &desktop_exe) {
+            Ok(_) => {
+                last_copy_err = None;
+                break;
+            }
+            Err(err) => {
+                last_copy_err = Some(err);
+                if attempt < 2 {
+                    std::thread::sleep(Duration::from_millis(400));
+                }
+            }
+        }
+    }
+    if let Some(err) = last_copy_err {
+        return Err(err).with_context(|| {
+            format!(
+                "Cannot copy desktop launcher {} -> {}",
+                launcher.display(),
+                desktop_exe.display()
+            )
+        });
+    }
+    // Ensure hidden/read-only launcher replaced in-place becomes visible again.
+    set_visible_archive(&desktop_exe);
+
+    let (_, desktop_hash) = sha256_file(&desktop_exe)?;
+    let (_, launcher_hash) = sha256_file(&launcher)?;
+    ensure!(
+        desktop_hash.eq_ignore_ascii_case(&launcher_hash),
+        "Desktop EXE verification failed."
+    );
+
+    let location_path = write_install_location(&install, location_override)?;
 
     let mut legacy_backup = None;
     let legacy_link = desktop.join("VietNQ File Tool (Cau hinh).lnk");
@@ -1362,8 +1420,8 @@ fn check_live_bridge() -> Option<PathBuf> {
 
 pub fn run_install(opts: &InstallOptions) -> Result<()> {
     let log = SetupLogger::new(&opts.log_path)?;
-    let source = normalize_dir(&opts.source_dir);
-    let destination = normalize_dir(&opts.install_dir);
+    let source = canonical_or_normalized(&opts.source_dir);
+    let mut destination = canonical_or_normalized(&opts.install_dir);
     let user = std::env::var("USERNAME").unwrap_or_else(|_| "unknown".to_string());
     log.line(&format!(
         "User={user}; source={}; destination={}",
@@ -1372,7 +1430,7 @@ pub fn run_install(opts: &InstallOptions) -> Result<()> {
     ));
     log.line("Engine=pure-rust-setup; 64-bit=True");
 
-    let target_exe = destination.join("Tentamus Lab Assistant.exe");
+    let mut target_exe = destination.join("Tentamus Lab Assistant.exe");
     let mut phase = "Preparing installation";
     let mut rollback_exe: Option<PathBuf> = None;
     let mut started_child: Option<std::process::Child> = None;
@@ -1405,15 +1463,30 @@ pub fn run_install(opts: &InstallOptions) -> Result<()> {
                 p.display()
             );
         }
-        ensure!(
-            manifest.files.iter().any(|f| f.path == "Tentamus Lab Assistant.exe"),
-            "Package does not contain the Rust application."
-        );
+        let main_entry = manifest
+            .files
+            .iter()
+            .find(|f| f.path == "Tentamus Lab Assistant.exe")
+            .context("Package does not contain the Rust application.")?;
+        let main_expected_sha = main_entry.sha256.clone();
         let application_files: Vec<&ManifestFile> = manifest
             .files
             .iter()
             .filter(|f| f.install && !f.path.starts_with("WebView2/"))
             .collect();
+
+        phase = "Checking installation folder write access";
+        fs::create_dir_all(&destination)?;
+        destination = canonical_or_normalized(&destination);
+        target_exe = destination.join("Tentamus Lab Assistant.exe");
+        backup_root = destination.clone();
+        let probe = checked_child_path(
+            &destination,
+            &format!(".setup-write-{}.tmp", uuid::Uuid::new_v4()),
+        )?;
+        let probe_res = fs::write(&probe, "write test");
+        let _ = fs::remove_file(&probe);
+        probe_res?;
 
         let receipt_path = destination.join("installed-files.json");
         let old_receipt: Option<InstalledReceipt> = if receipt_path.is_file() {
@@ -1423,16 +1496,6 @@ pub fn run_install(opts: &InstallOptions) -> Result<()> {
         } else {
             None
         };
-
-        phase = "Checking installation folder write access";
-        fs::create_dir_all(&destination)?;
-        let probe = checked_child_path(
-            &destination,
-            &format!(".setup-write-{}.tmp", uuid::Uuid::new_v4()),
-        )?;
-        let probe_res = fs::write(&probe, "write test");
-        let _ = fs::remove_file(&probe);
-        probe_res?;
 
         let mut prev_dir_opt = opts.previous_dir.as_deref().map(normalize_dir);
         if prev_dir_opt.is_none() && !opts.no_integration {
@@ -1537,6 +1600,24 @@ pub fn run_install(opts: &InstallOptions) -> Result<()> {
             stop_targets.extend(previous_executables.clone());
         }
         stop_processes_matching_paths(&stop_targets, 15_000)?;
+        if !opts.no_launch {
+            // Ensure no stray instance in another folder holds port 47892 or the single-instance mutex.
+            stop_processes_by_names(
+                &["Tentamus Lab Assistant.exe", "VietNQFileBridge.exe"],
+                15_000,
+            )?;
+            let release_deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < release_deadline {
+                if ureq::get(PING_URL)
+                    .timeout(Duration::from_millis(200))
+                    .call()
+                    .is_err()
+                {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(150));
+            }
+        }
 
         if target_exe.is_file() {
             let rb = checked_child_path(
@@ -1631,41 +1712,84 @@ pub fn run_install(opts: &InstallOptions) -> Result<()> {
 
         if !opts.no_launch {
             phase = "Starting the installed Rust application";
-            let child = Command::new(&target_exe)
+            match Command::new(&target_exe)
                 .arg("--background")
                 .current_dir(&destination)
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
-                .with_context(|| format!("Cannot start {}", target_exe.display()))?;
-            started_child = Some(child);
+            {
+                Ok(child) => {
+                    started_child = Some(child);
+                    let deadline = Instant::now() + Duration::from_secs(15);
+                    let mut ready = false;
+                    let mut last_reported = String::new();
+                    let mut last_version = String::new();
+                    let mut early_exit: Option<Option<i32>> = None;
 
-            let deadline = Instant::now() + Duration::from_secs(20);
-            let mut ready = false;
-            let mut last_reported = String::new();
-            while Instant::now() < deadline {
-                if let Ok(resp) = ureq::get(PING_URL).timeout(Duration::from_secs(1)).call() {
-                    if let Ok(val) = resp.into_json::<Value>() {
-                        if let Some(dir) = val["installDirectory"].as_str() {
-                            last_reported = dir.to_string();
+                    while Instant::now() < deadline {
+                        if let Some(ch) = started_child.as_mut() {
+                            if let Ok(Some(st)) = ch.try_wait() {
+                                early_exit = Some(st.code());
+                            }
                         }
-                        if val["ok"].as_bool() == Some(true)
-                            && val["version"].as_str() == Some(manifest.version.as_str())
-                            && !last_reported.is_empty()
-                            && eq_path(Path::new(&last_reported), &destination)
-                        {
-                            ready = true;
+                        if let Ok(resp) = ureq::get(PING_URL).timeout(Duration::from_secs(1)).call() {
+                            if let Ok(val) = resp.into_json::<Value>() {
+                                if let Some(dir) = val["installDirectory"].as_str() {
+                                    last_reported = dir.to_string();
+                                }
+                                if let Some(ver) = val["version"].as_str() {
+                                    last_version = ver.to_string();
+                                }
+                                if val["ok"].as_bool() == Some(true)
+                                    && last_version == manifest.version
+                                    && !last_reported.is_empty()
+                                    && eq_path(Path::new(&last_reported), &destination)
+                                {
+                                    ready = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if early_exit.is_some() {
                             break;
                         }
+                        std::thread::sleep(Duration::from_millis(200));
+                    }
+
+                    if !ready {
+                        ensure!(
+                            target_exe.is_file(),
+                            "Application executable disappeared after copying: {}. Check antivirus or Windows policy.",
+                            target_exe.display()
+                        );
+                        let (_, actual_sha) = sha256_file(&target_exe)?;
+                        ensure!(
+                            actual_sha.eq_ignore_ascii_case(&main_expected_sha),
+                            "Installed executable verification failed before launch: {}",
+                            target_exe.display()
+                        );
+                        warnings.push(format!(
+                            "Background self-test did not confirm port 47892 within timeout (exit={early_exit:?}, portDir=[{last_reported}], portVer=[{last_version}]). All files passed SHA-256 verification; launch from Finish screen or Desktop."
+                        ));
                     }
                 }
-                std::thread::sleep(Duration::from_millis(200));
+                Err(err) => {
+                    ensure!(
+                        target_exe.is_file(),
+                        "Application executable disappeared after copying: {}. Check antivirus or Windows policy.",
+                        target_exe.display()
+                    );
+                    let (_, actual_sha) = sha256_file(&target_exe)?;
+                    ensure!(
+                        actual_sha.eq_ignore_ascii_case(&main_expected_sha),
+                        "Installed executable verification failed before launch: {}",
+                        target_exe.display()
+                    );
+                    warnings.push(format!(
+                        "Could not pre-start background application (policy/antivirus): {err}. All files passed SHA-256 verification; launch from Finish screen or Desktop."
+                    ));
+                }
             }
-            ensure!(
-                ready,
-                "The installed application did not start in [{}]. Port 47892 reports [{}]. See the Setup log.",
-                destination.display(),
-                last_reported
-            );
         }
 
         if !opts.no_integration {
@@ -1678,14 +1802,22 @@ pub fn run_install(opts: &InstallOptions) -> Result<()> {
             }
 
             phase = "Creating user shortcuts and preserving startup preference";
-            let desktop = install_desktop_launcher(&destination, None, None)
-                .map_err(|e| anyhow::anyhow!("Desktop EXE could not be created: {e}"))?;
-            log.line(&format!(
-                "Desktop EXE created and verified: {}",
-                desktop.path.display()
-            ));
-            receipt.desktop_launcher = Some(desktop.path.to_string_lossy().to_string());
-            receipt.desktop_launcher_sha256 = Some(desktop.sha256);
+            match install_desktop_launcher(&destination, None, None) {
+                Ok(desktop) => {
+                    log.line(&format!(
+                        "Desktop EXE created and verified: {}",
+                        desktop.path.display()
+                    ));
+                    receipt.desktop_launcher = Some(desktop.path.to_string_lossy().to_string());
+                    receipt.desktop_launcher_sha256 = Some(desktop.sha256);
+                }
+                Err(err) => {
+                    let _ = write_install_location(&destination, None);
+                    warnings.push(format!(
+                        "Desktop EXE could not be created (Desktop folder policy/OneDrive lock): {err}"
+                    ));
+                }
+            }
 
             let existing_legacy = read_reg_string(HKEY_CURRENT_USER, RUN_REG_KEY, "VietNQFileBridge");
             let existing_branded =
@@ -2331,7 +2463,7 @@ mod tests {
         let loc_val: Value = read_json_strip_bom(&loc_json).unwrap();
         assert_eq!(
             loc_val["installDirectory"].as_str().unwrap(),
-            normalize_dir(&chosen_dir).to_string_lossy()
+            canonical_or_normalized(&chosen_dir).to_string_lossy()
         );
 
         // 6. Corrupt source file is rejected before modifying destination.
@@ -2404,5 +2536,16 @@ mod tests {
         );
         let refuse = update_tentamus_extension(&src_ext, &[foreign_ext], &temp.0.join("ext-bak-2"));
         assert!(refuse.is_err());
+    }
+
+    #[test]
+    fn eq_path_handles_case_trailing_slashes_and_dot_segments() {
+        let temp = TempRoot::new("eq");
+        let dir = temp.0.join("Tentamus Lab Assistant");
+        fs::create_dir_all(&dir).unwrap();
+        let upper = PathBuf::from(dir.to_string_lossy().to_ascii_uppercase());
+        let dotted = dir.join(".").join("sub").join("..");
+        assert!(eq_path(&dir, &upper));
+        assert!(eq_path(&dir, &dotted));
     }
 }

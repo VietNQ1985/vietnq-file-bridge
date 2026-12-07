@@ -6,6 +6,16 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.2] — 2026-12-07
+
+### 🛡 Khắc phục lỗi `mã 1` khi khởi chạy thử trên máy client doanh nghiệp
+- **Chuẩn hóa đường dẫn 8.3 & so sánh đường dẫn dài (`canonical_or_normalized` trong `src/installer_core.rs`):** Khắc phục tình trạng Windows truyền đường dẫn rút gọn (như `NGUYEN~1`) khiến bước kiểm tra `port 47892` hoặc đối chiếu thư mục cài báo lệch.
+- **Đóng mọi bản cũ ở mọi thư mục trước khi cài (`stop_processes_by_names`):** Dừng cả các bản đang chạy lẻ từ `Downloads`/`Desktop` đang giữ cổng `47892` hoặc mutex đơn tiến trình.
+- **Không rollback bản cài đã xác thực SHA-256 nếu antivirus/chính sách giữ lúc mở nền (`run_install`):** Sau khi toàn bộ file đã copy & kiểm tra khớp SHA-256, nếu máy client quét antivirus lần đầu khiến tiến trình chạy nền chưa mở kịp cổng `47892` (hoặc bị chặn ghi `.exe` ra Desktop bởi OneDrive/GPO), bộ cài sẽ ghi cảnh báo chi tiết vào log và hoàn tất cài đặt thay vì xóa mất phần mềm vừa cài.
+- **Kiểm tra quyền ghi ngay cả khi nâng cấp từ thư mục cũ (`installer/setup.nsi`):** Nếu thư mục cũ lưu trong Registry không còn quyền ghi, `.onInit` tự chuyển về `%LOCALAPPDATA%\Tentamus Lab Assistant`.
+
+---
+
 ## [v4.20.1] — 2026-12-07
 
 ### 🛠 Bộ cài & Gỡ cài đặt Rust thuần (0% PowerShell) + Tự đổi thư mục khi `C:\` bị khóa
