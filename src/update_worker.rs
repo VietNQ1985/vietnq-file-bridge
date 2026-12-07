@@ -1,11 +1,14 @@
 #![windows_subsystem = "windows"]
+#[allow(dead_code)]
+mod installer_core;
+#[allow(dead_code)]
 mod version_store;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
     fs,
     os::windows::process::CommandExt,
-    path::{Path, PathBuf},
+    path::Path,
     process::Command,
     time::Duration,
 };
@@ -14,43 +17,7 @@ fn restore(root: &Path, id: &str, temp: &Path) -> Result<()> {
     fs::create_dir(temp)?;
     let payload = temp.join("package");
     version_store::stage(root, id, &payload)?;
-    for (name, bytes) in [
-        (
-            "restore_version.ps1",
-            include_bytes!("../installer/restore_version.ps1").as_slice(),
-        ),
-        (
-            "extension_update.ps1",
-            include_bytes!("../installer/extension_update.ps1").as_slice(),
-        ),
-    ] {
-        let mut content = vec![0xef, 0xbb, 0xbf];
-        content.extend_from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes));
-        fs::write(temp.join(name), content)?;
-    }
-    let ps = PathBuf::from(std::env::var_os("SystemRoot").context("Windows path")?)
-        .join("System32/WindowsPowerShell/v1.0/powershell.exe");
-    let result = Command::new(ps)
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
-        .arg(temp.join("restore_version.ps1"))
-        .arg("-Root")
-        .arg(root)
-        .arg("-Payload")
-        .arg(payload)
-        .creation_flags(0x08000000)
-        .output()?;
-    ensure!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-    Ok(())
+    installer_core::run_restore(root, &payload)
 }
 fn launch(root: &Path) -> Result<()> {
     Command::new(root.join(MAIN)).current_dir(root).spawn()?;
@@ -133,14 +100,8 @@ fn run_plan(root: &Path, dir: &Path, plan: &Value) -> Result<()> {
     if let Err(error) = result {
         // Stop only an instance of this exact executable before recovering the saved files.
         let path = root.join(MAIN);
-        let ps = PathBuf::from(std::env::var_os("SystemRoot").context("Windows path")?)
-            .join("System32/WindowsPowerShell/v1.0/powershell.exe");
-        let status=Command::new(ps).env("TENTAMUS_RECOVER_EXE",&path).args(["-NoProfile","-NonInteractive","-Command","$ErrorActionPreference='Stop'; Get-Process -Name 'Tentamus Lab Assistant' -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $env:TENTAMUS_RECOVER_EXE} | ForEach-Object {$_.Kill(); $_.WaitForExit()} ; exit 0"]).creation_flags(0x08000000).status()?;
-        ensure!(
-            status.success(),
-            "{}; không dừng được chương trình để phục hồi",
-            error
-        );
+        installer_core::stop_processes_matching_paths(&[path], 15_000)
+            .with_context(|| format!("{error}; không dừng được chương trình để phục hồi"))?;
         let recovery = restore(root, backup, &dir.join("recover")).and_then(|()| launch(root));
         match recovery {
             Ok(()) => bail!("{} · Đã phục hồi bản trước thao tác.", error),

@@ -11,6 +11,11 @@ $version=(Select-String -LiteralPath (Join-Path $repository 'Cargo.toml') -Patte
 $binary=Join-Path $repository 'target/release/tentamus-lab-assistant.exe'
 $binaryVersion=(& $binary --version | Out-String).Trim()
 if($binaryVersion -ne $version){throw "Release EXE version '$binaryVersion' does not match source '$version'. Build the release before packaging."}
+$setupBinary=Join-Path $repository 'target/release/tentamus-lab-assistant-setup.exe'
+$setupBinaryVersion=(& $setupBinary --version | Out-String).Trim()
+if($setupBinaryVersion -ne $version){throw "Release Setup worker version '$setupBinaryVersion' does not match source '$version'. Build the release before packaging."}
+$updaterBinary=Join-Path $repository 'target/release/tentamus-lab-assistant-updater.exe'
+if(-not(Test-Path -LiteralPath $updaterBinary -PathType Leaf)){throw 'Release Updater binary is missing. Build the release before packaging.'}
 $output=[IO.Path]::GetFullPath($OutputDirectory);New-Item -ItemType Directory -Force -Path $output | Out-Null
 $edition=if($IncludeWebView2){'Full'}else{'Lite'}
 $payload=Join-Path $repository ('target/installer/Tentamus_Lab_Assistant_v'+$version+'_'+$edition)
@@ -33,6 +38,7 @@ function Copy-Tree([string]$From,[string]$To,[string[]]$Exclude=@()){
 Copy-Item -LiteralPath (Join-Path $repository 'target/release/tentamus-lab-assistant.exe') -Destination (Join-Path $payload 'Tentamus Lab Assistant.exe')
 Copy-Item -LiteralPath (Join-Path $repository 'target/release/tentamus-lab-assistant-launcher.exe') -Destination (Join-Path $payload 'Tentamus Lab Assistant Launcher.exe')
 Copy-Item -LiteralPath (Join-Path $repository 'target/release/tentamus-lab-assistant-updater.exe') -Destination (Join-Path $payload 'Tentamus Lab Assistant Updater.exe')
+Copy-Item -LiteralPath $setupBinary -Destination (Join-Path $payload 'tentamus-lab-assistant-setup.exe')
 Copy-Tree (Join-Path $repository 'extension') (Join-Path $payload 'Tentamus_Lab_Assistant_Extension')
 Copy-Tree (Join-Path $repository 'target/native/PDFRenamer') (Join-Path $payload 'PDFRenamer') @('HUONG_DAN_WEB.txt','README_V13.md')
 Copy-Item -LiteralPath (Join-Path $repository 'pdf-renamer/rules.json') -Destination (Join-Path $payload 'PDFRenamer/rules.json') -Force
@@ -40,11 +46,8 @@ if($IncludeWebView2){
     & (Join-Path $PSScriptRoot 'prepare_webview2.ps1')
     Copy-Tree (Join-Path $PSScriptRoot 'WebView2') (Join-Path $payload 'WebView2')
 }
-# These helpers run only in NSIS's temporary extraction folder. They are not
-# application files and must never be copied into the chosen install folder.
-foreach($file in @('setup.ps1','desktop_integration.ps1','extension_update.ps1','ensure_webview2.ps1','install_native.ps1','config.ini.sample')){
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $payload
-}
+# Pure-Rust setup worker executes inside NSIS's temporary extraction folder (zero PowerShell scripts).
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'config.ini.sample') -Destination $payload
 New-Item -ItemType Directory -Force -Path (Join-Path $payload 'NOTICES') | Out-Null
 Copy-Item -LiteralPath (Join-Path $repository 'assets/document-reader-notices.txt') -Destination (Join-Path $payload 'NOTICES/Document-Readers-LICENSES.txt')
 Copy-Item -LiteralPath (Join-Path $repository 'src/rustyfiles/LICENSE') -Destination (Join-Path $payload 'NOTICES/RustyFiles-LICENSE.txt')
@@ -67,7 +70,7 @@ if(-not $CompilerDirectory){
     }
 }
 $setup=Join-Path $output ('Tentamus_Lab_Assistant_v'+$version+'_'+$edition+'_Setup.exe')
-$arguments=@('/V2','/INPUTCHARSET','UTF8',"/DPAYLOAD=$payload","/DVERSION=$version","/DOUTPUT=$setup")
+$arguments=@('/V2','/INPUTCHARSET','UTF8',"/DPAYLOAD=$payload","/DVERSION=$version","/DOUTPUT=$setup","/DSETUP_WORKER=$setupBinary")
 if($IncludeWebView2){$arguments+='/DINCLUDE_WEBVIEW2'}
 & (Join-Path $CompilerDirectory 'makensis.exe') @arguments (Join-Path $PSScriptRoot 'setup.nsi')
 if($LASTEXITCODE -ne 0){throw 'Single-file Setup compilation failed.'}

@@ -34,7 +34,7 @@ jobs:
         run: cargo test --locked
 
       - name: Prepare verified Microsoft WebView2 offline installer
-        if: github.event_name == 'workflow_dispatch' && inputs.include_webview2
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.include_webview2)
         shell: pwsh
         run: ./installer/prepare_webview2.ps1
 
@@ -54,11 +54,23 @@ jobs:
           node ./tests/extension-update.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Extension update tests failed.' }
 
-      - name: Build Lite Setup (offline Runtime only when explicitly selected)
+      - name: Build Setup EXEs (0% PowerShell)
         shell: pwsh
         run: |
-          $includeRuntime = '${{ inputs.include_webview2 }}' -eq 'true'
-          ./installer/build_setup.ps1 -IncludeWebView2:$includeRuntime
+          if ('${{ startsWith(github.ref, ''refs/tags/'') }}' -eq 'True') {
+            ./installer/build_setup.ps1
+            ./installer/build_setup.ps1 -IncludeWebView2
+          } else {
+            $includeRuntime = '${{ inputs.include_webview2 }}' -eq 'true'
+            ./installer/build_setup.ps1 -IncludeWebView2:$includeRuntime
+          }
+
+      - name: Upload Setup EXE artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tentamus-Lab-Assistant-Setup-EXEs
+          path: dist/*_Setup.exe
+          if-no-files-found: error
 
       - name: Publish a new tag if a release has not already been prepared
         if: startsWith(github.ref, 'refs/tags/')
@@ -73,7 +85,7 @@ jobs:
             exit 0
           }
           if ($existing -notmatch 'HTTP 404') { throw $existing }
-          $setup = @(Get-ChildItem -LiteralPath dist -File -Filter '*_Setup.exe')
-          if ($setup.Count -ne 1) { throw 'Expected one Setup executable.' }
-          gh release create $tag $setup[0].FullName --verify-tag --generate-notes --repo $env:GITHUB_REPOSITORY
+          $setup = @(Get-ChildItem -LiteralPath dist -File -Filter '*_Setup.exe' | Sort-Object Name)
+          if ($setup.Count -lt 1) { throw 'Expected at least one Setup executable.' }
+          gh release create $tag @($setup.FullName) --title "Tentamus Lab Assistant $tag" --verify-tag --generate-notes --repo $env:GITHUB_REPOSITORY
           exit $LASTEXITCODE

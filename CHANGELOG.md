@@ -6,6 +6,15 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.1] — 2026-12-07
+
+### 🛠 Bộ cài & Gỡ cài đặt Rust thuần (0% PowerShell) + Tự đổi thư mục khi `C:\` bị khóa
+- **Loại bỏ hoàn toàn PowerShell lúc cài/gỡ/khôi phục (`tentamus-lab-assistant-setup.exe`, `src/installer_core.rs`, `src/setup_worker.rs`, `src/update_worker.rs`):** Khắc phục triệt để lỗi `Cài đặt chưa hoàn tất (mã 1)` trên các máy nhân viên bị IT khóa chạy `.ps1` / `powershell.exe`. Toàn bộ kiểm tra SHA-256, xác thực chữ ký Authenticode Microsoft cho WebView2 (`WinVerifyTrust`), dừng tiến trình cũ, cập nhật atomic Extension Chrome/Edge (giữ nguyên ID), tạo Desktop EXE và gỡ cài đặt đều chạy bằng Win32 API thuần.
+- **Tự chuyển thư mục mặc định sang `%LOCALAPPDATA%\Tentamus Lab Assistant` khi `C:\` bị khóa quyền ghi (`installer/setup.nsi`):** Tránh lỗi không có quyền tạo thư mục ngoài ổ `C:\` trên máy client không phải Administrator, đồng thời vẫn giữ nguyên thư mục cũ khi nâng cấp.
+- **Phát hành đồng thời bản Full (Offline) và Lite trên GitHub Releases:** Tự động đính kèm cả `Tentamus_Lab_Assistant_v4.20.1_Full_Setup.exe` (có sẵn Microsoft WebView2 Runtime) và `Tentamus_Lab_Assistant_v4.20.1_Lite_Setup.exe` theo từng tag phát hành.
+
+---
+
 ## [v4.20.0] — 2026-12-06
 
 ### ✨ Hộp thoại "Học mẫu mới" 3 bước siêu gọn cho Excel → PDF

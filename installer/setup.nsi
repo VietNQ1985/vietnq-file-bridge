@@ -5,6 +5,9 @@ Unicode true
 !ifndef PAYLOAD
 !error "PAYLOAD directory is required"
 !endif
+!ifndef SETUP_WORKER
+!error "SETUP_WORKER executable path is required"
+!endif
 Name "Tentamus Lab Assistant ${VERSION}"
 OutFile "${OUTPUT}"
 InstallDir "C:\Tentamus Lab Assistant"
@@ -40,12 +43,36 @@ VIAddVersionKey "LegalCopyright" "Copyright 2026 VietNQ"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Vietnamese"
-!macro ResolvePowerShell
-    StrCpy $1 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
-    ${If} ${RunningX64}
-        StrCpy $1 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+
+Function .onInit
+    ${If} $INSTDIR == "C:\Tentamus Lab Assistant"
+        ReadRegStr $0 HKCU "Software\VietNQFileTool" "InstallDir"
+        ${If} $0 != ""
+            StrCpy $INSTDIR "$0"
+        ${Else}
+            StrCpy $R0 "0"
+            ${If} ${FileExists} "$INSTDIR\*.*"
+                StrCpy $R0 "1"
+            ${EndIf}
+            CreateDirectory "$INSTDIR"
+            ClearErrors
+            FileOpen $1 "$INSTDIR\.tentamus-probe.tmp" w
+            ${If} ${Errors}
+                ${If} $R0 == "0"
+                    RMDir "$INSTDIR"
+                ${EndIf}
+                StrCpy $INSTDIR "$LOCALAPPDATA\Tentamus Lab Assistant"
+            ${Else}
+                FileClose $1
+                Delete "$INSTDIR\.tentamus-probe.tmp"
+                ${If} $R0 == "0"
+                    RMDir "$INSTDIR"
+                ${EndIf}
+            ${EndIf}
+        ${EndIf}
     ${EndIf}
-!macroend
+FunctionEnd
+
 Section "Install"
     InitPluginsDir
     SetOutPath "$PLUGINSDIR\payload"
@@ -59,8 +86,7 @@ Section "Install"
         Abort
     ${EndIf}
     DetailPrint "Đang kiểm tra bộ cài, WebView2 và cài ứng dụng…"
-    !insertmacro ResolvePowerShell
-    nsExec::ExecToLog '"$1" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\payload\setup.ps1" -SourceDirectory "$PLUGINSDIR\payload" -InstallDirectory "$INSTDIR"'
+    nsExec::ExecToLog '"$PLUGINSDIR\payload\tentamus-lab-assistant-setup.exe" install --source "$PLUGINSDIR\payload" --install-dir "$INSTDIR"'
     Pop $0
     ${If} $0 != 0
         MessageBox MB_OK|MB_ICONSTOP "Cài đặt chưa hoàn tất (mã $0).$\r$\n$\r$\nChi tiết tại:$\r$\n$LOCALAPPDATA\VietNQFileTool-SetupLogs$\r$\n$\r$\nNếu file bị từ chối truy cập hoặc bị chặn, gửi log cho IT để kiểm tra chính sách máy client." /SD IDOK
@@ -92,9 +118,8 @@ SectionEnd
 Section "Uninstall"
     InitPluginsDir
     SetOutPath "$PLUGINSDIR"
-    File /oname=uninstall.ps1 "uninstall.ps1"
-    !insertmacro ResolvePowerShell
-    nsExec::ExecToLog '$\"$1$\" -NoProfile -ExecutionPolicy Bypass -File $\"$PLUGINSDIR\uninstall.ps1$\" -InstallDirectory $\"$INSTDIR$\" -Confirmed'
+    File /oname=tentamus-lab-assistant-setup.exe "${SETUP_WORKER}"
+    nsExec::ExecToLog '"$PLUGINSDIR\tentamus-lab-assistant-setup.exe" uninstall --install-dir "$INSTDIR" --confirmed'
     Pop $0
     ${If} $0 != 0
         MessageBox MB_OK|MB_ICONSTOP "Gỡ cài đặt chưa hoàn tất (mã $0). Cấu hình và dữ liệu vẫn được giữ lại." /SD IDOK
