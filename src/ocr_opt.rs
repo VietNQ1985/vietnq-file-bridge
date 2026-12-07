@@ -1,5 +1,7 @@
 use image::imageops::FilterType;
+use image::{DynamicImage, ImageDecoder, ImageReader, Rgba, RgbaImage};
 use lopdf::Document;
+use std::io::Cursor;
 
 /// Fast (<50ms) electronic PDF text extractor with strict Scan/Handwriting Guard.
 /// Returns `Some(text)` ONLY if the PDF is a genuine text-based electronic PDF
@@ -50,13 +52,23 @@ pub fn try_extract_electronic_pdf_text(pdf_bytes: &[u8]) -> Option<String> {
     let mut total_chars = 0usize;
 
     for pnum in &page_nums {
-        let txt = doc.extract_text(&[*pnum]).unwrap_or_default();
+        let txt = doc.extract_text(&[*pnum]).ok()?;
         let cleaned: String = txt
             .lines()
             .map(|l| l.trim())
             .filter(|l| !l.is_empty())
             .collect::<Vec<_>>()
             .join("\n");
+        // A text-heavy page cannot establish coverage for another page.
+        if cleaned
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .take(30)
+            .count()
+            < 30
+        {
+            return None;
+        }
         total_chars += cleaned.chars().count();
         out.push_str(&format!("=== TRANG {} ===\n{}\n\n", pnum, cleaned));
     }
@@ -69,6 +81,24 @@ pub fn try_extract_electronic_pdf_text(pdf_bytes: &[u8]) -> Option<String> {
     Some(out)
 }
 
+// Normalize the displayed page before cropping or dropping JPEG metadata/alpha.
+fn decode_ocr_image(raw: &[u8]) -> Option<DynamicImage> {
+    let mut decoder = ImageReader::new(Cursor::new(raw))
+        .with_guessed_format()
+        .ok()?
+        .into_decoder()
+        .ok()?;
+    let orientation = decoder.orientation().ok()?;
+    let mut image = DynamicImage::from_decoder(decoder).ok()?;
+    image.apply_orientation(orientation);
+    if image.color().has_alpha() {
+        let mut paper = RgbaImage::from_pixel(image.width(), image.height(), Rgba([255; 4]));
+        image::imageops::overlay(&mut paper, &image.into_rgba8(), 0, 0);
+        image = DynamicImage::ImageRgba8(paper);
+    }
+    Some(image)
+}
+
 /// Optimize JPEG/PNG image for fast, high-accuracy Gemini Vision OCR:
 /// - Resizes longest edge to `max_dim` (e.g. 1280px for M1A/DKKN, 1600px for handwritten scans)
 /// - Applies subtle contrast boost (+10%) so ballpoint pen ink & license plates pop crisply
@@ -78,7 +108,7 @@ pub fn optimize_image_for_ocr(
     max_dim: u32,
     enhance_contrast: bool,
 ) -> Option<(Vec<u8>, &'static str)> {
-    let img = image::load_from_memory(raw_bytes).ok()?;
+    let img = decode_ocr_image(raw_bytes)?;
     let (w, h) = (img.width(), img.height());
     let longest = w.max(h);
 
@@ -116,7 +146,7 @@ pub fn crop_top_band_for_ocr(
     top_fraction: f32,
     max_dim: u32,
 ) -> Option<(Vec<u8>, &'static str)> {
-    let img = image::load_from_memory(raw_bytes).ok()?;
+    let img = decode_ocr_image(raw_bytes)?;
     let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
         return None;
@@ -164,9 +194,15 @@ pub fn validate_iso6346_container(code: &str) -> bool {
         } else {
             let idx = (b - b'A') as u32;
             let mut v = 10 + idx;
-            if v >= 11 { v += 1; }
-            if v >= 22 { v += 1; }
-            if v >= 33 { v += 1; }
+            if v >= 11 {
+                v += 1;
+            }
+            if v >= 22 {
+                v += 1;
+            }
+            if v >= 33 {
+                v += 1;
+            }
             v
         }
     }
@@ -184,6 +220,71 @@ pub fn validate_iso6346_container(code: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sparse_page_cannot_hide_behind_a_text_heavy_page() {
+        let mut doc = Document::load_mem(include_bytes!("../tests/fixtures/embedded.pdf")).unwrap();
+        let pages = doc.get_pages();
+        let dense = format!(
+            "BT /helv 12 Tf ({} ) Tj ET",
+            "Sample report 12345 ".repeat(20)
+        );
+        for id in pages.values() {
+            doc.change_page_content(*id, dense.as_bytes().to_vec())
+                .unwrap();
+        }
+        let mut pdf = Vec::new();
+        doc.save_to(&mut pdf).unwrap();
+        assert!(try_extract_electronic_pdf_text(&pdf)
+            .unwrap()
+            .contains("=== TRANG 2 ==="));
+        doc.change_page_content(pages[&2], b"BT /helv 12 Tf (Page 2) Tj ET".to_vec())
+            .unwrap();
+        pdf.clear();
+        doc.save_to(&mut pdf).unwrap();
+        assert!(try_extract_electronic_pdf_text(&pdf).is_none());
+    }
+
+    #[test]
+    fn transparent_background_preserves_black_ink() {
+        let mut img = RgbaImage::new(100, 100);
+        for y in 10..30 {
+            for x in 10..30 {
+                img.put_pixel(x, y, Rgba([0, 0, 0, 255]));
+            }
+        }
+        let mut png = Vec::new();
+        img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let (jpeg, _) = optimize_image_for_ocr(&png, 50, true).unwrap();
+        let pixels = image::load_from_memory(&jpeg).unwrap().to_luma8();
+        assert!(pixels.get_pixel(10, 10)[0] < 20);
+        assert!(pixels.get_pixel(40, 40)[0] > 235);
+    }
+
+    #[test]
+    fn phone_orientation_is_applied_before_header_crop() {
+        use image::ImageEncoder;
+        let mut bytes = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut bytes);
+        // Little-endian TIFF orientation entry: 6 = rotate 90 degrees clockwise.
+        encoder
+            .set_exif_metadata(vec![
+                73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+            ])
+            .unwrap();
+        let mut img = image::RgbImage::new(100, 40);
+        for (x, _, pixel) in img.enumerate_pixels_mut() {
+            if x < 50 {
+                *pixel = image::Rgb([255; 3]);
+            }
+        }
+        encoder.encode_image(&img).unwrap();
+        let (jpeg, _) = crop_top_band_for_ocr(&bytes, 0.3, 1600).unwrap();
+        let header = image::load_from_memory(&jpeg).unwrap().to_luma8();
+        assert_eq!(header.dimensions(), (40, 30));
+        assert!(header.get_pixel(20, 15)[0] > 235);
+    }
+
     #[test]
     fn crop_top_band_produces_expected_header_jpeg() {
         let img = image::RgbImage::from_pixel(400, 1000, image::Rgb([240, 240, 240]));

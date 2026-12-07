@@ -594,7 +594,7 @@ fn pdf_name_with(
         return Ok(());
     }
     cancelled(token)?;
-    if prefer_template(item) {
+    if !(body["forceRefresh"] == true && body["microOnly"] == true) && prefer_template(item) {
         return Ok(());
     }
     let fingerprint = crate::version_store::hash_file(path)?.1;

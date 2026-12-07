@@ -458,67 +458,30 @@ fn process_rename_file(
             .map_err(anyhow::Error::msg)?
             .join("\n");
         let is_scanned = raw_text.trim().is_empty();
-        let ai_cfg = crate::document_ai::load();
-        let use_gemini =
-            crate::document_ai::enabled(body, &ai_cfg.record_pdf).unwrap_or(false);
-
-        if is_scanned && use_gemini {
-            let mut item = effective_templates
-                .templates
-                .first()
-                .map(|tpl| {
-                    let seed = crate::record_templates::Plan {
-                        codes: vec![],
-                        elements: vec![],
-                        fields: crate::record_templates::ExtractedFields::default(),
-                        range: String::new(),
-                        name: String::new(),
-                        warning: String::new(),
-                        template: tpl.clone(),
+        let mut effective_text = raw_text;
+        let mut plan = build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
+        let mut ocr_error = None;
+        if plan.as_ref().is_none_or(|p| p.name.is_empty()) {
+            match crate::record_intelligence::ocr_text(path, 1, token) {
+                Ok(ocr) => {
+                    // Put page OCR first so the header remains within the template's search window.
+                    effective_text = if effective_text.trim().is_empty() {
+                        ocr
+                    } else {
+                        format!("{ocr}\n{effective_text}")
                     };
-                    crate::record_templates::metadata(&seed)
-                })
-                .unwrap_or_else(|| {
-                    json!({
-                        "name": "",
-                        "codes": [],
-                        "elements": [],
-                        "kind": "custom",
-                        "templateReady": false,
-                        "extractFields": true
-                    })
-                });
-            item["path"] = json!(path);
-            item["oldName"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
-            item["nameSource"] = json!("local");
-            item["scanned"] = json!(true);
-            crate::record_intelligence::pdf_name(body, path, "", &mut item, token)?;
-            if item["nameSource"] != "gemini"
-                || item["name"]
-                    .as_str()
-                    .is_none_or(|s| s.trim().is_empty())
-            {
-                let ocr = crate::record_intelligence::ocr_text(path, 1, token)?;
-                if let Some(plan) = build_micro_plan_from_text(effective_templates, &ocr, &ocr)? {
-                    let meta = crate::record_templates::metadata(&plan);
-                    item["name"] = meta["name"].clone();
-                    item["codes"] = meta["codes"].clone();
-                    item["fields"] = meta["fields"].clone();
-                    item["warning"] = meta["warning"].clone();
-                    item["templateId"] = meta["templateId"].clone();
-                    item["templateName"] = meta["templateName"].clone();
-                    item["templateReady"] = meta["templateReady"].clone();
+                    plan = build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
+                }
+                Err(error) => {
+                    token.check().map_err(anyhow::Error::msg)?;
+                    if !crate::document_ai::enabled(body, &crate::document_ai::load().record_pdf)
+                        .map_err(anyhow::Error::msg)? {
+                        return Err(error);
+                    }
+                    ocr_error = Some(error.to_string());
                 }
             }
-            return Ok(item);
         }
-
-        let effective_text = if is_scanned {
-            crate::record_intelligence::ocr_text(path, 1, token)?
-        } else {
-            raw_text
-        };
-        let plan = build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
         let mut item = plan
             .as_ref()
             .map(crate::record_templates::metadata)
@@ -529,6 +492,13 @@ fn process_rename_file(
         item["oldName"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
         item["nameSource"] = json!("local");
         item["scanned"] = json!(is_scanned);
+        if let Some(error) = ocr_error {
+            item["warning"] = json!(error);
+        }
+        if item["templateReady"] == true && body["forceRefresh"] != true {
+            item["nameSource"] = json!("template");
+            return Ok(item);
+        }
         crate::record_intelligence::pdf_name(body, path, &effective_text, &mut item, token)?;
         return Ok(item);
     }
@@ -975,6 +945,20 @@ fn run(body: &Value, job: &Job) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn microbiology_scan_builds_filename_with_local_ocr() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/micro-rename-scan.pdf");
+        let mut templates = crate::record_templates::defaults();
+        templates.templates.retain(|t| t.pdf.as_ref().is_some_and(|p| p.extract_fields));
+        let item = process_rename_file(
+            &path, &json!({"microOnly":true,"useGemini":false}), &templates, true,
+            &crate::scan_task::Cancellation::default(),
+        ).unwrap();
+        assert_eq!(item["scanned"], true);
+        assert_eq!(item["name"], "DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf", "{item}");
+        assert_eq!(item["nameSource"], "template");
+    }
+
     #[test]
     fn record_cache_prune_and_stats_work() {
         let root = std::env::temp_dir().join(format!("tentamus-rc-test-{}", uuid::Uuid::new_v4()));

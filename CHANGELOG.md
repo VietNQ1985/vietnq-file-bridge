@@ -6,6 +6,12 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.10] — 2026-12-07
+
+- Đổi tên PDF Vi sinh ưu tiên đọc chữ có sẵn và OCR trên máy. Khi thiếu trường, ứng dụng có thể dùng Gemini nếu đã bật.
+- Khi đặt tên, bỏ ngày chuẩn bị môi trường và ngày không hợp lệ. Nhận diện thêm mã biểu mẫu có ba chữ số như TM/MB/01.138/F01.
+- Sửa bước xử lý ảnh có nền trong suốt, ảnh điện thoại bị xoay và PDF có trang trích được quá ít chữ.
+
 ## [v4.20.9] — 2026-12-07
 
 ### 🔑 Hướng dẫn tạo Gemini API Key, nút đổi tên hàng loạt & tăng độ chính xác phiếu Vi sinh

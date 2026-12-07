@@ -721,7 +721,7 @@ pub fn normalize_date(raw: &str, date_format: &str) -> String {
     let Some((d, m, y)) = parsed else {
         return String::new();
     };
-    if !(1..=31).contains(&d) || !(1..=12).contains(&m) || !(2000..=2099).contains(&y) {
+    if !(2000..=2099).contains(&y) || chrono::NaiveDate::from_ymd_opt(y as i32, m, d).is_none() {
         return String::new();
     }
     match date_format {
@@ -760,7 +760,7 @@ pub fn extract_pdf_fields(text: &str, pdf_cfg: &Pdf) -> ExtractedFields {
     let top_lines = &lines[..lines.len().min(15)];
     let header_joined = header_lines.join("\n");
 
-    let form_re = Regex::new(r"(?i)\b(TM/[A-Z]{2,5}/\d{2}\.\d{2}/F\d{2})\b").unwrap();
+    let form_re = Regex::new(r"(?i)\b(TM/[A-Z]{2,5}/\d{2}\.\d{2,3}/F\d{2})\b").unwrap();
     let form_code = form_re
         .find(&header_joined)
         .map(|m| sanitize_filename_segment(m.as_str()))
@@ -874,25 +874,17 @@ pub fn extract_pdf_fields(text: &str, pdf_cfg: &Pdf) -> ExtractedFields {
         }
     }
     if date.is_empty() {
-        for kw_group in [
-            &["thoi gian u mau", "ngay thuc hien", "ngay thu nghiem", "ngay kiem"][..],
-            &["ngay chuan bi"][..],
-        ] {
-            for line in &lines {
-                let f = fold_vi_ascii(line);
-                if is_ignored_date_line(&f) {
-                    continue;
-                }
-                if kw_group.iter().any(|kw| f.contains(kw)) {
-                    let d = normalize_date(&f, &pdf_cfg.date_format);
-                    if !d.is_empty() {
-                        date = d;
-                        break;
-                    }
-                }
+        for line in &lines {
+            let f = fold_vi_ascii(line);
+            if is_ignored_date_line(&f) {
+                continue;
             }
-            if !date.is_empty() {
-                break;
+            if ["thoi gian u mau", "ngay thuc hien", "ngay thu nghiem", "ngay kiem"]
+                .iter().any(|kw| f.contains(kw)) {
+                date = normalize_date(&f, &pdf_cfg.date_format);
+                if !date.is_empty() {
+                    break;
+                }
             }
         }
     }
@@ -1361,6 +1353,10 @@ Ngày ban hành: 03/01/2022";
         assert_eq!(plan.fields.date, "");
         assert_eq!(plan.name, "");
         assert!(plan.warning.contains("ngày góc trên trái"));
+
+        let prep_only = format!("{footer_only_date}\nNgày chuẩn bị môi trường: 03/12/2026");
+        assert!(pdf(&settings, &prep_only, &prep_only).unwrap().unwrap().name.is_empty());
+        assert!(normalize_date("31/02/2026", "ddMMyyyy").is_empty());
 
         let mut no_codes_tpl = settings.templates[2].clone();
         no_codes_tpl.id = "custom_micro_valid".into();

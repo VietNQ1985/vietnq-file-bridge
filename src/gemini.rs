@@ -137,7 +137,7 @@ pub fn get_ocr_cache_path(actual_path: &Path) -> Option<PathBuf> {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let sig = format!(
-        "{}|{}|{}",
+        "ocr-v2|{}|{}|{}",
         actual_path.to_string_lossy().to_lowercase(),
         meta.len(),
         mtime
