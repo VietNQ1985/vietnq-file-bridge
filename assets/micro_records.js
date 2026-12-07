@@ -8,6 +8,36 @@
 
   let rows = [], activeId = null, operation = null, generation = 0;
   let previewPage = 0, previewCount = 0, previewToken = 0, previewLoading = false, canUndo = false, resizeTimer;
+  let editorCollapsed = false;
+  try {
+    editorCollapsed = localStorage.getItem('tentamus_micro_editor_collapsed') === 'true';
+  } catch (_) {}
+
+  function applySplitSizes() {
+    const split = el('microSplit'), editor = el('microEditor'), pane = el('microPane');
+    if (split && pane) {
+      if (pane.classList.contains('record-preview-wide')) {
+        split.style.gridTemplateColumns = '';
+      } else {
+        let pct = null;
+        try { pct = parseFloat(localStorage.getItem('tentamus_micro_split_w')); } catch (_) {}
+        split.style.gridTemplateColumns = Number.isFinite(pct) && pct >= 28 && pct <= 72
+          ? `minmax(280px,${pct}%) 6px minmax(0,1fr)`
+          : '';
+      }
+    }
+    if (editor) {
+      let h = null;
+      try { h = parseFloat(localStorage.getItem('tentamus_micro_editor_h')); } catch (_) {}
+      if (Number.isFinite(h) && h >= 120 && h <= 650) {
+        editor.style.flex = `0 0 ${h}px`;
+        editor.style.maxHeight = 'none';
+      } else {
+        editor.style.flex = '';
+        editor.style.maxHeight = '';
+      }
+    }
+  }
 
   try {
     const savedGemini = localStorage.getItem('tentamus_micro_use_gemini');
@@ -145,7 +175,6 @@
       choose.type = 'button';
       choose.className = 'record-select';
       choose.setAttribute('aria-pressed', String(row.uid === activeId));
-      choose.title = row.path;
       const subText = row.error
         ? row.error
         : row.saved
@@ -153,6 +182,7 @@
           : row.name
             ? '→ ' + row.name
             : '⚠ Thiếu thông tin — bấm để điền';
+      choose.title = row.path + (row.name ? '\n' + subText : '');
       choose.append(text('strong', row.oldName), text('small', subText));
       choose.onclick = () => select(row.uid);
       const remove = text('button', '×');
@@ -199,7 +229,13 @@
 
   function renderEditor() {
     const row = current();
-    el('microEditor').hidden = !row;
+    const showEditor = !!row && !editorCollapsed;
+    el('microEditor').hidden = !showEditor;
+    if (el('microVDivider')) el('microVDivider').hidden = !showEditor;
+    if (el('microToggleEditor')) {
+      el('microToggleEditor').disabled = !row;
+      el('microToggleEditor').textContent = editorCollapsed ? 'Mở ô sửa' : 'Thu gọn ô sửa';
+    }
     if (!row) {
       el('microPreviewTitle').textContent = 'Xem trước PDF';
       controls();
@@ -527,7 +563,57 @@
     const wide = el('microPane').classList.toggle('record-preview-wide');
     el('microExpand').textContent = wide ? 'Thu gọn' : 'Mở rộng';
     el('microExpand').setAttribute('aria-pressed', String(wide));
+    applySplitSizes();
   };
+  if (el('microToggleEditor')) {
+    el('microToggleEditor').onclick = () => {
+      editorCollapsed = !editorCollapsed;
+      try { localStorage.setItem('tentamus_micro_editor_collapsed', String(editorCollapsed)); } catch (_) {}
+      renderEditor();
+    };
+  }
+  const hDiv = el('microHDivider'), microSplit = el('microSplit');
+  if (hDiv && microSplit) {
+    hDiv.onpointerdown = e => {
+      if (e.button !== 0 || el('microPane')?.classList.contains('record-preview-wide')) return;
+      hDiv.setPointerCapture(e.pointerId);
+      hDiv.classList.add('dragging');
+      hDiv.onpointermove = ev => {
+        const rect = microSplit.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const pct = Math.min(72, Math.max(28, ((ev.clientX - rect.left) / rect.width) * 100));
+        microSplit.style.gridTemplateColumns = `minmax(280px,${pct.toFixed(1)}%) 6px minmax(0,1fr)`;
+        try { localStorage.setItem('tentamus_micro_split_w', pct.toFixed(1)); } catch (_) {}
+      };
+      hDiv.onpointerup = () => { hDiv.classList.remove('dragging'); hDiv.onpointermove = null; };
+    };
+    hDiv.ondblclick = () => {
+      try { localStorage.removeItem('tentamus_micro_split_w'); } catch (_) {}
+      applySplitSizes();
+    };
+  }
+  const vDiv = el('microVDivider'), microSidebar = el('microSidebar'), microEditorEl = el('microEditor');
+  if (vDiv && microSidebar && microEditorEl) {
+    vDiv.onpointerdown = e => {
+      if (e.button !== 0) return;
+      vDiv.setPointerCapture(e.pointerId);
+      vDiv.classList.add('dragging');
+      vDiv.onpointermove = ev => {
+        const rect = microSidebar.getBoundingClientRect();
+        const maxH = Math.max(150, rect.height - 140);
+        const h = Math.round(Math.min(maxH, Math.max(120, rect.bottom - ev.clientY)));
+        microEditorEl.style.flex = `0 0 ${h}px`;
+        microEditorEl.style.maxHeight = 'none';
+        try { localStorage.setItem('tentamus_micro_editor_h', String(h)); } catch (_) {}
+      };
+      vDiv.onpointerup = () => { vDiv.classList.remove('dragging'); vDiv.onpointermove = null; };
+    };
+    vDiv.ondblclick = () => {
+      try { localStorage.removeItem('tentamus_micro_editor_h'); } catch (_) {}
+      applySplitSizes();
+    };
+  }
+  applySplitSizes();
   el('microOpenPdf').onclick = async () => {
     const path = pdfPath(current());
     if (path) try { await api('/api/open', { path }); } catch (e) { message(e.message, 'error'); }

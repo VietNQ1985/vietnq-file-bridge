@@ -93,11 +93,31 @@
 
 .record-ai-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;padding:5px 0;color:#486077}.record-ai-options label{display:flex;align-items:center;gap:5px}.record-ai-options span{margin-left:auto}.record-ai-options button{padding:4px 8px}#recordReadInfo,#microReadInfo{color:#175b3c;white-space:normal;margin:3px 0;display:block}#recordAnalyze,#microAnalyze{margin-bottom:5px}
 
-.micro-fields-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px 8px;margin-bottom:8px}
+.micro-fields-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 8px;margin-bottom:6px}
 .micro-fields-grid .micro-span2{grid-column:1 / -1}
 .micro-fields-grid label{font-size:11.5px;color:#53695c}
-.micro-fields-grid input,.micro-fields-grid select{margin-top:3px;padding:5px 7px;min-height:29px;font-size:12.5px}
+.micro-fields-grid input,.micro-fields-grid select{margin-top:3px;padding:5px 7px;min-height:28px;font-size:12.5px}
 .micro-missing{border-color:#d97706!important;background:#fffbeb!important}
+
+#microPane .micro-split{display:grid;grid-template-columns:minmax(360px,46%) 6px minmax(0,1fr);gap:0}
+#microPane.record-preview-wide .micro-split{grid-template-columns:minmax(0,1fr)}
+#microPane.record-preview-wide #microHDivider{display:none!important}
+#microPane .record-sidebar{overflow:hidden}
+#microPane .record-list{flex:1 1 58%;min-height:170px;max-height:none;padding:5px}
+#microPane .record-file{padding:4px 7px;margin-bottom:2px;gap:6px}
+#microPane .record-select strong,#microPane .record-select small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+#microEditor{flex:0 1 auto;max-height:44%;overflow:auto;padding:8px 10px}
+#microName{min-height:44px}
+.micro-hdivider{width:6px;cursor:col-resize;background:transparent;position:relative;flex-shrink:0}
+.micro-hdivider::after{content:'';position:absolute;top:24%;bottom:24%;left:2px;width:2px;border-radius:2px;background:#cbd8d0}
+.micro-hdivider:hover::after,.micro-hdivider.dragging::after{background:#145735}
+.micro-vdivider{height:6px;flex-shrink:0;cursor:row-resize;background:#edf2ef;border-top:1px solid #dce4e8;border-bottom:1px solid #dce4e8;position:relative}
+.micro-vdivider::after{content:'';position:absolute;left:38%;right:38%;top:2px;height:2px;border-radius:2px;background:#9db2a5}
+.micro-vdivider:hover::after,.micro-vdivider.dragging::after{background:#145735}
+.micro-mini-btn{margin-left:auto;padding:2px 7px;font-size:11px;border-radius:4px;border:1px solid #cbd8cf;background:#fff;color:#174f32;cursor:pointer;white-space:nowrap}
+.micro-mini-btn:disabled{opacity:.5;cursor:default}
+@media(max-height:780px){#microPane .record-list{min-height:160px;max-height:none}#microEditor{max-height:45%}}
+@media(max-width:850px){#microPane .micro-split{grid-template-columns:minmax(0,1fr)}#microPane .record-sidebar{overflow:visible}#microEditor{max-height:none;overflow:visible}.micro-hdivider,.micro-vdivider{display:none!important}}
 
 .record-ai-options{flex-shrink:0}
 

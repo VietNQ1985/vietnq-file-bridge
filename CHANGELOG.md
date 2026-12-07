@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.8] — 2026-12-07
+
+### ↔️ Mở rộng khung danh sách file Vi sinh & kéo giãn tự do cho thao tác nhiều file
+- **Mở rộng khung danh sách file (`assets/records.css`, `assets/viewer_v2.html`):** Tăng chiều rộng mặc định cột trái lên `46%`, bỏ giới hạn `max-height: 38%` ở khung danh sách file và thu gọn mỗi dòng file hiển thị 1 dòng tên gốc + 1 dòng tên mới để xem được nhiều file cùng lúc hơn gấp đôi (rê chuột vẫn hiện đầy đủ đường dẫn & tên).
+- **Kéo thanh chia ngang/dọc & nút `Thu gọn ô sửa` (`assets/micro_records.js`):** Kéo trực tiếp vách ngăn dọc để nới rộng cột danh sách file sang phải (`28%–72%`), kéo vách ngăn ngang phía trên ô chỉnh sửa để điều chỉnh chiều cao danh sách/ô sửa (nhấp đúp để đặt lại mặc định), hoặc bấm **`Thu gọn ô sửa`** để dành toàn bộ chiều cao cột trái cho danh sách file khi load hàng chục phiếu cùng lúc; tự nhớ kích thước đã chỉnh trong `localStorage`.
+
+---
+
 ## [v4.20.7] — 2026-12-07
 
 ### ⚡ Tăng tốc đọc PDF Vi sinh lên 5–10 lần & hiển thị tức thì từng file
