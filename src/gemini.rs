@@ -306,10 +306,20 @@ fn score_model(lower_id: &str) -> (f64, f64) {
         major = cap.get(1).and_then(|m| m.as_str().parse().ok()).unwrap_or(0.0);
         minor = cap.get(2).and_then(|m| m.as_str().parse().ok()).unwrap_or(0.0);
     }
-    let version_score = major * 10000.0 + minor * 100.0;
-    let mut score = version_score;
-
     let is_lite = lower_id.contains("lite");
+    let is_standard_tier = lower_id.contains("flash") || lower_id.contains("pro");
+    // Unknown codenames (e.g. gemini-4-neon/argon/carbon/hydrogen) must never outrank stable Flash/Pro models.
+    let version_score = if is_standard_tier {
+        major * 10000.0 + minor * 100.0
+    } else {
+        0.0
+    };
+    let mut score = if is_standard_tier {
+        version_score
+    } else {
+        major * 100.0 + minor * 10.0 - 25000.0
+    };
+
     if lower_id.contains("flash") && !is_lite {
         score += 28.0;
     } else if lower_id.contains("pro") {
@@ -1723,5 +1733,12 @@ mod document_guard_tests {
         let idx_25 = cands.iter().position(|m| m == "gemini-2.5-flash").unwrap();
         assert!(idx_35 < idx_35_lite && idx_35_lite < idx_31_lite && idx_31_lite < idx_25);
         clear_model_cache();
+    }
+    #[test]
+    fn codename_models_rank_below_production_flash_and_pro_tiers() {
+        assert!(score_model("gemini-3.8-flash").0 > score_model("gemini-4-neon").0);
+        assert!(score_model("gemini-3.5-flash-lite").0 > score_model("gemini-4-hydrogen").0);
+        assert!(score_model("gemini-2.5-flash").1 > score_model("gemini-4-neon").1);
+        assert!(score_model("gemini-3.8-flash").0 > score_model("gemini-3.5-flash-lite").0);
     }
 }

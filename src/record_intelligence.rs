@@ -553,7 +553,7 @@ pub fn pdf_name(
     item: &mut Value,
     token: &Cancellation,
 ) -> Result<()> {
-    pdf_name_with(body, path, text, item, token, &GeminiOcr::configured(30))
+    pdf_name_with(body, path, text, item, token, &GeminiOcr::configured(45))
 }
 fn pdf_name_with(
     body: &Value,

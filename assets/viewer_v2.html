@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.5 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.6 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -589,7 +589,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.5</b>
+    <b class="tb-ver">v4.20.6</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -658,7 +658,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.5</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.6</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -670,7 +670,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.5</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.6</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1393,11 +1393,11 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
             <div class="micro-fields-grid">
               <label for="microFieldMode">Loại (DL/DT)<select id="microFieldMode"><option value="DL">DL (Định lượng)</option><option value="DT">DT (Định tính)</option></select></label>
               <label for="microFieldUnit">ĐVT (nếu có)<input id="microFieldUnit" list="microUnitList" placeholder="MPN / CFU / trống" spellcheck="false"><datalist id="microUnitList"><option value="MPN"></option><option value="CFU"></option><option value=""></option></datalist></label>
-              <label class="micro-span2" for="microFieldAnalyte">Chỉ tiêu chuẩn<input id="microFieldAnalyte" placeholder="Coliforms, E.coli, TPC, Salmonella…" spellcheck="false"></label>
-              <label for="microFieldMethod">Phương pháp<input id="microFieldMethod" placeholder="ISO 4831-2006" spellcheck="false"></label>
-              <label for="microFieldDate">Ngày (ddMMyyyy)<input id="microFieldDate" placeholder="01122026" spellcheck="false"></label>
+              <label class="micro-span2" for="microFieldAnalyte">Chỉ tiêu chuẩn<input id="microFieldAnalyte" placeholder="Chưa đọc được chỉ tiêu" spellcheck="false"></label>
+              <label for="microFieldMethod">Phương pháp<input id="microFieldMethod" placeholder="Chưa đọc được phương pháp" spellcheck="false"></label>
+              <label for="microFieldDate">Ngày (ddMMyyyy)<input id="microFieldDate" placeholder="Chưa đọc được (ddMMyyyy)" spellcheck="false"></label>
             </div>
-            <label class="record-name-label" for="microName">Tên file PDF mới<textarea id="microName" rows="2" placeholder="DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf" spellcheck="false"></textarea></label>
+            <label class="record-name-label" for="microName">Tên file PDF mới<textarea id="microName" rows="2" placeholder="(Thiếu thông tin — điền ô viền cam ở trên hoặc bấm Đọc lại)" spellcheck="false"></textarea></label>
             <p id="microReadInfo" class="record-source" role="status"></p>
             <div id="microUnmatchedBanner" class="record-unmatched-banner" hidden>
               <span>💡 Chưa khớp mẫu riêng cho phiếu này.</span>

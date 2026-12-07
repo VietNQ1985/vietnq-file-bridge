@@ -687,7 +687,10 @@ pub fn normalize_method(raw: &str, colon_rep: &str) -> String {
     let rep = if colon_rep.is_empty() { "-" } else { colon_rep };
     let compact_colon = Regex::new(r"\s*:\s*").unwrap().replace_all(raw.trim(), ":");
     let compact_slash = Regex::new(r"\s*/\s*").unwrap().replace_all(&compact_colon, "/");
-    let replaced = compact_slash.replace(':', rep).replace('/', "-");
+    let fda_bam = Regex::new(r"(?i)\bFDA\s*[/\\|.\-\s]*BAM\b")
+        .unwrap()
+        .replace_all(&compact_slash, "FDA-BAM");
+    let replaced = fda_bam.replace(':', rep).replace('/', "-");
     sanitize_filename_segment(&replaced)
 }
 pub fn normalize_date(raw: &str, date_format: &str) -> String {
@@ -695,7 +698,7 @@ pub fn normalize_date(raw: &str, date_format: &str) -> String {
     if trimmed.is_empty() {
         return String::new();
     }
-    let sep_re = Regex::new(r"\b(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{2,4})\b").unwrap();
+    let sep_re = Regex::new(r"\b(\d{1,2})\s*[/.\-|]\s*(\d{1,2})\s*[/.\-|]\s*(\d{2,4})\b").unwrap();
     let parsed = if let Some(cap) = sep_re.captures(trimmed) {
         let d = cap[1].parse::<u32>().unwrap_or(0);
         let m = cap[2].parse::<u32>().unwrap_or(0);
@@ -827,7 +830,7 @@ pub fn extract_pdf_fields(text: &str, pdf_cfg: &Pdf) -> ExtractedFields {
     }
 
     let method_re = Regex::new(
-        r"(?i)\b((?:EN\s+ISO|ISO(?:/TS|/IEC)?|TCVN|AOAC(?:\s+Official\s+Method)?|FDA\s*[/\-]\s*BAM|FDA\s+BAM|BAM|SMEWW|NMKL|ASTM|APHA)\s+(?:Chapter\s+\d+[A-Za-z0-9.\-/]*|[A-Za-z0-9][A-Za-z0-9.\-/]*(?:\s+[A-Z]\b)?)(?:\s*[:\-]\s*\d{2,4})*)",
+        r"(?i)\b((?:EN\s+ISO|ISO(?:/TS|/IEC)?|TCVN|AOAC(?:\s+Official\s+Method)?|FDA\s*[/\\|.\-]?\s*BAM|BAM|SMEWW|NMKL|ASTM|APHA)\s+(?:Chapter\s+\d+[A-Za-z0-9.\-/]*|[A-Za-z0-9][A-Za-z0-9.\-/]*(?:\s+[A-Z]\b)?)(?:\s*[:\-]\s*\d{2,4})*)",
     )
     .unwrap();
     let mut method = method_re
@@ -837,7 +840,7 @@ pub fn extract_pdf_fields(text: &str, pdf_cfg: &Pdf) -> ExtractedFields {
         .unwrap_or_default();
 
     let top_date_re = Regex::new(
-        r"(?i)\b(?:ngay(?:\s+(?:kiem|thu(?:\s+nghiem)?|thuc\s+hien|cay))?|date)\s*[:.]\s*(\d{1,2}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{2,4})\b",
+        r"(?i)\b(?:ngay(?:\s+(?:kiem|thu(?:\s+nghiem)?|thuc\s+hien|cay))?|date)[\s:.;_\-]*(\d{1,2}\s*[/.\-|]\s*\d{1,2}\s*[/.\-|]\s*\d{2,4})\b",
     )
     .unwrap();
     let mut date = String::new();
@@ -1399,5 +1402,16 @@ Ngày ban hành: 01/10/2025";
             .unwrap()
             .unwrap();
         assert_eq!(plan.fields.date, "28112026");
+
+        let noisy_ocr = "\
+ĐỊNH LƯỢNG Staphylococcus aureus (MPN)
+TM/MB/01.29/F01   FDA.BAM Chapter 12:2016
+Ngày kiểm 28|11|2026";
+        let plan = pdf(&settings, noisy_ocr, noisy_ocr).unwrap().unwrap();
+        assert_eq!(
+            plan.name,
+            "DL-S.aureus-MPN-FDA-BAM Chapter 12-2016-28112026.pdf"
+        );
+        assert_eq!(normalize_method("FDA|BAM Chapter 12:2016", "-"), "FDA-BAM Chapter 12-2016");
     }
 }

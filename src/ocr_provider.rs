@@ -257,14 +257,24 @@ impl GeminiOcr {
         }
 
         let mut same_model_retried = false;
-        for _ in 0..4 {
+        let mut last_error: Option<Failure> = None;
+        for _ in 0..6 {
             check()?;
             tried.insert(model.clone());
             let remaining = self
                 .timeout
                 .checked_sub(started.elapsed())
                 .filter(|v| !v.is_zero())
-                .ok_or_else(|| Failure::new("timeout", "Gemini OCR vượt thời gian chờ."))?;
+                .ok_or_else(|| {
+                    last_error.clone().unwrap_or_else(|| {
+                        Failure::new("timeout", "Gemini OCR vượt thời gian chờ.")
+                    })
+                })?;
+            let attempt_timeout = if self.candidate_models(&model, &tried).is_empty() {
+                remaining
+            } else {
+                remaining.min(Duration::from_secs(15))
+            };
             let response = ureq::post(&format!(
                 "{}/{}:generateContent",
                 self.endpoint,
@@ -276,7 +286,7 @@ impl GeminiOcr {
                 "User-Agent",
                 &format!("TentamusLabAssistant/{}", config::APP_VERSION),
             )
-            .timeout(remaining)
+            .timeout(attempt_timeout)
             .send_json(payload.clone());
             let result = match response {
                 Ok(response) => {
@@ -315,6 +325,7 @@ impl GeminiOcr {
                         }
                         if let Some(next) = self.candidate_models(&model, &tried).into_iter().next() {
                             self.remember_failure_for(&model, &error);
+                            last_error = Some(error.clone());
                             app_log::event(
                                 "WARN",
                                 "gemini_ocr_model_fallback",
@@ -333,6 +344,7 @@ impl GeminiOcr {
                             && started.elapsed() + Duration::from_secs(2) < self.timeout
                         {
                             same_model_retried = true;
+                            last_error = Some(error);
                             let pause = Instant::now();
                             while pause.elapsed() < Duration::from_millis(700) {
                                 check()?;
@@ -346,7 +358,7 @@ impl GeminiOcr {
                 }
             }
         }
-        Err(Failure::new("network_error", "Gemini OCR chưa hoạt động."))
+        Err(last_error.unwrap_or_else(|| Failure::new("network_error", "Gemini OCR chưa hoạt động.")))
     }
 }
 struct Slot {

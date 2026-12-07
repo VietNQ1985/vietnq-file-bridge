@@ -191,6 +191,12 @@
     el('microReadInfo').title = row.fallbackReason || '';
   }
 
+  function syncMissingHighlights() {
+    for (const id of ['microFieldAnalyte', 'microFieldMethod', 'microFieldDate']) {
+      if (el(id)) el(id).classList.toggle('micro-missing', !el(id).value.trim());
+    }
+  }
+
   function renderEditor() {
     const row = current();
     el('microEditor').hidden = !row;
@@ -207,6 +213,7 @@
     el('microFieldMethod').value = f.method || '';
     el('microFieldDate').value = f.date || '';
     el('microName').value = row.name || '';
+    syncMissingHighlights();
     updateReadInfo(row);
     el('microSource').textContent = row.path;
     el('microSource').title = row.path;
@@ -427,6 +434,7 @@
     r.error = null;
     updateReadInfo(r);
     el('microPreviewTitle').textContent = r.name || r.oldName;
+    syncMissingHighlights();
     renderList();
   }
 
@@ -446,6 +454,7 @@
     r.error = null;
     updateReadInfo(r);
     el('microPreviewTitle').textContent = r.name || r.oldName;
+    syncMissingHighlights();
     renderList();
   };
 

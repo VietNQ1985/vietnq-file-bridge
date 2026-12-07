@@ -6,6 +6,16 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.6] — 2026-12-07
+
+### 🔧 Sửa lỗi Gemini Vision fallback & hoàn thiện nhận diện `FDA/BAM`, `Ngày kiểm` Vi sinh
+- **Sửa xếp hạng model Gemini (`src/gemini.rs`):** Chặn các model codename thử nghiệm như `gemini-4-neon`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen` (đang trả `429`/`404`/timeout) đứng trước nhóm model Flash/Pro ổn định (`gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash`, `gemini-2.5-flash`) khi auto fallback.
+- **Tối ưu timeout fallback Gemini OCR (`src/ocr_provider.rs`, `src/record_intelligence.rs`):** Tăng số lượt fallback từ 4 lên 6, giới hạn mỗi lượt tối đa `15s` khi còn model dự phòng để một model nghẽn không nuốt trọn tổng thời gian chờ `45s`, và hiển thị nguyên nhân lỗi thực thay vì thông báo chung `"Gemini OCR chưa hoạt động."`.
+- **Củng cố nhận diện `FDA/BAM` và `Ngày kiểm:` offline (`src/record_templates.rs`):** Bắt đủ các biến thể `FDA/BAM`, `FDA.BAM`, `FDA|BAM`, `FDA-BAM` để không bị rơi về `BAM Chapter 12-2016`; chấp nhận dấu phân cách OCR `|` hoặc thiếu `:` sau `Ngày kiểm`.
+- **Hiển thị rõ ô thiếu dữ liệu (`assets/viewer_v2.html`, `assets/records.css`, `assets/micro_records.js`):** Bỏ placeholder giả giá trị mẫu (`01122026`, `DL-Coliforms-...`) và tô viền cam nhạt (`.micro-missing`) cho các ô `Chỉ tiêu` / `Phương pháp` / `Ngày` chưa đọc được để tránh nhầm lẫn.
+
+---
+
 ## [v4.20.5] — 2026-12-07
 
 ### 🧫 Tab riêng Đổi tên PDF Vi sinh & Học mẫu PDF nâng cao
