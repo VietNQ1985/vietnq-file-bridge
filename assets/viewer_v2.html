@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.8 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.9 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -589,7 +589,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.8</b>
+    <b class="tb-ver">v4.20.9</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -658,7 +658,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.8</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.9</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -670,7 +670,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.8</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.9</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -775,6 +775,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
             <button id="saveGeminiKeyBtn" class="btn sm primary" type="button">Lưu</button>
           </div>
           <div id="geminiKeyStatus" class="hint">Key lưu cục bộ trong config.ini của Tentamus Lab Assistant.exe.</div>
+          <div class="hint" style="margin-top:3px;line-height:1.45">📌 Chưa có Key? Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:#145735;font-weight:600;text-decoration:underline">Google AI Studio (aistudio.google.com/apikey) ↗</a> → đăng nhập Google → bấm <strong>Create API key</strong> → copy mã <code>AIza...</code> dán vào ô trên rồi bấm <strong>Lưu</strong>.</div>
           <div class="row">
             <select id="geminiModelSelect" class="grow" title="Chọn model Gemini">
               <option value="auto">Tự động (Model mới nhất)</option>
@@ -1376,10 +1377,12 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <button type="button" id="microPickFolder">📂 Quét thư mục…</button>
           <button type="button" id="microClear" disabled>Xóa danh sách</button>
           <button type="button" id="microUndo" title="Hoàn tác lượt đổi tên PDF gần nhất" disabled>Hoàn tác đổi tên</button>
+          <button type="button" id="microSaveTop" class="record-primary" disabled>✔ Đổi tên hàng loạt</button>
         </div>
       </div>
       <div class="record-ai-options">
         <label><input type="checkbox" id="microUseGemini" checked> Gemini đọc chữ viết tay (phiếu scan)</label>
+        <button type="button" id="microAnalyzeAll" disabled title="Đọc lại toàn bộ các file chưa đổi tên trong danh sách theo chế độ Gemini hiện tại">↻ Đọc lại tất cả</button>
         <button type="button" id="microQuickLearn" class="record-primary">✨ Học mẫu Vi sinh</button>
         <button type="button" id="microTemplates">Quản lý mẫu…</button>
         <span>Quy cách: DL/DT-Chỉ tiêu-ĐVT-Phương pháp-Ngày.pdf</span>
@@ -1420,7 +1423,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <footer class="record-bottom">
         <div class="record-bottom-row">
           <div><div id="microSelection">Chưa chọn file.</div><div id="microStatus" role="status" aria-live="polite">Chọn PDF hoặc thư mục chứa phiếu Vi sinh để bắt đầu.</div></div>
-          <div class="record-actions"><button id="microCancel" type="button" hidden>Dừng xử lý</button><button id="microSave" type="button" class="record-primary" disabled>Đổi tên PDF</button><button id="microSendToSign" type="button" hidden title="Gửi các PDF đã đổi tên sang Ký điện tử PDF">✍ Ký điện tử</button><button id="microSendToMerge" type="button" hidden title="Gửi các PDF đã đổi tên sang Nối PDF">🔗 Nối PDF</button></div>
+          <div class="record-actions"><button id="microCancel" type="button" hidden>Dừng xử lý</button><button id="microSave" type="button" class="record-primary" disabled>✔ Đổi tên hàng loạt</button><button id="microSendToSign" type="button" hidden title="Gửi các PDF đã đổi tên sang Ký điện tử PDF">✍ Ký điện tử</button><button id="microSendToMerge" type="button" hidden title="Gửi các PDF đã đổi tên sang Nối PDF">🔗 Nối PDF</button></div>
         </div>
       </footer>
     </div>
@@ -1461,6 +1464,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <label><input type="checkbox" id="sdShowKey"> Hiện</label>
         </div>
         <div id="sdKeyMask" class="hint"></div>
+        <div style="margin-top:6px;padding:8px 10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;font-size:12px;color:#14532d;line-height:1.55"><strong>📌 Hướng dẫn tạo Gemini API Key miễn phí:</strong><br>1. Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:#15803d;font-weight:700;text-decoration:underline">Google AI Studio — aistudio.google.com/apikey ↗</a> và đăng nhập tài khoản Google.<br>2. Bấm <strong>Create API key</strong> (tạo project mới nếu được hỏi), rồi copy chuỗi key bắt đầu bằng <code>AIza...</code>.<br>3. Dán vào ô phía trên và bấm <strong>Lưu cấu hình</strong> bên dưới. (Key chỉ lưu cục bộ trên máy tại <code>config.ini</code>.)</div>
       </div>
       <div class="field">
         <span class="field-label">Model Gemini mặc định</span>

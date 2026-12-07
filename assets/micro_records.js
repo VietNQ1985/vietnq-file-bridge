@@ -122,18 +122,52 @@
 
   const selected = () => rows.filter(r => r.checked && !r.saved);
 
+  function dedupePendingNames() {
+    const used = new Set();
+    for (const r of rows) {
+      if (r.saved) continue;
+      const name = String(r.name || '').trim();
+      if (!validName(name)) continue;
+      const dir = String(r.path || '').replace(/[\\/][^\\/]+$/, '').toLowerCase();
+      let k = dir + '|' + name.toLowerCase();
+      if (!used.has(k)) {
+        used.add(k);
+        continue;
+      }
+      const stem = name.replace(/\.pdf$/i, '');
+      let n = 2, candidate = `${stem}-${n}.pdf`;
+      while (used.has(dir + '|' + candidate.toLowerCase())) {
+        n++;
+        candidate = `${stem}-${n}.pdf`;
+      }
+      used.add(dir + '|' + candidate.toLowerCase());
+      r.name = candidate;
+      const note = `Trùng tên trong cùng thư mục; đã thêm hậu tố -${n}.`;
+      if (!String(r.warning || '').includes('Trùng tên trong cùng thư mục')) {
+        r.warning = [r.warning, note].filter(Boolean).join(' ');
+      }
+    }
+  }
+
   function controls() {
     const busy = !!operation, row = current(), list = selected();
+    const canSave = !busy && !!list.length && !list.some(r => !validName(r.name));
+    const saveLabel = '✔ Đổi tên hàng loạt' + (list.length ? ` (${list.length} PDF)` : '');
     for (const id of ['microPickPdf', 'microPickFolder', 'microUseGemini', 'microQuickLearn', 'microTemplates']) {
       if (el(id)) el(id).disabled = busy;
     }
     if (el('microClear')) el('microClear').disabled = busy || !rows.length;
+    if (el('microAnalyzeAll')) el('microAnalyzeAll').disabled = busy || !rows.some(r => !r.saved);
     for (const id of ['microFieldMode', 'microFieldUnit', 'microFieldAnalyte', 'microFieldMethod', 'microFieldDate', 'microName', 'microAnalyze']) {
       if (el(id)) el(id).disabled = busy || !row;
     }
     el('microUndo').disabled = busy || !canUndo;
-    el('microSave').disabled = busy || !list.length || list.some(r => !validName(r.name));
-    el('microSave').textContent = 'Đổi tên' + (list.length ? ' ' + list.length : '') + ' PDF';
+    el('microSave').disabled = !canSave;
+    el('microSave').textContent = saveLabel;
+    if (el('microSaveTop')) {
+      el('microSaveTop').disabled = !canSave;
+      el('microSaveTop').textContent = saveLabel;
+    }
     el('microCancel').hidden = !busy || operation.kind !== 'load';
     el('microCancel').disabled = false;
     el('microSelectAll').disabled = busy || !rows.length;
@@ -411,12 +445,13 @@
       for (const item of result.items || []) {
         upsertStreamed(item);
       }
+      dedupePendingNames();
       renderList();
       if (activeId) renderEditor();
       if (!added) {
         message('Các file PDF đã có trong danh sách.');
       } else {
-        message(`Đã đọc ${added} PDF Vi sinh. Kiểm tra ngày & tên file trước khi bấm Đổi tên.`);
+        message(`Đã đọc ${added} PDF Vi sinh. Kiểm tra ngày & tên file rồi bấm Đổi tên hàng loạt.`);
       }
     });
     if (first && !activeId && !operation) await select(first);
@@ -549,6 +584,57 @@
     });
     if (reloaded) await preview();
   };
+
+  if (el('microSaveTop')) el('microSaveTop').onclick = () => el('microSave').click();
+  if (el('microAnalyzeAll')) {
+    el('microAnalyzeAll').onclick = async () => {
+      const targets = rows.filter(r => !r.saved);
+      if (!targets.length) return;
+      await work('load', async token => {
+        message(`Đang đọc lại ${targets.length} phiếu Vi sinh…`);
+        const d = await scanner.run({
+          operation: 'rename',
+          files: targets.map(r => r.path),
+          microOnly: true,
+          forceRefresh: true,
+          useGemini: el('microUseGemini').checked
+        }, page => {
+          if (token !== generation || !page) return;
+          if (page.progress?.label) message(page.progress.label);
+          let changed = false;
+          for (const ev of page.events || []) {
+            if (ev.kind === 'append') {
+              for (const item of ev.items || []) {
+                const row = rows.find(r => key(r.path) === key(item.path));
+                if (row) {
+                  Object.assign(row, { model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, item);
+                  row.checked = validName(row.name);
+                  changed = true;
+                }
+              }
+            }
+          }
+          if (changed) {
+            renderList();
+            if (current()) renderEditor();
+          }
+        });
+        if (token !== generation || !d) return;
+        if (!d.ok) throw Error(d.error || 'Chưa đọc lại được danh sách.');
+        for (const item of d.items || []) {
+          const row = rows.find(r => key(r.path) === key(item.path));
+          if (row) {
+            Object.assign(row, { model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, item);
+            row.checked = validName(row.name);
+          }
+        }
+        dedupePendingNames();
+        renderList();
+        if (current()) renderEditor();
+        message(`Đã đọc lại ${targets.length} phiếu Vi sinh. Kiểm tra rồi bấm Đổi tên hàng loạt.`);
+      });
+    };
+  }
 
   el('microCancel').onclick = () => cancel();
   el('microPrev').onclick = () => { if (previewPage > 0) { previewPage--; preview(); } };

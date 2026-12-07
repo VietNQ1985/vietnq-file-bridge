@@ -6,6 +6,15 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.9] — 2026-12-07
+
+### 🔑 Hướng dẫn tạo Gemini API Key, nút đổi tên hàng loạt & tăng độ chính xác phiếu Vi sinh
+- **Hướng dẫn & link tạo Gemini API Key (`assets/viewer_v2.html`):** Thêm hướng dẫn từng bước và link mở thẳng [Google AI Studio (`aistudio.google.com/apikey`)](https://aistudio.google.com/apikey) ngay tại cả ô nhập API Key trong **Cấu hình** lẫn bảng **Gemini AI**.
+- **Đổi tên hàng loạt & đọc lại tất cả (`assets/viewer_v2.html`, `assets/micro_records.js`):** Bổ sung nút **`✔ Đổi tên hàng loạt`** nổi bật ngay thanh công cụ trên (song song với nút dưới cùng), nút **`↻ Đọc lại tất cả`** ngay cạnh ô bật/tắt Gemini để quét lại toàn bộ danh sách chỉ với 1 bấm, và tự động đánh số `-2`, `-3` nếu nhiều file trong cùng thư mục trùng tên.
+- **Tăng độ chính xác đọc phiếu scan (`src/ocr_opt.rs`, `src/record_intelligence.rs`, `src/record_templates.rs`):** Cắt thêm ảnh zoom độ phân giải cao vùng 34% đầu trang (tăng tương phản mực xanh chữ viết tay cho `Ngày:` / `Ngày kiểm:` + đối chiếu năm từ mã mẫu `26-`), kết hợp ảnh toàn trang để đọc đúng cột **`Đơn vị`** (`CFU/g`, `MPN/g`) trên các phiếu như `Clostridium perfringens` (`ISO 15213-2:2023`) hay `Bacillus cereus` (`AOAC 980.31`).
+
+---
+
 ## [v4.20.8] — 2026-12-07
 
 ### ↔️ Mở rộng khung danh sách file Vi sinh & kéo giãn tự do cho thao tác nhiều file

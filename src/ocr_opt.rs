@@ -109,6 +109,34 @@ pub fn optimize_image_for_ocr(
     }
 }
 
+/// Crop the top band (e.g. top 34% header) at higher resolution and stronger contrast
+/// so handwritten header dates ("Ngày:", "Ngày kiểm:") and method/form headers are sharp.
+pub fn crop_top_band_for_ocr(
+    raw_bytes: &[u8],
+    top_fraction: f32,
+    max_dim: u32,
+) -> Option<(Vec<u8>, &'static str)> {
+    let img = image::load_from_memory(raw_bytes).ok()?;
+    let (w, h) = (img.width(), img.height());
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let frac = top_fraction.clamp(0.15, 0.65);
+    let crop_h = ((h as f32 * frac).round() as u32).max(1).min(h);
+    let cropped = img.crop_imm(0, 0, w, crop_h);
+    let longest = w.max(crop_h);
+    let resized = if longest > max_dim {
+        cropped.resize(max_dim, max_dim, FilterType::Triangle)
+    } else {
+        cropped
+    };
+    let rgb = resized.adjust_contrast(14.0).to_rgb8();
+    let mut out = Vec::with_capacity(96_000);
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88);
+    enc.encode_image(&rgb).ok()?;
+    Some((out, "image/jpeg"))
+}
+
 /// Validate an 11-character shipping container code using the official ISO 6346 Check Digit algorithm.
 /// Example: "YMLU5322600" -> returns true if the 11th digit matches the weighted modulo-11 check digit.
 pub fn validate_iso6346_container(code: &str) -> bool {
@@ -151,4 +179,21 @@ pub fn validate_iso6346_container(code: &str) -> bool {
     let check = (sum % 11) % 10;
     let actual = (bytes[10] - b'0') as u32;
     check == actual
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn crop_top_band_produces_expected_header_jpeg() {
+        let img = image::RgbImage::from_pixel(400, 1000, image::Rgb([240, 240, 240]));
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let (jpeg, mime) = crop_top_band_for_ocr(&png, 0.34, 1600).unwrap();
+        assert_eq!(mime, "image/jpeg");
+        let decoded = image::load_from_memory(&jpeg).unwrap();
+        assert_eq!(decoded.width(), 400);
+        assert_eq!(decoded.height(), 340);
+    }
 }

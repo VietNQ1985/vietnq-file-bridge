@@ -559,9 +559,10 @@ pub fn normalize_mode(raw: &str) -> String {
     String::new()
 }
 pub fn normalize_unit(raw: &str) -> String {
-    let re = Regex::new(r"(?i)\b(MPN|CFU)\b").unwrap();
+    let re = Regex::new(r"(?i)\b(MPN|CFU|MNP)\b").unwrap();
     if let Some(m) = re.find(raw) {
-        m.as_str().to_ascii_uppercase()
+        let u = m.as_str().to_ascii_uppercase();
+        if u == "MNP" { "MPN".into() } else { u }
     } else {
         String::new()
     }
@@ -793,6 +794,9 @@ pub fn extract_pdf_fields(text: &str, pdf_cfg: &Pdf) -> ExtractedFields {
     }
     if unit.is_empty() {
         unit = normalize_unit(&header_joined);
+    }
+    if unit.is_empty() {
+        unit = normalize_unit(text);
     }
     if mode.is_empty() && matches!(unit.as_str(), "MPN" | "CFU") {
         mode = "DL".into();
@@ -1413,5 +1417,27 @@ Ngày kiểm 28|11|2026";
             "DL-S.aureus-MPN-FDA-BAM Chapter 12-2016-28112026.pdf"
         );
         assert_eq!(normalize_method("FDA|BAM Chapter 12:2016", "-"), "FDA-BAM Chapter 12-2016");
+
+        let clos_text = "\
+TM/MB/01.32/F01   ĐỊNH LƯỢNG CLOSTRIDIUM PERFRINGENS   TENTAMUS VIETNAM LLC
+ISO 15213-2:2023
+Ngày: 01/12/2026
+26-084632   <10   CFU/g";
+        let plan = pdf(&settings, clos_text, clos_text).unwrap().unwrap();
+        assert_eq!(
+            plan.name,
+            "DL-Clostridium perfringens-CFU-ISO 15213-2-2023-01122026.pdf"
+        );
+
+        let bacillus_text = "\
+TM/MB/01.138/F01   ĐỊNH LƯỢNG Bacillus cereus (CFU)
+AOAC 980.31
+Ngày kiểm: 01/12/2026
+26-084794   <10   CFU/g";
+        let plan = pdf(&settings, bacillus_text, bacillus_text).unwrap().unwrap();
+        assert_eq!(
+            plan.name,
+            "DL-Bacillus cereus-CFU-AOAC 980.31-01122026.pdf"
+        );
     }
 }
