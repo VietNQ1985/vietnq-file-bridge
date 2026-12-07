@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.4] — 2026-12-07
+
+### ↔️ Kéo giãn trực tiếp từng cột trong Danh sách file & mở rộng cột Tên
+- **Kéo viền cột trong bảng (`#fileTable` + `.col-resizer` trong `assets/viewer_v2.html`):** Cho phép kéo trực tiếp ranh giới giữa các cột (`STT`, `Tên`, `Đường dẫn`, `Loại`, `Ngày sửa`, `Size KB`) để nới rộng hoặc thu gọn theo ý muốn (nhấp đúp vào viền cột để đặt lại mặc định); app tự nhớ kích thước các cột đã chỉnh.
+- **Khắc phục cột `Tên` bị ép hẹp (`table-layout: fixed` + `.name-clamp`):** Đặt độ rộng mặc định cột `Tên` lên `220px` (rộng gấp đôi) và hiển thị tối đa 3 dòng rõ chữ, không còn bị bẻ vụn từng cụm số thành cột dọc 20–30 dòng.
+
+---
+
 ## [v4.20.3] — 2026-12-07
 
 ### 🎨 Thu gọn cột Đường dẫn trong bảng Danh sách file
