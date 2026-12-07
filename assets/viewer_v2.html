@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.2 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.3 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -211,7 +211,8 @@ table.list th{position:sticky;top:0;background:#f8fafc;color:var(--text-muted);f
 table.list td{border-bottom:1px solid #f1f5f9;padding:6px 8px;vertical-align:top}
 table.list td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--text-muted)}
 table.list td.nowrap{white-space:nowrap}
-table.list td.path-col{color:var(--text-soft);max-width:165px;overflow-wrap:anywhere;font-size:11px}
+table.list td.name-col{max-width:220px;overflow-wrap:anywhere}
+table.list td.path-col{color:var(--text-soft);max-width:125px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 table.list tbody tr{cursor:pointer;transition:background .1s}
 table.list tbody tr:hover{background:#f8fafc}
 table.list tbody tr.active{background:var(--brand-soft);box-shadow:inset 3px 0 0 var(--brand)}
@@ -577,7 +578,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.2</b>
+    <b class="tb-ver">v4.20.3</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -646,7 +647,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.2</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.3</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -658,7 +659,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.2</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.3</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -2017,12 +2018,27 @@ async function refreshBridge(id, activeCode) {
   if(!tpl||!activeCode){statusLine.textContent=!tpl?'Chọn hoặc dán đường dẫn Folder mẫu.':'Nhập mã folder để tìm kiếm.';return;}
   statusLine.innerHTML='<span class="spinner"></span> Đang quét thư mục qua Tentamus Lab Assistant…';
   const positions=new Map();const rows=new Map();const key=p=>p.replace(/\//g,'\\').toLowerCase();
+  function compactFolderCell(fullPath, baseDir) {
+    const norm = String(fullPath || '').replace(/\//g, '\\');
+    const slash = norm.lastIndexOf('\\');
+    const folder = slash > 0 ? norm.slice(0, slash) : norm;
+    const base = String(baseDir || '').replace(/\//g, '\\').replace(/\\+$/, '');
+    if (base && folder.toLowerCase().startsWith(base.toLowerCase())) {
+      const rel = folder.slice(base.length).replace(/^\\+/, '');
+      if (rel) return rel;
+      const leafIdx = base.lastIndexOf('\\');
+      return leafIdx >= 0 ? base.slice(leafIdx + 1) : base;
+    }
+    return folder;
+  }
   function apply(raw) {
     const item={bridge:true,name:raw.name,displayPath:raw.path,kind:raw.kind||'File',modified:raw.modified||'—',sizeKB:raw.sizeKB,isLnk:!!raw.isLnk,resolvedName:raw.resolvedName||raw.name,resolvedPath:raw.resolvedPath||''};
     const k=key(item.displayPath);let index=positions.get(k),row=rows.get(k);
-    if(index===undefined){index=entries.length;positions.set(k,index);entries.push(item);row=document.createElement('tr');row.tabIndex=0;for(let c=0;c<6;c++)row.insertCell();row.cells[0].className=row.cells[5].className='num';row.cells[2].className='path-col';row.cells[3].className=row.cells[4].className='nowrap';rows.set(k,row);filesTbody.append(row);}else entries[index]=item;
+    if(index===undefined){index=entries.length;positions.set(k,index);entries.push(item);row=document.createElement('tr');row.tabIndex=0;for(let c=0;c<6;c++)row.insertCell();row.cells[0].className=row.cells[5].className='num';row.cells[1].className='name-col';row.cells[2].className='path-col';row.cells[3].className=row.cells[4].className='nowrap';rows.set(k,row);filesTbody.append(row);}else entries[index]=item;
     row.dataset.index=index;
-    [String(index+1),item.name,item.displayPath,item.isLnk?'Shortcut':item.kind,item.modified,Number(item.sizeKB).toFixed(1)].forEach((value,c)=>row.cells[c].textContent=value);
+    [String(index+1),item.name,compactFolderCell(item.displayPath,lastBridgeTargetDir),item.isLnk?'Shortcut':item.kind,item.modified,Number(item.sizeKB).toFixed(1)].forEach((value,c)=>row.cells[c].textContent=value);
+    row.cells[1].title=item.name;
+    row.cells[2].title=item.displayPath;
   }
   try {
     const result=await folderScanner.run({templateFolder:tpl,code:activeCode,all:allChk.checked},page=>{
@@ -2169,8 +2185,8 @@ async function refresh() {
       item.displayPath = fullDisplayPath;
 
       const c1 = row.insertCell(); c1.className = 'num'; c1.textContent = String(index + 1);
-      const c2 = row.insertCell(); c2.textContent = item.name + (/\.(lnk|url)$/i.test(item.name) ? ' (shortcut)' : '');
-      const c3 = row.insertCell(); c3.className = 'path-col'; c3.textContent = fullDisplayPath;
+      const c2 = row.insertCell(); c2.className = 'name-col'; c2.textContent = item.name + (/\.(lnk|url)$/i.test(item.name) ? ' (shortcut)' : ''); c2.title = item.name;
+      const c3 = row.insertCell(); c3.className = 'path-col'; c3.textContent = (() => { const n = String(fullDisplayPath || '').replace(/\//g, '\\'); const s = n.lastIndexOf('\\'); return s > 0 ? n.slice(0, s) : n; })(); c3.title = fullDisplayPath;
       const c4 = row.insertCell(); c4.className = 'nowrap'; c4.textContent = item.kind;
       const c5 = row.insertCell(); c5.className = 'nowrap'; c5.textContent = item.kind === 'Folder' ? '—' : '…';
       const c6 = row.insertCell(); c6.className = 'num'; c6.textContent = item.kind === 'Folder' ? '' : '…';

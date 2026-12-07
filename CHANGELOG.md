@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.3] — 2026-12-07
+
+### 🎨 Thu gọn cột Đường dẫn trong bảng Danh sách file
+- **Hiển thị gọn 1 dòng thư mục chứa file (`compactFolderCell` + `td.path-col` trong `assets/viewer_v2.html`):** Cột `Đường dẫn` chỉ hiển thị tên thư mục tương đối/thư mục cha thay vì lặp lại toàn bộ tên file dài nhiều dòng; tự động cắt gọn bằng dấu `...` (`text-overflow: ellipsis`) để không làm giãn chiều cao dòng hay kéo hẹp cột khác.
+- **Giữ nguyên đường dẫn đầy đủ:** Rê chuột vào ô `Đường dẫn` vẫn xem được toàn bộ đường dẫn gốc; các nút *Copy đường dẫn*, *Mở app*, *Xem trước* và *Gemini AI* vẫn dùng chính xác đường dẫn đầy đủ.
+
+---
+
 ## [v4.20.2] — 2026-12-07
 
 ### 🛡 Khắc phục lỗi `mã 1` khi khởi chạy thử trên máy client doanh nghiệp

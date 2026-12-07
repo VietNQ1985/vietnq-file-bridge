@@ -6,7 +6,7 @@ const normalize=p=>path.resolve(p).toLowerCase();
 (async()=>{
   const ping=await(await fetch(base+'/api/ping')).json();
   assert.strictEqual(normalize(ping.installDirectory),normalize(expectedApp),'Refuse to mutate a non-test installation');
-  assert.strictEqual(ping.version,'4.20.2');
+  assert.strictEqual(ping.version,'4.20.3');
   const browser=await chromium.launch({channel:'chromium',headless:true});
   try{
     const context=await browser.newContext({acceptDownloads:true,viewport:{width:1600,height:1050}});
