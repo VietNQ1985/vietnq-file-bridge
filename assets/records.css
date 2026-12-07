@@ -1,6 +1,6 @@
 /* A compact view for reports, and a separate view for testing records. */
-#pdfsub-rename,#pdfsub-records{background:#f6f8fa;gap:10px;padding:14px}
-#pdfsub-rename [hidden],#pdfsub-records [hidden]{display:none!important}
+#pdfsub-rename,#pdfsub-records,#pdfsub-micro{background:#f6f8fa;gap:10px;padding:14px}
+#pdfsub-rename [hidden],#pdfsub-records [hidden],#pdfsub-micro [hidden]{display:none!important}
 #reportRenamePane{display:flex;flex:1;flex-direction:column;gap:10px;min-height:0}
 .rename-modes{display:flex;gap:6px;flex-shrink:0;border-bottom:1px solid #dce4e8;padding-bottom:10px}
 .rename-modes button{border-radius:6px;padding:8px 16px;background:white;border-color:#d8e1e5}
@@ -34,8 +34,8 @@
 #reportRenamePane #renApplyBtn{background:#145735;color:#fff;border-color:#145735;border-radius:5px}
 #reportRenamePane #renApplyBtn:disabled{background:#e5ebe8;color:#87948d}
 #reportRenamePane #renViewSelected,#reportRenamePane #renPreviewFile{display:none}
-#pdfsub-records{flex:1;min-height:0;min-width:0;flex-direction:column;overflow:hidden}
-#recordPane{display:flex;flex:1;flex-direction:column;gap:10px;min-height:0;min-width:0;font:13px/1.45 'Segoe UI',sans-serif;color:#20352b}
+#pdfsub-records,#pdfsub-micro{flex:1;min-height:0;min-width:0;flex-direction:column;overflow:hidden}
+#recordPane,#microPane{display:flex;flex:1;flex-direction:column;gap:10px;min-height:0;min-width:0;font:13px/1.45 'Segoe UI',sans-serif;color:#20352b}
 .record-heading,.record-toolbar,.record-output,.record-actions,.record-preview-tools,.record-preview-head,.record-list-head,.record-editor-head,.record-bottom-row{display:flex;align-items:center;gap:8px;flex-shrink:0;min-width:0}
 .record-heading{justify-content:space-between;flex-wrap:wrap}.record-heading h2{font-size:17px;margin:0 0 3px;color:#164e34}
 .record-toolbar{flex-wrap:wrap}.record-hint{margin:0;color:#617667;font-size:12px}
@@ -44,7 +44,7 @@
 .record-list-head{padding:9px 12px;justify-content:space-between;border-bottom:1px solid #e4eae7;font-size:12px}
 .record-list-head label{display:flex;align-items:center;gap:7px;cursor:pointer}
 .record-list{overflow:auto;min-height:85px;max-height:38%;flex:1;min-width:0;padding:6px}
-#recordEmpty{padding:18px 12px;color:#5b7063}#recordEmpty p{margin:8px 0 0;line-height:1.6}
+#recordEmpty,#microEmpty{padding:18px 12px;color:#5b7063}#recordEmpty p,#microEmpty p{margin:8px 0 0;line-height:1.6}
 .record-file{display:flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:6px;padding:7px;margin-bottom:3px;min-width:0}
 .record-file.active{border-color:#82b89a;background:#edf8f1}.record-file[data-error=true]{border-color:#e6b1a5}
 .ren-v13 .record-select{flex:1;min-width:0;white-space:normal;text-align:left;background:transparent;border:0;box-shadow:none;padding:2px}
@@ -56,28 +56,28 @@
 .record-editor label{display:block;font-size:12px;color:#53695c}
 .record-editor input,.record-editor select,.record-editor textarea{display:block;width:100%;min-width:0;margin-top:4px;border:1px solid #ccd8d0;border-radius:5px;padding:7px;min-height:32px;font:13px/1.45 'Segoe UI',sans-serif}
 .record-editor textarea{resize:vertical;min-height:70px;max-height:160px}.record-source{margin:6px 0;color:#718278;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#recordWarning{font-size:12px;color:#8a591b;margin:8px 0}#recordWarning summary{cursor:pointer}#recordWarning p{margin:5px 0;line-height:1.5}
+#recordWarning,#microWarning{font-size:12px;color:#8a591b;margin:8px 0}#recordWarning summary,#microWarning summary{cursor:pointer}#recordWarning p,#microWarning p{margin:5px 0;line-height:1.5}
 #recordRebuild{width:100%;margin-top:6px}
 .record-preview-panel{min-height:0;min-width:0;display:flex;flex-direction:column;border:1px solid #dce4e8;border-radius:8px;overflow:hidden;background:#fff}
 .record-preview-head{padding:9px 12px;border-bottom:1px solid #e4eae7}.record-preview-head strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .record-preview-tools{padding:7px 12px;background:#fafcfb;flex-wrap:wrap;font-size:12px}
 .ren-v13 .record-preview-tools button{min-width:30px;padding:3px 9px}.record-preview-tools label{display:flex;align-items:center;gap:5px}
 .record-preview-tools input{width:48px;text-align:center}.record-preview-tools select{max-width:155px}
-#recordPreview{overflow:auto;flex:1;min-height:0;min-width:0;background:#e5eae8;padding:12px;position:relative;overscroll-behavior:contain;scrollbar-gutter:stable}
-#recordImage{display:block;max-width:none;height:auto;margin:0 auto;box-shadow:0 2px 8px #233c2d1a}
-#recordPreview.record-fit-page{display:flex;align-items:center;justify-content:center}#recordPreview.record-fit-page #recordImage{max-width:100%;max-height:100%;object-fit:contain;flex:none}
-#recordPreviewEmpty{margin:auto;max-width:460px;padding:24px;color:#617667;text-align:center;line-height:1.7}#recordPreviewEmpty p{margin:8px 0}
-#recordPreviewInfo{padding:6px 12px;border-top:1px solid #e4eae7;font-size:12px;color:#53695c;min-height:30px;flex-shrink:0}
+#recordPreview,#microPreview{overflow:auto;flex:1;min-height:0;min-width:0;background:#e5eae8;padding:12px;position:relative;overscroll-behavior:contain;scrollbar-gutter:stable}
+#recordImage,#microImage{display:block;max-width:none;height:auto;margin:0 auto;box-shadow:0 2px 8px #233c2d1a}
+#recordPreview.record-fit-page,#microPreview.record-fit-page{display:flex;align-items:center;justify-content:center}#recordPreview.record-fit-page #recordImage,#microPreview.record-fit-page #microImage{max-width:100%;max-height:100%;object-fit:contain;flex:none}
+#recordPreviewEmpty,#microPreviewEmpty{margin:auto;max-width:460px;padding:24px;color:#617667;text-align:center;line-height:1.7}#recordPreviewEmpty p,#microPreviewEmpty p{margin:8px 0}
+#recordPreviewInfo,#microPreviewInfo{padding:6px 12px;border-top:1px solid #e4eae7;font-size:12px;color:#53695c;min-height:30px;flex-shrink:0}
 .record-bottom{flex-shrink:0;display:flex;flex-direction:column;gap:8px;background:white;border:1px solid #dce4e8;border-radius:8px;padding:10px 12px}
 .record-output label{font-size:12px;white-space:nowrap}.record-output input{flex:1;min-width:80px;border:1px solid #ccd8d0;border-radius:5px;padding:7px}
 .record-bottom-row{justify-content:space-between;align-items:flex-end}.record-bottom-row>div:first-child{flex:1;min-width:0}
-#recordSelection{font-size:12px;font-weight:600;color:#315c43}#recordStatus{font-size:12px;min-height:18px;color:#53695c;overflow-wrap:anywhere;max-height:40px;overflow:auto}
-#recordStatus[data-state=error]{color:#a62f21}.record-actions{justify-content:flex-end;flex-wrap:wrap}
+#recordSelection,#microSelection{font-size:12px;font-weight:600;color:#315c43}#recordStatus,#microStatus{font-size:12px;min-height:18px;color:#53695c;overflow-wrap:anywhere;max-height:40px;overflow:auto}
+#recordStatus[data-state=error],#microStatus[data-state=error]{color:#a62f21}.record-actions{justify-content:flex-end;flex-wrap:wrap}
 .ren-v13 .record-primary{background:#145735;color:white;border-color:#145735;font-weight:600}
-#recordPane.record-preview-wide .record-sidebar{display:none}#recordPane.record-preview-wide .record-split{grid-template-columns:minmax(0,1fr)}
+#recordPane.record-preview-wide .record-sidebar,#microPane.record-preview-wide .record-sidebar{display:none}#recordPane.record-preview-wide .record-split,#microPane.record-preview-wide .record-split{grid-template-columns:minmax(0,1fr)}
 @media(max-width:1150px){.record-toolbar button{min-width:0;padding:4px 8px}.record-output label{max-width:125px;white-space:normal}.record-bottom-row{align-items:flex-start}.record-actions{max-width:60%}}
-@media(max-height:780px){#pdfsub-records{padding:10px;gap:8px}#recordPane{gap:8px}.record-heading h2{font-size:15px}.record-editor{padding:8px 10px}.record-list{max-height:30%;min-height:70px}.record-editor textarea{min-height:54px}.record-bottom{padding:8px 10px}.record-source{display:none}}
-@media(max-width:850px){#recordPane{overflow:auto}.record-split{flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 500px;min-height:0}.record-list{max-height:210px;min-height:100px;flex:none}.record-preview-panel{height:500px}.record-sidebar{overflow:visible}.record-output{flex-wrap:wrap}.record-output label{max-width:none;flex-basis:100%}.record-output input{flex-basis:55%}.record-bottom-row{flex-wrap:wrap}.record-actions{max-width:none;flex:1}.record-bottom{position:sticky;bottom:0;z-index:2}.record-heading{flex-shrink:0}#recordPane.record-preview-wide .record-split{grid-template-rows:500px}}
+@media(max-height:780px){#pdfsub-records,#pdfsub-micro{padding:10px;gap:8px}#recordPane,#microPane{gap:8px}.record-heading h2{font-size:15px}.record-editor{padding:8px 10px}.record-list{max-height:30%;min-height:70px}.record-editor textarea{min-height:54px}.record-bottom{padding:8px 10px}.record-source{display:none}}
+@media(max-width:850px){#recordPane,#microPane{overflow:auto}.record-split{flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 500px;min-height:0}.record-list{max-height:210px;min-height:100px;flex:none}.record-preview-panel{height:500px}.record-sidebar{overflow:visible}.record-output{flex-wrap:wrap}.record-output label{max-width:none;flex-basis:100%}.record-output input{flex-basis:55%}.record-bottom-row{flex-wrap:wrap}.record-actions{max-width:none;flex:1}.record-bottom{position:sticky;bottom:0;z-index:2}.record-heading{flex-shrink:0}#recordPane.record-preview-wide .record-split,#microPane.record-preview-wide .record-split{grid-template-rows:500px}}
 @media(max-height:790px){#reportRenamePane .ren-second-row{margin-top:4px}.ren-v13 #renSummary{max-width:40%}}
 
 
@@ -91,7 +91,12 @@
 
 .workspace-hide-sign #quickSignPdfBtn,.workspace-hide-gemini #geminiSplitter{display:none!important}
 
-.record-ai-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;padding:5px 0;color:#486077}.record-ai-options label{display:flex;align-items:center;gap:5px}.record-ai-options span{margin-left:auto}.record-ai-options button{padding:4px 8px}#recordReadInfo{color:#175b3c;white-space:normal;margin:3px 0}#recordAnalyze{margin-bottom:5px}
+.record-ai-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;padding:5px 0;color:#486077}.record-ai-options label{display:flex;align-items:center;gap:5px}.record-ai-options span{margin-left:auto}.record-ai-options button{padding:4px 8px}#recordReadInfo,#microReadInfo{color:#175b3c;white-space:normal;margin:3px 0;display:block}#recordAnalyze,#microAnalyze{margin-bottom:5px}
+
+.micro-fields-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px 8px;margin-bottom:8px}
+.micro-fields-grid .micro-span2{grid-column:1 / -1}
+.micro-fields-grid label{font-size:11.5px;color:#53695c}
+.micro-fields-grid input,.micro-fields-grid select{margin-top:3px;padding:5px 7px;min-height:29px;font-size:12.5px}
 
 .record-ai-options{flex-shrink:0}
 

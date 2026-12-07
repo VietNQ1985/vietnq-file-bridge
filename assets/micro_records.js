@@ -1,0 +1,596 @@
+(() => {
+  const el = id => document.getElementById(id);
+  const scanner = new BridgeScanClient('/api/records', BRIDGE_URL);
+  const key = p => String(p || '').replace(/\//g, '\\').replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '').toLowerCase();
+  const base = p => String(p || '').split(/[\\/]/).pop();
+  const current = () => rows.find(r => r.uid === activeId);
+  const pdfPath = r => r?.savedPath || r?.path || null;
+
+  let rows = [], activeId = null, operation = null, generation = 0;
+  let previewPage = 0, previewCount = 0, previewToken = 0, previewLoading = false, canUndo = false, resizeTimer;
+
+  try {
+    const savedGemini = localStorage.getItem('tentamus_micro_use_gemini');
+    if (savedGemini !== null && el('microUseGemini')) el('microUseGemini').checked = savedGemini === 'true';
+  } catch (_) {}
+  if (el('microUseGemini')) {
+    el('microUseGemini').onchange = () => {
+      try { localStorage.setItem('tentamus_micro_use_gemini', String(el('microUseGemini').checked)); } catch (_) {}
+    };
+  }
+
+  async function api(path, body, timeout = 45000, allowPartial = false) {
+    const response = await bridgeFetch(path, body === undefined ? {} : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }, timeout);
+    const data = await response.json();
+    if (!response.ok || (!data.ok && !allowPartial)) {
+      throw Error(data.error || data.errors?.map(e => e.error).join('\n') || 'Chưa thực hiện được.');
+    }
+    return data;
+  }
+
+  function text(tag, value) {
+    const n = document.createElement(tag);
+    n.textContent = value;
+    return n;
+  }
+
+  function message(value, state = 'info') {
+    if (!el('microStatus')) return;
+    el('microStatus').textContent = value;
+    el('microStatus').dataset.state = state;
+  }
+
+  function validName(name) {
+    return !!name && !/[\\/:*?"<>|\x00-\x1f]/.test(name) && !/[. ]$/.test(name) && name.length <= 240;
+  }
+
+  function sanitizeSeg(s, isMethod = false) {
+    let out = String(s || '').trim().replace(/[\\*?\"<>|\x00-\x1f]/g, '');
+    out = isMethod ? out.replace(/\s*:\s*/g, '-').replace(/[:/]/g, '-') : out.replace(/[:/]/g, '-');
+    return out.replace(/\s+/g, ' ').replace(/^[ _-]+|[ _-]+$/g, '');
+  }
+
+  function collapseSeparators(name) {
+    if (!name.toLowerCase().endsWith('.pdf')) name += '.pdf';
+    let stem = name.slice(0, -4);
+    while (stem.includes('--')) stem = stem.replace(/--/g, '-');
+    while (stem.includes('__')) stem = stem.replace(/__/g, '_');
+    while (stem.includes('-_')) stem = stem.replace(/-_/g, '-');
+    while (stem.includes('_-')) stem = stem.replace(/_-/g, '_');
+    stem = stem.replace(/ {2,}/g, ' ').replace(/^[ _-]+|[ _-]+$/g, '');
+    return stem ? stem + '.pdf' : '';
+  }
+
+  function buildNameFromFields(row) {
+    const tpl = row.filenameTemplate || '{mode}-{analyte}-{unit}-{method}-{date}.pdf';
+    const f = row.fields || {};
+    const mode = sanitizeSeg(f.mode || '');
+    const analyte = sanitizeSeg(f.analyte || '');
+    const unit = sanitizeSeg(f.unit || '');
+    const method = sanitizeSeg(f.method || '', true);
+    const date = sanitizeSeg(f.date || '');
+    const formCode = sanitizeSeg(f.formCode || '');
+    if (tpl.includes('{mode}') && !mode) return '';
+    if (tpl.includes('{analyte}') && !analyte) return '';
+    if (tpl.includes('{method}') && !method) return '';
+    if (tpl.includes('{date}') && !date) return '';
+    const built = tpl
+      .replace(/\{codes\}/g, (row.codes || []).join(row.codesSeparator || ' '))
+      .replace(/\{elements\}/g, (row.elements || []).join(row.elementsSeparator || ' '))
+      .replace(/\{mode\}/g, mode)
+      .replace(/\{analyte\}/g, analyte)
+      .replace(/\{unit\}/g, unit)
+      .replace(/\{method\}/g, method)
+      .replace(/\{date\}/g, date)
+      .replace(/\{form_code\}/g, formCode);
+    return collapseSeparators(built);
+  }
+
+  const selected = () => rows.filter(r => r.checked && !r.saved);
+
+  function controls() {
+    const busy = !!operation, row = current(), list = selected();
+    for (const id of ['microPickPdf', 'microPickFolder', 'microUseGemini', 'microQuickLearn', 'microTemplates']) {
+      if (el(id)) el(id).disabled = busy;
+    }
+    if (el('microClear')) el('microClear').disabled = busy || !rows.length;
+    for (const id of ['microFieldMode', 'microFieldUnit', 'microFieldAnalyte', 'microFieldMethod', 'microFieldDate', 'microName', 'microAnalyze']) {
+      if (el(id)) el(id).disabled = busy || !row;
+    }
+    el('microUndo').disabled = busy || !canUndo;
+    el('microSave').disabled = busy || !list.length || list.some(r => !validName(r.name));
+    el('microSave').textContent = 'Đổi tên' + (list.length ? ' ' + list.length : '') + ' PDF';
+    el('microCancel').hidden = !busy || operation.kind !== 'load';
+    el('microCancel').disabled = false;
+    el('microSelectAll').disabled = busy || !rows.length;
+    el('microSelectAll').checked = !!rows.length && rows.every(r => r.checked);
+    el('microSelectAll').indeterminate = rows.some(r => r.checked) && !rows.every(r => r.checked);
+    el('microCount').textContent = rows.length + ' file';
+    el('microSelection').textContent = list.length ? `Đã chọn ${list.length} file sẵn sàng đổi tên` : 'Chọn các file PDF Vi sinh cần đổi tên.';
+    for (const n of document.querySelectorAll('#microRows input,.micro-remove')) n.disabled = busy;
+    el('microPrev').disabled = previewLoading || !previewCount || previewPage === 0;
+    el('microNext').disabled = previewLoading || !previewCount || previewPage + 1 >= previewCount;
+    el('microPage').disabled = previewLoading || !previewCount;
+    el('microPage').max = previewCount || 1;
+    el('microPage').value = previewPage + 1;
+    el('microPageCount').textContent = '/ ' + (previewCount || '—');
+    el('microOpenPdf').disabled = !pdfPath(row);
+    el('microRetry').disabled = !pdfPath(row);
+    const savedPaths = rows.filter(r => r.savedPath).map(r => r.savedPath);
+    if (el('microSendToSign')) el('microSendToSign').hidden = !savedPaths.length || busy;
+    if (el('microSendToMerge')) el('microSendToMerge').hidden = savedPaths.length < 2 || busy;
+  }
+
+  function renderList() {
+    const fragment = document.createDocumentFragment();
+    for (const row of rows) {
+      const card = document.createElement('div');
+      card.className = 'record-file' + (row.uid === activeId ? ' active' : '');
+      card.dataset.uid = row.uid;
+      card.dataset.error = !!(row.error || !validName(row.name));
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.checked = !!row.checked;
+      check.setAttribute('aria-label', 'Chọn ' + row.oldName);
+      check.onchange = () => {
+        row.checked = check.checked;
+        if (row.checked) row.saved = false;
+        controls();
+      };
+      const choose = text('button', '');
+      choose.type = 'button';
+      choose.className = 'record-select';
+      choose.setAttribute('aria-pressed', String(row.uid === activeId));
+      choose.title = row.path;
+      const subText = row.error
+        ? row.error
+        : row.saved
+          ? '✅ Đã đổi tên: ' + (row.name || '')
+          : row.name
+            ? '→ ' + row.name
+            : '⚠ Thiếu thông tin — bấm để điền';
+      choose.append(text('strong', row.oldName), text('small', subText));
+      choose.onclick = () => select(row.uid);
+      const remove = text('button', '×');
+      remove.className = 'record-remove';
+      remove.type = 'button';
+      remove.title = 'Bỏ khỏi danh sách';
+      remove.setAttribute('aria-label', 'Bỏ ' + row.oldName);
+      remove.onclick = () => {
+        const wasActive = row.uid === activeId;
+        rows = rows.filter(r => r !== row);
+        renderList();
+        if (wasActive) {
+          activeId = null;
+          clearPreview();
+          renderEditor();
+          if (rows.length) select(rows[0].uid);
+        }
+      };
+      card.append(check, choose, remove);
+      fragment.append(card);
+    }
+    el('microRows').replaceChildren(fragment);
+    el('microEmpty').hidden = !!rows.length;
+    controls();
+  }
+
+  function updateReadInfo(row) {
+    const srcLabel = row.nameSource === 'manual'
+      ? 'Tên: chỉnh tay'
+      : row.nameSource === 'gemini'
+        ? 'Tên: Gemini Vision (' + (row.model || '') + ')'
+        : row.nameSource === 'local-fallback'
+          ? 'Tên: OCR trên máy (dự phòng)'
+          : 'Tên: mẫu ' + (row.templateName || 'Vi sinh');
+    el('microReadInfo').textContent = [srcLabel, row.fallbackReason || '', row.aiNote || ''].filter(Boolean).join(' · ');
+    el('microReadInfo').title = row.fallbackReason || '';
+  }
+
+  function renderEditor() {
+    const row = current();
+    el('microEditor').hidden = !row;
+    if (!row) {
+      el('microPreviewTitle').textContent = 'Xem trước PDF';
+      controls();
+      return;
+    }
+    const f = row.fields || {};
+    el('microFormBadge').textContent = f.formCode || (row.scanned ? 'PDF scan' : 'PDF Vi sinh');
+    el('microFieldMode').value = (f.mode === 'DT') ? 'DT' : 'DL';
+    el('microFieldUnit').value = f.unit || '';
+    el('microFieldAnalyte').value = f.analyte || '';
+    el('microFieldMethod').value = f.method || '';
+    el('microFieldDate').value = f.date || '';
+    el('microName').value = row.name || '';
+    updateReadInfo(row);
+    el('microSource').textContent = row.path;
+    el('microSource').title = row.path;
+    el('microWarning').hidden = !row.warning;
+    el('microWarningText').textContent = row.warning || '';
+    el('microUnmatchedBanner').hidden = !!row.templateId;
+    el('microPreviewTitle').textContent = row.name || row.oldName;
+    el('microPreviewTitle').title = row.name || row.oldName;
+    controls();
+  }
+
+  function clearPreview(hint = 'Chọn một file PDF ở danh sách bên trái.') {
+    ++previewToken;
+    previewLoading = false;
+    previewCount = 0;
+    previewPage = 0;
+    el('microImage').hidden = true;
+    el('microImage').removeAttribute('src');
+    el('microPreviewEmpty').hidden = false;
+    el('microPreviewEmpty').replaceChildren(text('strong', hint));
+    el('microPreviewInfo').textContent = hint;
+    controls();
+  }
+
+  async function preview() {
+    const row = current(), path = pdfPath(row), viewport = el('microPreview');
+    if (!path) {
+      clearPreview();
+      return;
+    }
+    if (viewport.clientWidth < 100 || viewport.clientHeight < 60) return;
+    const token = ++previewToken, uid = row.uid, zoom = el('microZoom').value;
+    const width = zoom === 'fit-width'
+      ? Math.max(100, viewport.clientWidth - 24)
+      : zoom === 'fit-page'
+        ? Math.max(800, viewport.clientWidth - 24)
+        : 0;
+    previewLoading = true;
+    el('microImage').hidden = true;
+    el('microPreviewEmpty').hidden = false;
+    el('microPreviewEmpty').replaceChildren(text('strong', 'Đang dựng trang PDF…'));
+    el('microPreviewInfo').textContent = 'Đang tải bản xem trước…';
+    controls();
+    try {
+      const data = await api('/api/pdf/rename/preview', { path, page: previewPage, zoom: Number(zoom) || 1.5, fitWidth: width });
+      if (token !== previewToken || current()?.uid !== uid) return;
+      const decoded = new Image();
+      decoded.src = data.image;
+      await decoded.decode();
+      if (token !== previewToken || current()?.uid !== uid) return;
+      previewCount = data.pageCount;
+      previewPage = data.page;
+      viewport.classList.toggle('record-fit-page', zoom === 'fit-page');
+      el('microImage').src = data.image;
+      el('microImage').alt = (row.name || row.oldName) + ' · Trang ' + (data.page + 1);
+      el('microImage').hidden = false;
+      el('microPreviewEmpty').hidden = true;
+      viewport.scrollTop = 0;
+      viewport.scrollLeft = 0;
+      el('microPreviewInfo').textContent = `Trang ${data.page + 1}/${data.pageCount} · ${row.saved ? 'PDF đã đổi tên' : 'PDF gốc'} · ${zoom.startsWith('fit') ? 'Cuộn hoặc đổi Zoom để đọc rõ' : Number(zoom) * 100 + '%'}`;
+    } catch (e) {
+      if (token === previewToken) {
+        el('microPreviewEmpty').replaceChildren(text('strong', 'Chưa xem được PDF'), text('p', e.message));
+        el('microPreviewInfo').textContent = e.message;
+      }
+    } finally {
+      if (token === previewToken) {
+        previewLoading = false;
+        controls();
+      }
+    }
+  }
+
+  function cancel(announce = true) {
+    if (operation && operation.kind !== 'load') return;
+    ++generation;
+    scanner.cancel();
+    operation = null;
+    if (announce) message('Đã dừng xử lý. Anh có thể chọn lại file hoặc thư mục.');
+    renderList();
+  }
+
+  async function work(kind, fn) {
+    if (operation) return;
+    const token = ++generation;
+    operation = { token, kind };
+    controls();
+    try {
+      return await fn(token);
+    } catch (e) {
+      if (token === generation) message(e.message, 'error');
+    } finally {
+      if (token === generation) {
+        operation = null;
+        renderList();
+      }
+    }
+  }
+
+  async function select(uid) {
+    const row = rows.find(r => r.uid === uid);
+    if (!row) return;
+    activeId = uid;
+    previewPage = 0;
+    clearPreview();
+    renderList();
+    renderEditor();
+    if (pdfPath(row)) await preview();
+  }
+
+  async function runMicroScan(payload, label) {
+    await globalThis.TentamusPreferences?.ready;
+    let first = null;
+    await work('load', async token => {
+      message(label);
+      const result = await scanner.run({
+        operation: 'rename',
+        microOnly: true,
+        useGemini: el('microUseGemini').checked,
+        ...payload
+      }, () => {});
+      if (token !== generation || !result) return;
+      if (!result.ok) throw Error(result.error || 'Chưa đọc được file PDF Vi sinh.');
+      let added = 0;
+      for (const item of result.items || []) {
+        if (rows.some(r => key(r.path) === key(item.path))) continue;
+        const row = { ...item, uid: crypto.randomUUID(), pdf: true, checked: validName(item.name) };
+        rows.push(row);
+        first ??= row.uid;
+        added++;
+      }
+      renderList();
+      if (!added) {
+        message('Các file PDF đã có trong danh sách.');
+      } else {
+        message(`Đã đọc ${added} PDF Vi sinh. Kiểm tra ngày & tên file trước khi bấm Đổi tên.`);
+      }
+    });
+    if (first && !operation) await select(first);
+  }
+
+  async function addPdf(paths) {
+    const unique = paths.filter((p, i) => paths.findIndex(x => key(x) === key(p)) === i && !rows.some(r => key(r.path) === key(p)));
+    if (!unique.length) {
+      message('Các file đã có trong danh sách.');
+      return;
+    }
+    await runMicroScan({ files: unique }, 'Đang đọc phiếu thử nghiệm Vi sinh…');
+  }
+
+  async function scanFolder(folder) {
+    if (!folder) return;
+    await runMicroScan({ folder }, 'Đang quét PDF Vi sinh trong thư mục…');
+  }
+
+  el('microPickPdf').onclick = async () => {
+    if (operation) return;
+    let paths;
+    await work('picker', async () => {
+      paths = (await api('/api/pick-pdf-files', undefined, 0)).paths || [];
+    });
+    if (paths?.length) await addPdf(paths);
+    else if (paths) message('Đã hủy chọn PDF.');
+  };
+
+  el('microPickFolder').onclick = async () => {
+    if (operation) return;
+    let folder = '';
+    await work('picker', async () => {
+      const d = await api('/api/browse-folder', undefined, 0);
+      folder = d.path || '';
+    });
+    if (folder) await scanFolder(folder);
+    else message('Đã hủy chọn thư mục.');
+  };
+
+  el('microClear').onclick = () => {
+    if (operation) return;
+    rows = [];
+    activeId = null;
+    clearPreview();
+    renderList();
+    renderEditor();
+    message('Đã xóa danh sách.');
+  };
+
+  el('microSelectAll').onchange = () => {
+    for (const r of rows) {
+      r.checked = el('microSelectAll').checked;
+      if (r.checked) r.saved = false;
+    }
+    renderList();
+  };
+
+  function onFieldEdit() {
+    const r = current();
+    if (!r) return;
+    r.fields = {
+      ...(r.fields || {}),
+      mode: el('microFieldMode').value,
+      unit: el('microFieldUnit').value.trim(),
+      analyte: el('microFieldAnalyte').value.trim(),
+      method: el('microFieldMethod').value.trim(),
+      date: el('microFieldDate').value.trim()
+    };
+    const rebuilt = buildNameFromFields(r);
+    if (rebuilt) {
+      r.name = rebuilt;
+      el('microName').value = rebuilt;
+      r.warning = '';
+      el('microWarning').hidden = true;
+    }
+    r.nameSource = 'manual';
+    r.fallbackReason = '';
+    r.aiNote = '';
+    r.saved = false;
+    r.checked = validName(r.name);
+    r.error = null;
+    updateReadInfo(r);
+    el('microPreviewTitle').textContent = r.name || r.oldName;
+    renderList();
+  }
+
+  for (const id of ['microFieldMode', 'microFieldUnit', 'microFieldAnalyte', 'microFieldMethod', 'microFieldDate']) {
+    if (el(id)) el(id).addEventListener(id === 'microFieldMode' ? 'change' : 'input', onFieldEdit);
+  }
+
+  el('microName').oninput = () => {
+    const r = current();
+    if (!r) return;
+    r.name = el('microName').value.trim();
+    r.nameSource = 'manual';
+    r.fallbackReason = '';
+    r.aiNote = '';
+    r.saved = false;
+    r.checked = validName(r.name);
+    r.error = null;
+    updateReadInfo(r);
+    el('microPreviewTitle').textContent = r.name || r.oldName;
+    renderList();
+  };
+
+  el('microAnalyze').onclick = async () => {
+    const r = current();
+    if (!r) return;
+    let reloaded = false;
+    await work('load', async token => {
+      message('Đang đọc lại phiếu PDF Vi sinh…');
+      const d = await scanner.run({
+        operation: 'rename',
+        files: [r.path],
+        microOnly: true,
+        useGemini: el('microUseGemini').checked
+      }, () => {});
+      if (token !== generation || !d) return;
+      if (!d.ok) throw Error(d.error || 'Chưa đọc được file.');
+      Object.assign(r, { model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, d.items[0]);
+      r.checked = validName(r.name);
+      reloaded = true;
+      renderList();
+      renderEditor();
+      message(r.aiNote || (r.fallbackReason ? 'Gemini chưa dùng được: ' + r.fallbackReason + ' · Giữ kết quả OCR trên máy.' : 'Đã đọc lại phiếu Vi sinh.'));
+    });
+    if (reloaded) await preview();
+  };
+
+  el('microCancel').onclick = () => cancel();
+  el('microPrev').onclick = () => { if (previewPage > 0) { previewPage--; preview(); } };
+  el('microNext').onclick = () => { if (previewPage + 1 < previewCount) { previewPage++; preview(); } };
+  el('microPage').onchange = () => {
+    previewPage = Math.max(0, Math.min(previewCount - 1, (parseInt(el('microPage').value, 10) || 1) - 1));
+    preview();
+  };
+  el('microZoom').onchange = () => preview();
+  el('microRetry').onclick = () => preview();
+  el('microExpand').onclick = () => {
+    const wide = el('microPane').classList.toggle('record-preview-wide');
+    el('microExpand').textContent = wide ? 'Thu gọn' : 'Mở rộng';
+    el('microExpand').setAttribute('aria-pressed', String(wide));
+  };
+  el('microOpenPdf').onclick = async () => {
+    const path = pdfPath(current());
+    if (path) try { await api('/api/open', { path }); } catch (e) { message(e.message, 'error'); }
+  };
+
+  const resize = new ResizeObserver(() => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (pdfPath(current())) preview(); }, 180);
+  });
+  resize.observe(el('microPreview'));
+
+  async function undoState() {
+    try {
+      const d = await api('/api/pdf/rename/undo');
+      canUndo = !!d.canUndo;
+      controls();
+    } catch (_) {}
+  }
+  new MutationObserver(() => {
+    if (el('pdfsub-micro').style.display !== 'none') undoState();
+  }).observe(el('pdfsub-micro'), { attributes: true, attributeFilter: ['style'] });
+
+  el('microSave').onclick = () => work('save', async () => {
+    const list = selected();
+    if (!list.length) return;
+    if (list.some(r => !validName(r.name))) throw Error('Nhập tên PDF hợp lệ cho các file đã chọn.');
+    for (const r of list) {
+      r.name = r.name.toLowerCase().endsWith('.pdf') ? r.name.replace(/\.pdf$/i, '.pdf') : r.name + '.pdf';
+      r.error = null;
+    }
+    let count = 0;
+    const errors = [];
+    const d = await api('/api/pdf/rename/apply', {
+      items: list.map(r => ({ path: r.path, newName: r.name }))
+    }, 45000, true);
+    for (const change of d.results || []) {
+      const r = list.find(item => key(item.path) === key(change.path));
+      if (r) {
+        r.renameOriginalPath ??= r.path;
+        r.path = change.newPath;
+        r.savedPath = change.newPath;
+        r.saved = true;
+        r.checked = false;
+        count++;
+      }
+    }
+    for (const r of list.filter(item => !item.saved && base(item.path) === item.name)) {
+      r.saved = true;
+      r.checked = false;
+      count++;
+    }
+    for (const error of d.errors || []) {
+      const r = list.find(item => key(item.path) === key(error.path));
+      if (r) r.error = error.error;
+      errors.push(error.error);
+    }
+    if (!d.ok && !d.errors?.length) errors.push(d.error || 'Chưa đổi tên được PDF.');
+    canUndo = !!d.canUndo;
+    renderList();
+    renderEditor();
+    message('Đã đổi tên ' + count + ' PDF Vi sinh.' + (errors.length ? ' ' + errors.length + ' lỗi: ' + errors.join(' · ') : ''), errors.length ? 'error' : 'success');
+    await preview();
+  });
+
+  el('microUndo').onclick = () => work('undo', async () => {
+    const d = await api('/api/pdf/rename/undo', {}, 45000, true);
+    for (const result of d.results || []) {
+      const r = rows.find(item => key(item.path) === key(result.path));
+      if (r) {
+        r.path = result.newPath;
+        r.oldName = base(r.path);
+        delete r.renameOriginalPath;
+        r.savedPath = null;
+        r.saved = false;
+        r.checked = true;
+      }
+    }
+    canUndo = !!d.canUndo;
+    renderList();
+    renderEditor();
+    await preview();
+    if (!d.ok) throw Error(d.error || d.errors?.map(e => e.error).join(' · ') || 'Chưa hoàn tác được.');
+    message('Đã hoàn tác ' + d.restored + ' PDF.', 'success');
+  });
+
+  el('microSendToSign').onclick = () => {
+    const paths = rows.filter(r => r.savedPath).map(r => r.savedPath);
+    if (paths.length) window.__esignAddFilesAndOpen?.(paths);
+  };
+  el('microSendToMerge').onclick = () => {
+    const paths = rows.filter(r => r.savedPath).map(r => r.savedPath);
+    if (paths.length >= 2) window.__mergeAddFilesAndOpen?.(paths);
+  };
+  el('microQuickLearn').onclick = () => globalThis.TentamusRecordTemplates?.openQuick(current()?.path || '');
+  el('microTemplates').onclick = () => globalThis.TentamusRecordTemplates?.open();
+  el('microLearnFromCurrent').onclick = () => globalThis.TentamusRecordTemplates?.openQuick(current()?.path || '');
+
+  window.addEventListener('tentamus-record-templates-changed', e => {
+    if (el('pdfsub-micro')?.style.display !== 'none' && e?.detail?.autoReanalyze && current() && !operation) {
+      el('microAnalyze').click();
+    }
+  });
+
+  window.TentamusMicroRecords = { addPdf, scanFolder, current: () => current(), rows: () => rows };
+  renderList();
+  undoState();
+})();

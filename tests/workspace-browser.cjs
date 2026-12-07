@@ -5,7 +5,7 @@ const base='http://127.0.0.1:47892';
 const post=async(route,body)=>(await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
 (async()=>{
  const ping=await(await fetch(base+'/api/ping')).json();
- assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.20.4');
+ assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.20.5');
  fs.mkdirSync(output,{recursive:true});
  if(!restart)assert((await post('/api/workspace',{hiddenFeatures:[],lastTab:'esign',lastPdfTab:'records',lastSettingsTab:'gen',sidebarCollapsed:false})).ok);
  const browser=await chromium.launch({channel:'chromium',headless:true});
@@ -21,19 +21,19 @@ const post=async(route,body)=>(await fetch(base+route,{method:'POST',headers:{'C
    assert(await page.locator('[data-pdfsub=rename]').isHidden());
    assert.deepStrictEqual(errors,[]);console.log('PASS EXE restart and fresh browser restore last visible screen and settings');return;
   }
-  assert(await page.locator('[data-pdfsub=rename]').isVisible());assert(await page.locator('[data-pdfsub=records]').isVisible());
+  assert(await page.locator('[data-pdfsub=rename]').isVisible());assert(await page.locator('[data-pdfsub=records]').isVisible());assert(await page.locator('[data-pdfsub=micro]').isVisible());
   assert.equal(await page.locator('[data-record-mode]').count(),0);
   await page.click('[data-pdfsub=rename]');assert(await page.locator('#reportRenamePane').isVisible());assert(await page.locator('#recordPane').isHidden());
   await page.click('[data-pdfsub=records]');assert(await page.locator('#reportRenamePane').isHidden());assert(await page.locator('#recordPane').isVisible());
   await page.click('[data-pdfsub=sign]');
   await page.click('#navSettingsBtn');await page.click('[data-sdtab=features]');
   await page.waitForFunction(()=>!document.getElementById('sdSaveBtn').disabled);
-  assert.equal(await page.locator('#featureChoices input').count(),9);
+  assert.equal(await page.locator('#featureChoices input').count(),10);
   await page.screenshot({path:path.join(output,'feature-settings.png')});
   for(const box of await page.locator('#featureChoices input').all())await box.setChecked((await box.getAttribute('data-feature'))==='records');
   await page.click('#sdSaveBtn');await page.waitForFunction(()=>document.getElementById('featuresStatus').textContent.startsWith('Đã lưu'));
   const h=(await(await fetch(base+'/api/workspace')).json()).workspace;
-  assert.deepStrictEqual(h.hiddenFeatures.sort(),['search','rawobs','m1a','tool','sign','merge','rename','gemini'].sort());
+  assert.deepStrictEqual(h.hiddenFeatures.sort(),['search','rawobs','m1a','tool','sign','merge','rename','micro','gemini'].sort());
   assert(await page.locator('.tab-btn[data-tab=search]').isHidden());assert(await page.locator('[data-pdfsub=rename]').isHidden());assert(await page.locator('#navSettingsBtn').isVisible());
   await page.click('.tab-btn[data-tab=esign]');assert(await page.locator('#recordPane').isVisible());
   await page.evaluate(()=>document.querySelector('[data-pdfsub=rename]').click());assert.equal(await page.locator('.pdf-sub-btn.primary').getAttribute('data-pdfsub'),'records');

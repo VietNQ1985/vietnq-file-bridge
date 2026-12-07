@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.4 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.5 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -589,7 +589,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.4</b>
+    <b class="tb-ver">v4.20.5</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -658,7 +658,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.4</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.5</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -670,7 +670,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.4</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.5</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1121,6 +1121,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <button class="btn pdf-sub-btn" data-pdfsub="merge" type="button">🔗 Nối / Gộp file PDF</button>
       <button class="btn pdf-sub-btn" data-pdfsub="rename" type="button">🏷 Đổi tên PDF BCKQ</button>
       <button class="btn pdf-sub-btn" data-pdfsub="records" type="button">📋 Đổi tên (Excel–PDF)</button>
+      <button class="btn pdf-sub-btn" data-pdfsub="micro" type="button">🧫 Đổi tên PDF Vi sinh</button>
     </div>
     <div class="row" style="gap:8px;align-items:center">
       <span class="hint">Xử lý PDF trực tiếp trên máy</span>
@@ -1344,7 +1345,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
             <label class="record-name-label" for="recordName">Tên PDF khi lưu<textarea id="recordName" rows="3" placeholder="Nhập tên PDF.pdf" spellcheck="false"></textarea></label>
             <p id="recordReadInfo" class="record-source" role="status"></p>
             <div id="recordUnmatchedBanner" class="record-unmatched-banner" hidden>
-              <span>💡 Chưa có mẫu chuẩn cho file Excel này.</span>
+              <span>💡 Chưa có mẫu chuẩn cho file này.</span>
               <button type="button" id="recordLearnFromCurrent">✨ Học mẫu từ file này</button>
             </div>
             <button id="recordAnalyze" type="button">Đọc lại và gợi ý tên</button>
@@ -1361,6 +1362,65 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         </section>
       </div>
       <footer class="record-bottom"><div class="record-output"><label for="recordOut">Lưu PDF từ Excel vào</label><input id="recordOut" placeholder="Chọn thư mục lưu PDF…"><button id="recordPickOut" type="button">Chọn thư mục…</button><button id="recordOpenOut" type="button" disabled>Mở thư mục</button></div><div class="record-bottom-row"><div><div id="recordSelection">Chưa chọn file.</div><div id="recordStatus" role="status" aria-live="polite">Thêm Excel hoặc PDF để bắt đầu.</div></div><div class="record-actions"><button id="recordCancel" type="button" hidden>Dừng xử lý</button><button id="recordBuild" type="button" disabled>Tạo PDF đã chọn</button><button id="recordSave" type="button" class="record-primary" disabled>Lưu PDF đã chọn</button><button id="recordSendToSign" type="button" hidden title="Gửi các PDF vừa lưu/đổi tên sang Ký điện tử PDF">✍ Ký điện tử</button><button id="recordSendToMerge" type="button" hidden title="Gửi các PDF vừa lưu/đổi tên sang Nối PDF">🔗 Nối PDF</button></div></div></footer>
+    </div>
+  </div>
+  <div id="pdfsub-micro" class="pdf-sub-pane ren-v13" style="display:none">
+    <div id="microPane">
+      <div class="record-heading">
+        <div>
+          <h2>🧫 Đổi tên PDF Vi sinh</h2>
+          <p class="record-hint">1. Chọn file PDF hoặc thư mục → 2. Kiểm tra DL/DT, chỉ tiêu, ĐVT, phương pháp, ngày → 3. Đổi tên</p>
+        </div>
+        <div class="record-toolbar">
+          <button type="button" id="microPickPdf" class="record-primary">+ Chọn PDF Vi sinh…</button>
+          <button type="button" id="microPickFolder">📂 Quét thư mục…</button>
+          <button type="button" id="microClear" disabled>Xóa danh sách</button>
+          <button type="button" id="microUndo" title="Hoàn tác lượt đổi tên PDF gần nhất" disabled>Hoàn tác đổi tên</button>
+        </div>
+      </div>
+      <div class="record-ai-options">
+        <label><input type="checkbox" id="microUseGemini" checked> Gemini đọc chữ viết tay (phiếu scan)</label>
+        <button type="button" id="microQuickLearn" class="record-primary">✨ Học mẫu Vi sinh</button>
+        <button type="button" id="microTemplates">Quản lý mẫu…</button>
+        <span>Quy cách: DL/DT-Chỉ tiêu-ĐVT-Phương pháp-Ngày.pdf</span>
+      </div>
+      <div class="record-split">
+        <aside class="record-sidebar" aria-label="Danh sách và chỉnh sửa PDF Vi sinh">
+          <div class="record-list-head"><label><input type="checkbox" id="microSelectAll" disabled> Chọn tất cả</label><span id="microCount">0 file</span></div>
+          <div class="record-list"><div id="microEmpty"><strong>Chọn PDF phiếu thử nghiệm Vi sinh</strong><p>Tự nhận diện DL/DT, tên chỉ tiêu chuẩn, ĐVT (MPN/CFU), phương pháp (đổi ':' thành '-') và ngày góc trên trái.</p></div><div id="microRows"></div></div>
+          <section id="microEditor" class="record-editor" hidden>
+            <div class="record-editor-head"><strong>Thông tin tách được</strong><span id="microFormBadge">PDF Vi sinh</span></div>
+            <div class="micro-fields-grid">
+              <label for="microFieldMode">Loại (DL/DT)<select id="microFieldMode"><option value="DL">DL (Định lượng)</option><option value="DT">DT (Định tính)</option></select></label>
+              <label for="microFieldUnit">ĐVT (nếu có)<input id="microFieldUnit" list="microUnitList" placeholder="MPN / CFU / trống" spellcheck="false"><datalist id="microUnitList"><option value="MPN"></option><option value="CFU"></option><option value=""></option></datalist></label>
+              <label class="micro-span2" for="microFieldAnalyte">Chỉ tiêu chuẩn<input id="microFieldAnalyte" placeholder="Coliforms, E.coli, TPC, Salmonella…" spellcheck="false"></label>
+              <label for="microFieldMethod">Phương pháp<input id="microFieldMethod" placeholder="ISO 4831-2006" spellcheck="false"></label>
+              <label for="microFieldDate">Ngày (ddMMyyyy)<input id="microFieldDate" placeholder="01122026" spellcheck="false"></label>
+            </div>
+            <label class="record-name-label" for="microName">Tên file PDF mới<textarea id="microName" rows="2" placeholder="DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf" spellcheck="false"></textarea></label>
+            <p id="microReadInfo" class="record-source" role="status"></p>
+            <div id="microUnmatchedBanner" class="record-unmatched-banner" hidden>
+              <span>💡 Chưa khớp mẫu riêng cho phiếu này.</span>
+              <button type="button" id="microLearnFromCurrent">✨ Học mẫu từ file này</button>
+            </div>
+            <button id="microAnalyze" type="button">Đọc lại file này</button>
+            <p id="microSource" class="record-source"></p>
+            <details id="microWarning" hidden><summary>Lưu ý dữ liệu</summary><p id="microWarningText"></p></details>
+          </section>
+        </aside>
+        <section class="record-preview-panel" aria-label="Xem trước PDF Vi sinh">
+          <div class="record-preview-head"><strong id="microPreviewTitle">Xem trước PDF</strong><button type="button" id="microExpand" aria-pressed="false">Mở rộng</button><button type="button" id="microOpenPdf" disabled>Mở PDF</button></div>
+          <div class="record-preview-tools"><button id="microPrev" type="button" disabled aria-label="Trang PDF trước">‹</button><label>Trang <input id="microPage" type="number" value="1" min="1" aria-label="Số trang PDF" disabled></label><span id="microPageCount">/ —</span><button id="microNext" type="button" disabled aria-label="Trang PDF sau">›</button><span class="ren-spacer"></span><label>Zoom <select id="microZoom" aria-label="Zoom bản xem trước"><option value="fit-width">Vừa chiều ngang</option><option value="fit-page">Vừa trang</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option></select></label><button type="button" id="microRetry" disabled>Làm mới</button></div>
+          <div id="microPreview" tabindex="0" aria-label="Trang PDF, cuộn để xem toàn bộ"><div id="microPreviewEmpty"><strong>Chọn một file PDF ở bên trái</strong><p>Xem trực tiếp phiếu scan để đối chiếu ngày viết tay và tên file dự kiến.</p></div><img id="microImage" alt="Trang PDF Vi sinh" hidden></div>
+          <div id="microPreviewInfo" role="status">Chưa chọn file.</div>
+        </section>
+      </div>
+      <footer class="record-bottom">
+        <div class="record-bottom-row">
+          <div><div id="microSelection">Chưa chọn file.</div><div id="microStatus" role="status" aria-live="polite">Chọn PDF hoặc thư mục chứa phiếu Vi sinh để bắt đầu.</div></div>
+          <div class="record-actions"><button id="microCancel" type="button" hidden>Dừng xử lý</button><button id="microSave" type="button" class="record-primary" disabled>Đổi tên PDF</button><button id="microSendToSign" type="button" hidden title="Gửi các PDF đã đổi tên sang Ký điện tử PDF">✍ Ký điện tử</button><button id="microSendToMerge" type="button" hidden title="Gửi các PDF đã đổi tên sang Nối PDF">🔗 Nối PDF</button></div>
+        </div>
+      </footer>
     </div>
   </div>
 
@@ -1552,10 +1612,10 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 <dialog id="recordTemplateDialog" aria-labelledby="rtTitle">
  <header class="rt-header"><div><h2 id="rtTitle">Mẫu Excel–PDF và PDF hồ sơ</h2><p>Chỉnh config trực tiếp hoặc dùng Gemini tạo bản nháp. Lưu mẫu để dùng lại, không cần cập nhật phần mềm.</p></div><button type="button" id="rtClose" aria-label="Đóng quản lý mẫu">×</button></header>
  <div class="rt-layout"><aside class="rt-sidebar"><label for="rtList">Mẫu đã lưu · đọc theo thứ tự</label><select id="rtList" size="7" aria-label="Danh sách mẫu"></select><div class="rt-buttons"><button type="button" id="rtNew">+ Mẫu mới</button><button type="button" id="rtClone">Nhân bản</button></div><div class="rt-buttons"><button type="button" id="rtUp">↑ Ưu tiên</button><button type="button" id="rtDown">↓</button></div><div class="rt-buttons"><button type="button" id="rtImportBtn">Nhập JSON…</button><button type="button" id="rtExport">Xuất JSON</button><input type="file" id="rtImport" accept=".json,application/json" hidden></div><button type="button" id="rtReload">Tải lại config đã lưu</button><p id="rtConfigPath" class="hint"></p><p class="hint">Mẫu mới có cùng tên sheet với mẫu khác cần được đưa lên trước. Có thể tắt mẫu không dùng.</p></aside>
- <div class="rt-editor"><div id="rtFields"><div class="rt-grid"><label>Tên mẫu<input id="rtName"></label><label>ID duy nhất<input id="rtId" spellcheck="false"></label></div><label><input type="checkbox" id="rtEnabled"> Dùng mẫu này</label><label>Mẫu tên PDF<input id="rtFilename" placeholder="{codes}_{elements}_Record.pdf" spellcheck="false"></label><p class="hint">{codes}: các mã mẫu · {elements}: chỉ tiêu có kết quả. Tên luôn kết thúc bằng .pdf.</p>
+ <div class="rt-editor"><div id="rtFields"><div class="rt-grid"><label>Tên mẫu<input id="rtName"></label><label>ID duy nhất<input id="rtId" spellcheck="false"></label></div><label><input type="checkbox" id="rtEnabled"> Dùng mẫu này</label><label>Mẫu tên PDF<input id="rtFilename" placeholder="{codes}_{elements}_Record.pdf hoặc {mode}-{analyte}-{unit}-{method}-{date}.pdf" spellcheck="false"></label><p class="hint">{codes}: mã mẫu · {elements}: chỉ tiêu · {mode}: DL/DT · {analyte}: chỉ tiêu chuẩn · {unit}: MPN/CFU · {method}: phương pháp · {date}: ngày góc trái · {form_code}: mã biểu mẫu. Luôn kết thúc bằng .pdf.</p>
  <details open><summary>Đọc mã mẫu và chỉ tiêu</summary><label>Regex mã mẫu<input id="rtCodePattern" spellcheck="false"></label><div class="rt-buttons"><label><input type="checkbox" id="rtUpper"> Viết hoa mã</label><label><input type="checkbox" id="rtRequireElements"> Bắt buộc có chỉ tiêu</label></div><label>Chỉ tiêu, theo thứ tự đặt tên (cách nhau bằng dấu chấm phẩy)<input id="rtElements" placeholder="As; Pb; Na; K; Ca; Fe"></label><div class="rt-grid"><label>Dấu ngăn mã mẫu<input id="rtCodesSeparator" maxlength="10"></label><label>Dấu ngăn chỉ tiêu<input id="rtElementsSeparator" maxlength="10"></label></div></details>
  <details open><summary>Excel</summary><label><input type="checkbox" id="rtExcelEnabled"> Nhận mẫu Excel</label><div id="rtExcelFields"><label>Tên sheet (cách nhau bằng dấu chấm phẩy)<input id="rtSheets" placeholder="Sheet hồ sơ; Sheet khác"></label><div class="rt-grid"><label>Vùng đọc mã mẫu<input id="rtCodes" placeholder="A2:A100; H5:J5" spellcheck="false"></label><label>Vùng in dự phòng<input id="rtPrintArea" placeholder="A1:J{last_row}" spellcheck="false"></label></div><p class="hint">Ưu tiên Print Area đã lưu trong Excel; vùng dự phòng chỉ dùng khi chưa có. Để trống để gợi ý theo vùng dữ liệu.</p><div class="rt-grid"><label>Vùng nhãn chỉ tiêu<input id="rtLabels" placeholder="F16:F45 hoặc B5:G5" spellcheck="false"></label><label>Cột kết quả nếu nhãn nằm dọc<input id="rtColumns" placeholder="H; L; P; T; X"></label><label>Dòng kết quả nếu nhãn nằm ngang<input id="rtRows" placeholder="10; 11; 12"></label><label>Regex kết quả (trống = số)<input id="rtResultPattern" placeholder="Ví dụ (?i)^(positive|negative)$" spellcheck="false"></label></div><details><summary>Dòng cuối tự động cho {last_row}</summary><div class="rt-grid"><label>Cột dò dòng cuối (trống = không dò)<input id="rtLastColumn" placeholder="A"></label><label>Bắt đầu tại dòng<input type="number" id="rtLastFirst" min="1" max="30000"></label><label>Dò tối đa đến dòng<input type="number" id="rtLastMax" min="1" max="30000"></label><label><input type="checkbox" id="rtStop"> Dừng tại ô trống đầu tiên</label></div></details></div></details>
- <details><summary>PDF có sẵn</summary><label><input type="checkbox" id="rtPdfEnabled"> Nhận mẫu PDF</label><div id="rtPdfFields"><label>Nguồn chữ dùng cho quy tắc<select id="rtPdfSource"><option value="text">Chữ PDF gốc (báo cáo điện tử)</option><option value="table">Dòng theo bố cục (bảng nhiều cột)</option><option value="both">Cả hai</option></select></label><label>Dấu hiệu nhận diện trong nội dung (cách nhau bằng dấu chấm phẩy)<input id="rtMarkers" placeholder="FAT CONTENT; Mã biểu mẫu"></label><label>Regex dòng kết quả: hai nhóm (chỉ tiêu)(phần kết quả)<textarea id="rtPdfRegex" rows="2" spellcheck="false"></textarea></label><label><input type="checkbox" id="rtPdfNumber"> Chỉ nhận dòng có kết quả số</label></div></details>
+ <details><summary>PDF có sẵn</summary><label><input type="checkbox" id="rtPdfEnabled"> Nhận mẫu PDF</label><div id="rtPdfFields"><label>Nguồn chữ dùng cho quy tắc<select id="rtPdfSource"><option value="text">Chữ PDF gốc / OCR</option><option value="table">Dòng theo bố cục (bảng nhiều cột)</option><option value="both">Cả hai</option></select></label><label>Dấu hiệu nhận diện trong nội dung (cách nhau bằng dấu chấm phẩy)<input id="rtMarkers" placeholder="TM/MB/; ĐỊNH LƯỢNG; FAT CONTENT"></label><label>Regex dòng kết quả: hai nhóm (chỉ tiêu)(phần kết quả)<textarea id="rtPdfRegex" rows="2" spellcheck="false"></textarea></label><label><input type="checkbox" id="rtPdfNumber"> Chỉ nhận dòng có kết quả số</label><label><input type="checkbox" id="rtPdfExtractFields"> Trích xuất DL/DT, chỉ tiêu, ĐVT (MPN/CFU), phương pháp, ngày</label><div id="rtPdfMetaFields" hidden><div class="rt-grid"><label>Loại mặc định<select id="rtPdfDefaultMode"><option value="">Tự động (DL/DT)</option><option value="DL">DL (Định lượng)</option><option value="DT">DT (Định tính)</option></select></label><label>Chỉ tiêu mặc định (trống = tự đọc)<input id="rtPdfDefaultAnalyte" placeholder="Ví dụ Coliforms" spellcheck="false"></label><label>ĐVT mặc định (trống = MPN/CFU tự đọc)<input id="rtPdfDefaultUnit" placeholder="MPN hoặc CFU" spellcheck="false"></label><label>Phương pháp mặc định (trống = tự đọc)<input id="rtPdfDefaultMethod" placeholder="Ví dụ ISO 4831:2006" spellcheck="false"></label><label>Thay dấu ':' trong phương pháp bằng<input id="rtPdfColonRep" maxlength="4" placeholder="-" spellcheck="false"></label><label>Định dạng {date}<select id="rtPdfDateFormat"><option value="ddMMyyyy">ddMMyyyy (01122026)</option><option value="yyyyMMdd">yyyyMMdd (20261201)</option><option value="dd-MM-yyyy">dd-MM-yyyy</option><option value="dd.MM.yyyy">dd.MM.yyyy</option></select></label></div></div></div></details>
  <details><summary>JSON nâng cao</summary><textarea id="rtJson" rows="15" aria-label="JSON mẫu đang sửa" spellcheck="false"></textarea><button type="button" id="rtApplyJson">Đọc JSON vào các ô trên</button><p class="hint">Config là dữ liệu, không chạy script. Sửa JSON rồi bấm Đọc JSON, Chạy thử hoặc Lưu.</p></details></div>
  <section class="rt-sample"><h3>File mẫu và kết quả chạy thử</h3><label>File Excel hoặc PDF<input id="rtSample" placeholder="Đường dẫn file mẫu…"></label><div class="rt-buttons"><button type="button" id="rtUseCurrent">File đang xem</button><button type="button" id="rtPickExcel">Chọn Excel…</button><button type="button" id="rtPickPdf">Chọn PDF…</button><button type="button" id="rtTest">Chạy thử config</button></div><details><summary>Chữ PDF để kiểm tra quy tắc</summary><pre id="rtExtracted">Chạy thử trên PDF để xem chữ trích xuất.</pre></details><pre id="rtPreview" aria-live="polite">Chạy thử để xem tên, mã mẫu, chỉ tiêu và vùng in trước khi lưu.</pre><label>Prompt / mô tả quy tắc của mẫu<textarea id="rtPrompt" rows="4" placeholder="Ví dụ: Mã mẫu ở A10:A40, chỉ tiêu ở B7:F7, kết quả trên dòng 12; tên gồm các mã mẫu và chỉ tiêu có kết quả…"></textarea></label><p class="hint">Gemini gửi nội dung cần đọc tới Google bằng key/model đang cấu hình. Kết quả chỉ điền vào bản nháp; không tự lưu config. Lỗi Gemini vẫn chỉnh và chạy thử thủ công được.</p><button type="button" id="rtGenerate">Gemini tạo / sửa bản nháp config</button><button type="button" id="rtCancel" hidden>Dừng xử lý</button></section>
  </div></div><footer class="rt-footer"><div id="rtStatus" role="status" aria-live="polite">Chưa thay đổi config.</div><button type="button" id="rtSave" class="record-primary">Lưu config để dùng</button></footer>
@@ -1564,26 +1624,28 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 <dialog id="quickTemplateDlg" aria-labelledby="qtTitle">
   <header class="qt-head">
     <div>
-      <h2 id="qtTitle">✨ Học mẫu Excel mới (3 bước đơn giản)</h2>
-      <p>Chỉ cần chọn 1 file Excel mẫu và ví dụ tên PDF muốn lưu — App tự tạo quy tắc để các lần sau chạy trên máy.</p>
+      <h2 id="qtTitle">✨ Học mẫu Excel / PDF mới (3 bước đơn giản)</h2>
+      <p>Chỉ cần chọn 1 file Excel hoặc PDF mẫu và ví dụ tên PDF muốn lưu — App tự tạo quy tắc để các lần sau chạy tự động.</p>
     </div>
     <button type="button" id="qtClose" aria-label="Đóng">×</button>
   </header>
   <div class="qt-body">
     <section class="qt-step">
-      <div class="qt-step-title"><span class="qt-num">1</span> Chọn 1 file Excel mẫu đại diện</div>
+      <div class="qt-step-title"><span class="qt-num">1</span> Chọn 1 file Excel (.xlsx) hoặc PDF (.pdf) mẫu đại diện</div>
       <div class="qt-row">
-        <input type="text" id="qtPath" placeholder="Chọn hoặc dán đường dẫn file .xlsx…" spellcheck="false">
+        <input type="text" id="qtPath" placeholder="Chọn hoặc dán đường dẫn file .xlsx hoặc .pdf…" spellcheck="false">
         <button type="button" id="qtPickExcel">Chọn Excel…</button>
+        <button type="button" id="qtPickPdf">Chọn PDF…</button>
         <button type="button" id="qtUseCurrent">File đang xem</button>
       </div>
     </section>
 
     <section class="qt-step">
       <div class="qt-step-title"><span class="qt-num">2</span> Đặt tên mẫu &amp; ví dụ tên PDF muốn xuất</div>
-      <input type="text" id="qtName" placeholder="Tên mẫu gợi nhớ (vd: Độ ẩm, Kim loại nặng, Tro toàn phần…)">
-      <textarea id="qtExample" rows="2" placeholder="Ví dụ: 26-000123_DoAm_Record.pdf — hoặc mô tả ngắn: Lấy mã mẫu + các chỉ tiêu có kết quả"></textarea>
+      <input type="text" id="qtName" placeholder="Tên mẫu gợi nhớ (vd: Vi sinh Coliforms, Độ ẩm, Kim loại nặng…)">
+      <textarea id="qtExample" rows="2" placeholder="Ví dụ: DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf hoặc 26-000123_DoAm_Record.pdf"></textarea>
       <div class="qt-chips">
+        <button type="button" class="qt-chip" data-example="DL/DT ở đầu tên, chỉ tiêu tiếng Anh chuẩn, ĐVT (MPN/CFU), phương pháp đổi ':' thành '-', ngày ở góc trên trái (không lấy ngày thẩm tra), dạng {mode}-{analyte}-{unit}-{method}-{date}.pdf">+ Vi sinh PDF: DL/DT-Chỉ tiêu-ĐVT-PP-Ngày</button>
         <button type="button" class="qt-chip" data-example="Lấy các mã mẫu và các chỉ tiêu có kết quả, đặt tên dạng {codes}_{elements}_Record.pdf">+ Mã mẫu + Chỉ tiêu + _Record.pdf</button>
         <button type="button" class="qt-chip" data-example="Chỉ lấy các mã mẫu trong sheet chính, đặt tên dạng {codes}_KQ.pdf">+ Chỉ Mã mẫu + _KQ.pdf</button>
         <button type="button" class="qt-chip" data-example="Lấy mã mẫu, giữ nguyên Print Area trong Excel, tên PDF ghép mã mẫu và chỉ tiêu">+ Giữ Print Area + Mã mẫu + Chỉ tiêu</button>
@@ -1600,16 +1662,16 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         <div id="qtBadge" class="qt-res-badge"></div>
         <div class="qt-res-grid">
           <span>Tên PDF sẽ lưu:</span><b id="qtResName">—</b>
-          <span>Sheet / Vùng in:</span><b id="qtResSheet">—</b>
+          <span>Sheet / Nguồn:</span><b id="qtResSheet">—</b>
           <span>Mã mẫu đọc được:</span><b id="qtResCodes">—</b>
-          <span>Chỉ tiêu tìm thấy:</span><b id="qtResElements">—</b>
+          <span>Chỉ tiêu / Trường:</span><b id="qtResElements">—</b>
         </div>
         <div id="qtResNote" style="font-size:11.5px;color:#475569"></div>
       </div>
     </section>
   </div>
   <footer class="qt-foot">
-    <div id="qtStatus" role="status" aria-live="polite">Chọn file Excel và nhập ví dụ tên PDF, sau đó bấm Tự học &amp; Kiểm tra.</div>
+    <div id="qtStatus" role="status" aria-live="polite">Chọn file Excel hoặc PDF và nhập ví dụ tên PDF, sau đó bấm Tự học &amp; Kiểm tra.</div>
     <div class="qt-foot-actions">
       <button type="button" id="qtOpenAdvanced">⚙ Chỉnh nâng cao (IT/QA)</button>
       <button type="button" id="qtSaveBtn" disabled>💾 Lưu mẫu này &amp; Áp dụng</button>
@@ -4661,7 +4723,7 @@ if (settingsDlg) {
         document.querySelectorAll('.pdf-sub-btn').forEach(b => b.classList.toggle('primary', b === btn));
         document.querySelectorAll('.pdf-sub-pane').forEach(p => {
           const on = p.id === 'pdfsub-' + target;
-          p.style.display = on ? (['rename','records'].includes(target) ? 'flex' : 'grid') : 'none';
+          p.style.display = on ? (['rename','records','micro'].includes(target) ? 'flex' : 'grid') : 'none';
         });
         if(target==='sign')window.__esignOnOpen?.();
       };
@@ -5056,6 +5118,7 @@ if (settingsDlg) {
 <script src="/assets/preferences.js"></script>
 <script src="/assets/pdf-picker.js"></script>
 <script src="/assets/records.js"></script>
+<script src="/assets/micro-records.js"></script>
 <script src="/assets/record-templates.js"></script>
 <script src="/assets/raw-obs.js"></script>
 <script src="/assets/help.js"></script>

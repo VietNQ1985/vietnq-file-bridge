@@ -6,6 +6,15 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.5] — 2026-12-07
+
+### 🧫 Tab riêng Đổi tên PDF Vi sinh & Học mẫu PDF nâng cao
+- **Tách tab riêng `🧫 Đổi tên PDF Vi sinh` trong Công cụ PDF (`#pdfsub-micro`, `assets/micro_records.js`):** Giao diện tối giản dành riêng cho phòng Vi sinh (bỏ toàn bộ phần Excel), hỗ trợ `+ Chọn PDF Vi sinh…`, `📂 Quét thư mục…`, mặc định bật `Gemini đọc chữ viết tay (phiếu scan)` (tự nhớ lựa chọn theo máy), 5 ô chỉnh nhanh `Loại (DL/DT)`, `ĐVT (MPN/CFU)`, `Chỉ tiêu chuẩn`, `Phương pháp`, `Ngày (ddMMyyyy)` và nút gửi nhanh sang Ký điện tử / Nối PDF. Hỗ trợ ẩn/hiện theo bộ phận (`micro` trong *Cấu hình → Chức năng hiển thị*).
+- **Chuẩn hóa đổi tên Vi sinh `{mode}-{analyte}-{unit}-{method}-{date}.pdf` (`src/record_templates.rs`, `assets/record_templates.default.json`):** Cài sẵn mẫu `micro_iso` hỗ trợ cả phiếu Định lượng (`DL`, kèm `MPN`/`CFU` — vd `DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf`, `DL-S.aureus-MPN-FDA-BAM Chapter 12-2016-28112026.pdf`) lẫn Định tính (`DT` — tự rút gọn dấu `-` thừa thành `DT-Salmonella-ISO 6579-1-2017-01122026.pdf`). Tự nhận dạng chuẩn `ISO`, `FDA/BAM Chapter`, `TCVN`, `AOAC`, `SMEWW` (đổi `:` và `/` thành `-`), lấy ngày góc trên trái (`Ngày:` / `Ngày kiểm:`, bỏ qua `Ngày chuẩn bị môi trường` nếu có góc trái, bỏ qua hoàn toàn `Ngày thẩm tra`, `Thời gian đọc kết quả`, `Ngày:` cạnh `Người thẩm tra` và `Ngày ban hành`), tự thêm hậu tố `-2` khi trùng tên trong cùng thư mục.
+- **Nâng cấp Học mẫu mới (3 bước) & Quản lý mẫu (`src/record_intelligence.rs`, `assets/record_templates.js`):** Hỗ trợ học trực tiếp từ file `.pdf` mẫu (kèm Gemini Vision đọc chữ viết tay có cấu trúc) với 6 biến mới `{mode}`, `{analyte}`, `{unit}`, `{method}`, `{date}`, `{form_code}` (không còn ép buộc `{codes}`).
+
+---
+
 ## [v4.20.4] — 2026-12-07
 
 ### ↔️ Kéo giãn trực tiếp từng cột trong Danh sách file & mở rộng cột Tên

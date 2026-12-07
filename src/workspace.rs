@@ -23,7 +23,7 @@ pub fn merge(current: &Value, patch: &Value) -> Result<Value, String> {
                     let name = entry.as_str().ok_or("Tên chức năng không hợp lệ.")?;
                     if ![
                         "search", "rawobs", "m1a", "tool", "sign", "merge", "rename", "records",
-                        "gemini",
+                        "micro", "gemini",
                     ]
                     .contains(&name)
                     {
@@ -39,7 +39,7 @@ pub fn merge(current: &Value, patch: &Value) -> Result<Value, String> {
                 let value = value.as_str().ok_or("Tên màn hình không hợp lệ.")?;
                 let allowed: &[&str] = match key.as_str() {
                     "lastTab" => &["search", "rawobs", "m1a", "tool", "esign", "settings"],
-                    "lastPdfTab" => &["sign", "merge", "rename", "records"],
+                    "lastPdfTab" => &["sign", "merge", "rename", "records", "micro"],
                     _ => &["gen", "features", "prompts", "ocr", "backup", "ext"],
                 };
                 if !allowed.contains(&value) {
@@ -92,6 +92,13 @@ mod tests {
         assert_eq!(b["hiddenFeatures"], json!(["sign", "rawobs", "rename"]));
         assert_eq!(b["lastTab"], "rawobs");
         assert_eq!(b["lastPdfTab"], "records");
+        let c = merge(
+            &b,
+            &json!({"hiddenFeatures":["micro"],"lastPdfTab":"micro"}),
+        )
+        .unwrap();
+        assert_eq!(c["hiddenFeatures"], json!(["micro"]));
+        assert_eq!(c["lastPdfTab"], "micro");
         assert_eq!(from_raw(&b.to_string()), b);
         assert!(merge(&b, &json!({"lastPdfTab":"<script>"})).is_err());
         assert!(merge(&b, &json!({"hiddenFeatures":["settings"]})).is_err());

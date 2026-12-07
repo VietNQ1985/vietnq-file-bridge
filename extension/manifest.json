@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tentamus Lab Assistant",
-  "version": "4.20.4",
+  "version": "4.20.5",
   "description": "Trợ lý phòng thí nghiệm Tentamus Vietnam (© 2026 VietNQ): xem file mẫu .lnk, Gemini AI đối chiếu & tự điền KQ, đồng bộ 2 màn hình, OCR M1A ↔ ĐKKN trên Arito ERP.",
   "permissions": ["alarms"],
   "background": { "service_worker": "update_worker.js" },

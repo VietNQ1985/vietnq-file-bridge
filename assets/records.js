@@ -59,7 +59,7 @@
     el('recordRange').value=row.range||'';el('recordName').value=row.name||'';el('recordKind').textContent=row.pdf?'PDF có sẵn':'Excel → PDF';
     updateReadInfo(row);
     el('recordSource').textContent=row.path;el('recordSource').title=row.path;el('recordWarning').hidden=!row.warning;el('recordWarningText').textContent=row.warning||'';
-    if(el('recordUnmatchedBanner'))el('recordUnmatchedBanner').hidden=!(!row.pdf&&!row.templateId);
+    if(el('recordUnmatchedBanner'))el('recordUnmatchedBanner').hidden=!!row.templateId;
     el('recordPreviewTitle').textContent=row.name||row.oldName;el('recordPreviewTitle').title=row.name||row.oldName;controls();
   }
   function clearPreview(hint='Chọn một file ở danh sách bên trái.'){
@@ -247,5 +247,5 @@
   el('recordSendToSign').onclick=()=>{const paths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);if(paths.length)window.__esignAddFilesAndOpen?.(paths);};
   el('recordSendToMerge').onclick=()=>{const paths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);if(paths.length>=2)window.__mergeAddFilesAndOpen?.(paths);};
   if(el('recordLearnFromCurrent'))el('recordLearnFromCurrent').onclick=()=>globalThis.TentamusRecordTemplates?.openQuick(current()?.path||'');
-  window.TentamusRecords={addExcel,addPdf,current:()=>current(),rows:()=>rows,select:index=>select(rows[index]?.uid)};window.addEventListener("tentamus-record-templates-changed",e=>{const tpl=e?.detail?.templateName;message(tpl?`Đã lưu mẫu "${tpl}". Đang áp dụng vào file hiện tại…`:"Đã lưu mẫu. Thêm file mới hoặc bấm Đọc lại để dùng config mới.");if(e?.detail?.autoReanalyze&&current()&&!current().pdf&&!operation)el('recordAnalyze').click();});renderList();undoState();
+  window.TentamusRecords={addExcel,addPdf,current:()=>current(),rows:()=>rows,select:index=>select(rows[index]?.uid)};window.addEventListener("tentamus-record-templates-changed",e=>{const tpl=e?.detail?.templateName;message(tpl?`Đã lưu mẫu "${tpl}". Đang áp dụng vào file hiện tại…`:"Đã lưu mẫu. Thêm file mới hoặc bấm Đọc lại để dùng config mới.");if(e?.detail?.autoReanalyze&&current()&&!operation)el('recordAnalyze').click();});renderList();undoState();
 })();

@@ -5,9 +5,9 @@
   const featureNames=[
     ['search','Hồ sơ & Kết quả'],['rawobs','Quan trắc gốc (ISO 17025)'],['m1a','M1A ↔ ĐKKN OCR'],['tool','Copy / Shortcut hàng loạt'],
     ['sign','Ký điện tử PDF'],['merge','Nối / Gộp PDF'],['rename','Đổi tên PDF BCKQ'],
-    ['records','Đổi tên (Excel–PDF)'],['gemini','Gemini AI']
+    ['records','Đổi tên (Excel–PDF)'],['micro','Đổi tên PDF Vi sinh'],['gemini','Gemini AI']
   ];
-  const pdfIds=['sign','merge','rename','records'];
+  const pdfIds=['sign','merge','rename','records','micro'];
   const defaults={hiddenFeatures:[],lastTab:'esign',lastPdfTab:'rename',lastSettingsTab:'gen',sidebarCollapsed:false};
   let config={...defaults},ready=false,restoring=true,tail=Promise.resolve(),lastNavigation='';
   const enabled=id=>!config.hiddenFeatures.includes(id);
@@ -64,7 +64,7 @@
     for(const id of pdfIds)document.querySelector('.pdf-sub-btn[data-pdfsub="'+id+'"]').hidden=!enabled(id);
     const pdfNav=document.querySelector('.tab-btn[data-tab="esign"]');
     pdfNav.hidden=!pdfIds.some(enabled);
-    pdfNav.querySelector('.nav-desc').textContent=pdfIds.filter(enabled).map(id=>({sign:'Ký số',merge:'Nối PDF',rename:'BCKQ',records:'Excel–PDF'})[id]).join(' · ');
+    pdfNav.querySelector('.nav-desc').textContent=pdfIds.filter(enabled).map(id=>({sign:'Ký số',merge:'Nối PDF',rename:'BCKQ',records:'Excel–PDF',micro:'Vi sinh'})[id]).join(' · ');
     el('toggleGeminiBtn').hidden=!enabled('gemini');
     document.body.classList.toggle('workspace-hide-gemini',!enabled('gemini'));
     document.body.classList.toggle('workspace-hide-sign',!enabled('sign'));
@@ -105,11 +105,11 @@
     el('featuresStatus').textContent='Có thay đổi chưa lưu.';
   };
   const presets={
-    lab:['search','rawobs','tool','records','gemini'],
-    reporting:['search','rawobs','sign','merge','rename','records','gemini'],
+    lab:['search','rawobs','tool','records','micro','gemini'],
+    reporting:['search','rawobs','sign','merge','rename','records','micro','gemini'],
     receiving:['m1a','sign','merge','rename','gemini'],
     cs:['search','rawobs','m1a','merge','rename','gemini'],
-    qa:['search','rawobs','records','rename','sign','merge','gemini'],
+    qa:['search','rawobs','records','micro','rename','sign','merge','gemini'],
     all:featureNames.map(x=>x[0])
   };
   for(const btn of document.querySelectorAll('[data-preset]')){

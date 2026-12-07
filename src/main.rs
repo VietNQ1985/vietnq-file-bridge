@@ -985,6 +985,12 @@ fn handle_request(mut req: Request) {
             response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
             let _=req.respond(response);
         }
+        (Method::Get, "/assets/micro-records.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/micro_records.js").to_vec());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            let _=req.respond(response);
+        }
         (Method::Get, "/assets/records.css") => {
             let mut response=Response::from_data(include_bytes!("../assets/records.css").to_vec());
             response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());

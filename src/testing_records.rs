@@ -346,6 +346,64 @@ pub fn start(body: Value) -> Value {
     });
     json!({"ok":true,"jobId":id})
 }
+pub(crate) fn collect_folder_pdfs(folder: &std::path::Path) -> Result<Vec<PathBuf>> {
+    ensure!(folder.is_dir(), "Thư mục không tồn tại");
+    let mut out = vec![];
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+            out.push(path);
+        }
+    }
+    out.sort_by(|a, b| {
+        a.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase()
+            .cmp(
+                &b.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_lowercase(),
+            )
+    });
+    ensure!(!out.is_empty(), "Không tìm thấy file PDF trong thư mục đã chọn");
+    ensure!(out.len() <= 100, "Thư mục có quá 100 PDF mỗi lượt");
+    Ok(out)
+}
+pub(crate) fn disambiguate_batch_names(items: &mut [Value]) {
+    use std::collections::HashSet;
+    let mut used: HashSet<(String, String)> = HashSet::new();
+    for item in items.iter_mut() {
+        let Some(name) = item["name"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned) else {
+            continue;
+        };
+        let dir_key = item["path"]
+            .as_str()
+            .and_then(|p| std::path::Path::new(p).parent())
+            .map(|p| p.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        if used.insert((dir_key.clone(), name.to_ascii_lowercase())) {
+            continue;
+        }
+        let stem = name.strip_suffix(".pdf").unwrap_or(&name);
+        let mut idx = 2usize;
+        let mut candidate = format!("{stem}-{idx}.pdf");
+        while !used.insert((dir_key.clone(), candidate.to_ascii_lowercase())) {
+            idx += 1;
+            candidate = format!("{stem}-{idx}.pdf");
+        }
+        item["name"] = json!(candidate);
+        let note = format!("Trùng tên trong cùng thư mục; đã thêm hậu tố -{idx}.");
+        let prev = item["warning"].as_str().unwrap_or("").trim();
+        item["warning"] = if prev.is_empty() {
+            json!(note)
+        } else {
+            json!(format!("{prev} {note}"))
+        };
+    }
+}
 fn run(body: &Value, job: &Job) -> Result<Value> {
     if body["operation"] == "inspect" {
         return crate::record_intelligence::inspect(body, &job.token);
@@ -358,36 +416,99 @@ fn run(body: &Value, job: &Job) -> Result<Value> {
     }
     if body["operation"] == "rename" {
         let templates = crate::record_templates::load()?;
-        let paths = body["files"].as_array().context("Chọn PDF")?;
-        ensure!(paths.len() <= 100, "Tối đa 100 PDF mỗi lượt");
+        let micro_only = body["microOnly"] == true;
+        let effective_templates = if micro_only {
+            let mut filtered: Vec<_> = templates
+                .templates
+                .iter()
+                .filter(|t| t.enabled && t.pdf.as_ref().is_some_and(|p| p.extract_fields))
+                .cloned()
+                .collect();
+            if filtered.is_empty() {
+                filtered = crate::record_templates::defaults()
+                    .templates
+                    .into_iter()
+                    .filter(|t| t.enabled && t.pdf.as_ref().is_some_and(|p| p.extract_fields))
+                    .collect();
+            }
+            crate::record_templates::Settings {
+                schema_version: templates.schema_version,
+                templates: filtered,
+            }
+        } else {
+            templates.clone()
+        };
+        let path_list: Vec<PathBuf> = if let Some(arr) = body["files"].as_array().filter(|a| !a.is_empty()) {
+            ensure!(arr.len() <= 100, "Tối đa 100 PDF mỗi lượt");
+            arr.iter()
+                .map(|p| {
+                    p.as_str()
+                        .context("Đường dẫn PDF không hợp lệ")
+                        .map(PathBuf::from)
+                })
+                .collect::<Result<Vec<_>>>()?
+        } else if let Some(folder) = body["folder"].as_str().filter(|s| !s.trim().is_empty()) {
+            collect_folder_pdfs(std::path::Path::new(folder))?
+        } else {
+            anyhow::bail!("Chọn PDF hoặc thư mục cần xử lý");
+        };
         let mut items = vec![];
-        for (i, p) in paths.iter().enumerate() {
+        for (i, path) in path_list.iter().enumerate() {
             ensure!(!job.token.is_cancelled(), "Đã hủy đọc PDF");
-            let path = PathBuf::from(p.as_str().context("Đường dẫn PDF không hợp lệ")?);
             ensure!(
                 path.extension()
                     .is_some_and(|s| s.eq_ignore_ascii_case("pdf")),
                 "Chọn file PDF"
             );
-            let text = native_pdf::table_lines(&path, &job.token).map_err(anyhow::Error::msg)?;
-            let mut raw_text = native_pdf::text_pages_cancelled(&path, Some(20), &job.token)
+            let text = native_pdf::table_lines(path, &job.token).map_err(anyhow::Error::msg)?;
+            let mut raw_text = native_pdf::text_pages_cancelled(path, Some(20), &job.token)
                 .map_err(anyhow::Error::msg)?
                 .join("\n");
-            if raw_text.trim().is_empty() {
-                raw_text = crate::record_intelligence::ocr_text(&path, 3, &job.token)?;
+            let is_scanned = raw_text.trim().is_empty();
+            if is_scanned {
+                raw_text = crate::record_intelligence::ocr_text(path, 3, &job.token)?;
             }
-            let plan = crate::record_templates::pdf(&templates, &raw_text, &text)?;
+            let mut plan = crate::record_templates::pdf(&effective_templates, &raw_text, &text)?;
+            if micro_only && plan.is_none() {
+                if let Some(fallback_tpl) = effective_templates.templates.first() {
+                    if let Some(pdf_cfg) = &fallback_tpl.pdf {
+                        let fields = crate::record_templates::extract_pdf_fields(&raw_text, pdf_cfg);
+                        let codes_found = crate::record_templates::extract_codes(
+                            &raw_text,
+                            &fallback_tpl.code_pattern,
+                            fallback_tpl.uppercase_codes,
+                        )?;
+                        let name = crate::record_templates::filename_with_fields(
+                            fallback_tpl,
+                            &codes_found,
+                            &[],
+                            &fields,
+                        );
+                        plan = Some(crate::record_templates::Plan {
+                            codes: codes_found,
+                            elements: vec![],
+                            fields,
+                            range: String::new(),
+                            name: name.as_ref().cloned().unwrap_or_default(),
+                            warning: name.err().map(|e| e.to_string()).unwrap_or_default(),
+                            template: fallback_tpl.clone(),
+                        });
+                    }
+                }
+            }
             let mut item=plan.as_ref().map(crate::record_templates::metadata).unwrap_or_else(||json!({"name":null,"codes":codes(&raw_text),"elements":[],"kind":"custom","templateReady":false,"codePattern":crate::record_templates::CODE_PATTERN,"uppercaseCodes":true,"warning":"Chưa nhận diện được mẫu hồ sơ; có thể dùng Gemini hoặc nhập tên."}));
             item["path"] = json!(path);
             item["oldName"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
             item["nameSource"] = json!("local");
-            crate::record_intelligence::pdf_name(body, &path, &raw_text, &mut item, &job.token)?;
+            item["scanned"] = json!(is_scanned);
+            crate::record_intelligence::pdf_name(body, path, &raw_text, &mut item, &job.token)?;
             items.push(item.clone());
             job.event(json!({"kind":"append","items":[item]}));
             job.progress(
-                json!({"completed":i+1,"total":paths.len(),"label":"Đang đọc biên bản PDF"}),
+                json!({"completed":i+1,"total":path_list.len(),"label":"Đang đọc biên bản PDF"}),
             );
         }
+        disambiguate_batch_names(&mut items);
         return Ok(json!({"ok":true,"items":items}));
     }
     if body["operation"] == "export-batch" {
@@ -689,5 +810,32 @@ mod tests {
         assert_eq!(prune_record_cache_in(&root, 7), 0);
         assert_eq!(record_cache_stats_in(&root).0, 1);
         let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn batch_disambiguates_duplicate_names_in_same_directory() {
+        let mut items = vec![
+            json!({"path": r"C:\lab\a.pdf", "name": "DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf", "warning": ""}),
+            json!({"path": r"C:\lab\b.pdf", "name": "DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf", "warning": ""}),
+            json!({"path": r"C:\other\c.pdf", "name": "DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf", "warning": ""}),
+        ];
+        disambiguate_batch_names(&mut items);
+        assert_eq!(items[0]["name"], "DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf");
+        assert_eq!(items[1]["name"], "DL-Coliforms-MPN-ISO 4831-2006-01122026-2.pdf");
+        assert_eq!(items[2]["name"], "DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf");
+    }
+    #[test]
+    fn folder_pdf_collection_filters_sorts_and_rejects_empty() {
+        let dir = std::env::temp_dir().join(format!("tentamus-micro-dir-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        assert!(collect_folder_pdfs(&dir).is_err());
+        fs::write(dir.join("note.txt"), b"x").unwrap();
+        assert!(collect_folder_pdfs(&dir).is_err());
+        fs::write(dir.join("b.PDF"), b"%PDF-").unwrap();
+        fs::write(dir.join("a.pdf"), b"%PDF-").unwrap();
+        let list = collect_folder_pdfs(&dir).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].file_name().unwrap().to_str().unwrap(), "a.pdf");
+        assert_eq!(list[1].file_name().unwrap().to_str().unwrap(), "b.PDF");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

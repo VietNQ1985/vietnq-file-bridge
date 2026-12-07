@@ -5,5 +5,5 @@ assert.deepStrictEqual(zlib.gunzipSync(fs.readFileSync(path.join(root,'assets/vi
 for(const match of html.toString('utf8').matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){
   if(match[1].trim())new vm.Script(match[1],{filename:'viewer_v2.html:inline'});
 }
-for(const name of ['record_templates.js','pdf_picker.js','workspace.js','records.js','preferences.js','updates.js','scan_client.js','status_bar.js'])new vm.Script(fs.readFileSync(path.join(root,'assets',name),'utf8'),{filename:name});
+for(const name of ['record_templates.js','pdf_picker.js','workspace.js','records.js','micro_records.js','preferences.js','updates.js','scan_client.js','status_bar.js'])new vm.Script(fs.readFileSync(path.join(root,'assets',name),'utf8'),{filename:name});
 console.log('PASS embedded UI matches source; inline/preferences/scan client JavaScript syntax');

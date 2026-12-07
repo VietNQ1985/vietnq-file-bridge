@@ -18,6 +18,24 @@
       "elements": ["As", "iAs", "Cd", "Hg", "MeHg", "Pb", "Na", "K", "Ca", "Fe", "Cu", "Zn", "Mg", "Al", "Mn", "Cr", "Ni", "Co", "Se", "Mo", "Sn", "Sb", "Ba", "B", "Ag", "Tl", "P"],
       "excel": {"sheets": ["1.1_BB FOOD"], "codeRanges": ["A77:AA77"], "printArea": "A8:AA150", "lastRow": null, "resultLabels": "F16:F45", "resultColumns": ["H", "L", "P", "T", "X"]},
       "pdf": {"containsAny": [], "resultPattern": "(?:ppm|mg/kg)\\s*([A-Za-z][A-Za-z0-9]*)\\b(.*)$", "requireNumber": true}
+    },
+    {
+      "id": "micro_iso", "name": "Vi sinh – hồ sơ thử nghiệm (DL/DT)", "enabled": true,
+      "prompt": "Đọc phiếu thử nghiệm Vi sinh: đặt tên dạng {mode}-{analyte}-{unit}-{method}-{date}.pdf (DL = Định lượng, DT = Định tính; chỉ tiêu tiếng Anh chuẩn như Coliforms, E.coli, TPC, Salmonella, S.aureus; ĐVT là MPN hoặc CFU nếu có; phương pháp như ISO 4831:2006 hay FDA/BAM Chapter 12:2016 đổi ':' và '/' thành '-'; ngày lấy ô 'Ngày:' hoặc 'Ngày kiểm:' ở góc trên trái định dạng ddMMyyyy, không lấy Ngày chuẩn bị môi trường, Thời gian đọc kết quả, Ngày góc dưới chỗ Người thẩm tra hay Ngày ban hành).",
+      "codePattern": "(?i)\\b(?:\\d{2}-\\d{5,7}|IRM\\d{4}-\\d{2})\\b",
+      "uppercaseCodes": true,
+      "filenameTemplate": "{mode}-{analyte}-{unit}-{method}-{date}.pdf", "codesSeparator": " ", "elementsSeparator": " ", "requireElements": false,
+      "elements": [],
+      "excel": null,
+      "pdf": {
+        "source": "text",
+        "containsAny": ["TM/MB/", "ĐỊNH LƯỢNG", "DINH LUONG", "ĐỊNH TÍNH", "DINH TINH", "COLIFOM", "COLIFORM", "FDA/BAM", "NGÀY KIỂM", "MPN", "CFU"],
+        "resultPattern": "",
+        "requireNumber": false,
+        "extractFields": true,
+        "methodColonReplacement": "-",
+        "dateFormat": "ddMMyyyy"
+      }
     }
   ]
 }

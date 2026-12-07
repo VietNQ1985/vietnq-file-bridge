@@ -21,15 +21,37 @@ pub struct Template {
     pub enabled: bool,
     #[serde(default)]
     pub prompt: String,
+    #[serde(default = "default_code_pattern")]
     pub code_pattern: String,
+    #[serde(default = "default_true")]
     pub uppercase_codes: bool,
     pub filename_template: String,
+    #[serde(default = "default_space")]
     pub codes_separator: String,
+    #[serde(default = "default_space")]
     pub elements_separator: String,
+    #[serde(default)]
     pub require_elements: bool,
+    #[serde(default)]
     pub elements: Vec<String>,
     pub excel: Option<Excel>,
     pub pdf: Option<Pdf>,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExtractedFields {
+    #[serde(default)]
+    pub mode: String,
+    #[serde(default)]
+    pub analyte: String,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub method: String,
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub form_code: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -58,12 +80,58 @@ pub struct LastRow {
 pub struct Pdf {
     #[serde(default = "pdf_source")]
     pub source: String,
+    #[serde(default)]
     pub contains_any: Vec<String>,
+    #[serde(default)]
     pub result_pattern: String,
+    #[serde(default)]
     pub require_number: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub extract_fields: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub default_mode: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub default_analyte: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub default_unit: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub default_method: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub method_colon_replacement: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub date_format: String,
 }
 fn pdf_source() -> String {
     "table".into()
+}
+fn default_code_pattern() -> String {
+    CODE_PATTERN.into()
+}
+fn default_true() -> bool {
+    true
+}
+fn default_space() -> String {
+    " ".into()
+}
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+impl Default for Pdf {
+    fn default() -> Self {
+        Self {
+            source: pdf_source(),
+            contains_any: Vec::new(),
+            result_pattern: String::new(),
+            require_number: false,
+            extract_fields: false,
+            default_mode: String::new(),
+            default_analyte: String::new(),
+            default_unit: String::new(),
+            default_method: String::new(),
+            method_colon_replacement: String::new(),
+            date_format: String::new(),
+        }
+    }
 }
 pub fn defaults() -> Settings {
     serde_json::from_str(include_str!("../assets/record_templates.default.json"))
@@ -151,10 +219,28 @@ pub fn validate(value: &Value) -> Result<Settings> {
         let literal = t
             .filename_template
             .replace("{codes}", "CODE")
-            .replace("{elements}", "ELEMENT");
+            .replace("{elements}", "ELEMENT")
+            .replace("{mode}", "DL")
+            .replace("{analyte}", "Coliforms")
+            .replace("{unit}", "MPN")
+            .replace("{method}", "ISO 4831-2006")
+            .replace("{date}", "01122026")
+            .replace("{form_code}", "TM-MB-01.11-F02");
+        let has_token = [
+            "{codes}",
+            "{elements}",
+            "{mode}",
+            "{analyte}",
+            "{unit}",
+            "{method}",
+            "{date}",
+            "{form_code}",
+        ]
+        .iter()
+        .any(|tok| t.filename_template.contains(tok));
         ensure!(
-            t.filename_template.contains("{codes}") && !literal.contains(['{', '}']),
-            "Mẫu tên cần {{codes}}; chỉ hỗ trợ {{codes}} và {{elements}}"
+            has_token && !literal.contains(['{', '}']),
+            "Mẫu tên cần ít nhất một biến hợp lệ ({{codes}}, {{elements}}, {{mode}}, {{analyte}}, {{unit}}, {{method}}, {{date}}, {{form_code}})"
         );
         crate::testing_records::valid_name(&literal)?;
         ensure!(
@@ -251,15 +337,15 @@ pub fn validate(value: &Value) -> Result<Settings> {
                 "Nguồn đọc PDF phải là table, text hoặc both"
             );
             ensure!(
-                p.contains_any.len() <= 16,
-                "Tối đa 16 dấu hiệu nhận diện PDF"
+                p.contains_any.len() <= 24,
+                "Tối đa 24 dấu hiệu nhận diện PDF"
             );
             for marker in &p.contains_any {
                 checked_text(marker, 200)?;
             }
             ensure!(
-                !p.contains_any.is_empty() || !p.result_pattern.is_empty(),
-                "PDF cần dấu hiệu nhận diện hoặc regex kết quả"
+                !p.contains_any.is_empty() || !p.result_pattern.is_empty() || p.extract_fields,
+                "PDF cần dấu hiệu nhận diện, regex kết quả hoặc bật trích xuất trường"
             );
             if !p.result_pattern.is_empty() {
                 ensure!(
@@ -267,6 +353,44 @@ pub fn validate(value: &Value) -> Result<Settings> {
                     "Regex PDF cần hai nhóm: (chỉ tiêu)(phần kết quả)"
                 );
             }
+            if !p.default_mode.trim().is_empty() {
+                let m = normalize_mode(&p.default_mode);
+                ensure!(
+                    m == "DL" || m == "DT",
+                    "Loại mặc định phải là DL hoặc DT"
+                );
+            }
+            for opt in [&p.default_analyte, &p.default_unit, &p.default_method] {
+                if !opt.trim().is_empty() {
+                    checked_text(opt, 120)?;
+                    ensure!(
+                        !opt.chars().any(|c| c.is_control() || "\\*?\"<>|".contains(c)),
+                        "Giá trị mặc định chứa ký tự tên file không hợp lệ"
+                    );
+                }
+            }
+            if !p.default_analyte.trim().is_empty() || !p.default_unit.trim().is_empty() {
+                for opt in [&p.default_analyte, &p.default_unit] {
+                    ensure!(
+                        !opt.chars().any(|c| "/:".contains(c)),
+                        "Chỉ tiêu / ĐVT mặc định không được chứa / hoặc :"
+                    );
+                }
+            }
+            ensure!(
+                p.method_colon_replacement.len() <= 4
+                    && !p
+                        .method_colon_replacement
+                        .chars()
+                        .any(|c| c.is_control() || "\\/:*?\"<>|".contains(c)),
+                "Ký tự thay dấu ':' trong phương pháp không hợp lệ"
+            );
+            ensure!(
+                p.date_format.is_empty()
+                    || ["ddMMyyyy", "yyyyMMdd", "dd-MM-yyyy", "dd.MM.yyyy"]
+                        .contains(&p.date_format.as_str()),
+                "Định dạng ngày hỗ trợ: ddMMyyyy, yyyyMMdd, dd-MM-yyyy, dd.MM.yyyy"
+            );
         }
     }
     Ok(s)
@@ -346,14 +470,485 @@ fn number(s: &str) -> bool {
 pub struct Plan {
     pub codes: Vec<String>,
     pub elements: Vec<String>,
+    pub fields: ExtractedFields,
     pub range: String,
     pub name: String,
     pub warning: String,
     pub template: Template,
 }
+pub fn fold_vi_ascii(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_space = false;
+    for ch in s.chars() {
+        let mapped = match ch {
+            'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ'
+            | 'ẩ' | 'ẫ' | 'ậ' | 'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ'
+            | 'Ặ' | 'Â' | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'a',
+            'đ' | 'Đ' => 'd',
+            'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'È' | 'É' | 'Ẻ'
+            | 'Ẽ' | 'Ẹ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => 'e',
+            'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => 'i',
+            'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ'
+            | 'ở' | 'ỡ' | 'ợ' | 'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ'
+            | 'Ộ' | 'Ơ' | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => 'o',
+            'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'Ù' | 'Ú' | 'Ủ'
+            | 'Ũ' | 'Ụ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => 'u',
+            'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'y',
+            other => other.to_ascii_lowercase(),
+        };
+        if mapped.is_whitespace() {
+            if !prev_space && !out.is_empty() {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            out.push(mapped);
+            prev_space = false;
+        }
+    }
+    if out.ends_with(' ') {
+        out.pop();
+    }
+    out
+}
+pub fn sanitize_filename_segment(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_space = false;
+    for ch in s.trim().chars() {
+        if ch.is_control() || "\\*?\"<>|".contains(ch) {
+            continue;
+        }
+        let mapped = match ch {
+            ':' | '/' => '-',
+            c if c.is_whitespace() => ' ',
+            other => other,
+        };
+        if mapped == ' ' {
+            if !prev_space && !out.is_empty() {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            out.push(mapped);
+            prev_space = false;
+        }
+    }
+    out.trim_matches(|c: char| c == ' ' || c == '-' || c == '_')
+        .to_owned()
+}
+pub fn normalize_mode(raw: &str) -> String {
+    let f = fold_vi_ascii(raw);
+    if f.is_empty() {
+        return String::new();
+    }
+    if f.contains("dinh luong")
+        || f.contains("enumeration")
+        || f.contains("quantitative")
+        || Regex::new(r"\bdl\b").unwrap().is_match(&f)
+    {
+        return "DL".into();
+    }
+    if f.contains("dinh tinh")
+        || f.contains("phat hien")
+        || f.contains("qualitative")
+        || f.contains("detection")
+        || Regex::new(r"\bdt\b").unwrap().is_match(&f)
+    {
+        return "DT".into();
+    }
+    String::new()
+}
+pub fn normalize_unit(raw: &str) -> String {
+    let re = Regex::new(r"(?i)\b(MPN|CFU)\b").unwrap();
+    if let Some(m) = re.find(raw) {
+        m.as_str().to_ascii_uppercase()
+    } else {
+        String::new()
+    }
+}
+pub fn normalize_analyte(raw: &str) -> String {
+    let f = fold_vi_ascii(raw);
+    if f.is_empty() {
+        return String::new();
+    }
+    let has_coliform = f.contains("coliform") || f.contains("colifom");
+    if (f.contains("fecal")
+        || f.contains("faecal")
+        || f.contains("chiu nhiet")
+        || f.contains("thermotolerant"))
+        && has_coliform
+    {
+        return "Fecal Coliforms".into();
+    }
+    if has_coliform {
+        return "Coliforms".into();
+    }
+    if f.contains("e.coli")
+        || f.contains("e. coli")
+        || f.contains("e coli")
+        || f.contains("escherichia coli")
+        || f.contains("ecoli")
+    {
+        return "E.coli".into();
+    }
+    if f.contains("enterobacteriaceae") {
+        return "Enterobacteriaceae".into();
+    }
+    if f.contains("tpc")
+        || f.contains("apc")
+        || f.contains("tvsvhk")
+        || f.contains("vi sinh vat hieu khi")
+        || f.contains("vi khuan hieu khi")
+        || f.contains("aerobic plate count")
+        || f.contains("total plate count")
+    {
+        return "TPC".into();
+    }
+    if f.contains("salmonella") {
+        return "Salmonella".into();
+    }
+    if f.contains("s.aureus")
+        || f.contains("s. aureus")
+        || f.contains("s aureus")
+        || f.contains("staphylococcus aureus")
+        || f.contains("coagulase-positive staphylococci")
+        || f.contains("tu cau vang")
+    {
+        return "S.aureus".into();
+    }
+    if f.contains("bacillus cereus") || f.contains("b.cereus") || f.contains("b. cereus") {
+        return "Bacillus cereus".into();
+    }
+    if f.contains("listeria monocytogenes")
+        || f.contains("l.monocytogenes")
+        || f.contains("l. monocytogenes")
+    {
+        return "Listeria monocytogenes".into();
+    }
+    if f.contains("vibrio parahaemolyticus")
+        || f.contains("v.parahaemolyticus")
+        || f.contains("v. parahaemolyticus")
+    {
+        return "Vibrio parahaemolyticus".into();
+    }
+    if f.contains("vibrio cholerae") || f.contains("v.cholerae") || f.contains("v. cholerae") {
+        return "Vibrio cholerae".into();
+    }
+    if f.contains("clostridium perfringens")
+        || f.contains("c.perfringens")
+        || f.contains("c. perfringens")
+    {
+        return "Clostridium perfringens".into();
+    }
+    if f.contains("clostridium botulinum") || f.contains("c.botulinum") {
+        return "Clostridium botulinum".into();
+    }
+    if f.contains("sulfite-reducing") || f.contains("clostridia khu sulfite") {
+        return "Sulfite-Reducing Clostridia".into();
+    }
+    if f.contains("pseudomonas aeruginosa")
+        || f.contains("p.aeruginosa")
+        || f.contains("p. aeruginosa")
+    {
+        return "Pseudomonas aeruginosa".into();
+    }
+    if f.contains("shigella") {
+        return "Shigella".into();
+    }
+    if f.contains("campylobacter") {
+        return "Campylobacter".into();
+    }
+    if f.contains("cronobacter") {
+        return "Cronobacter".into();
+    }
+    if f.contains("lactic acid bacteria") || f.contains("vi khuan lactic") {
+        return "Lactic Acid Bacteria".into();
+    }
+    if f.contains("yeast")
+        || f.contains("mold")
+        || f.contains("mould")
+        || f.contains("nam men")
+        || f.contains("nam moc")
+    {
+        return "Yeast-Mold".into();
+    }
+    // Strip common test-method prefixes/units for unrecognized analytes.
+    let stripped = Regex::new(
+        r"(?i)^\s*(?:định lượng|dinh luong|định tính|dinh tinh|phát hiện|phat hien|xác định|xac dinh|enumeration of|detection of)\s+",
+    )
+    .unwrap()
+    .replace(raw.trim(), "");
+    let without_unit = Regex::new(r"(?i)\(\s*(?:MPN|CFU(?:/[gmL]+)?)\s*\)")
+        .unwrap()
+        .replace_all(&stripped, "");
+    sanitize_filename_segment(&without_unit)
+}
+pub fn normalize_method(raw: &str, colon_rep: &str) -> String {
+    let rep = if colon_rep.is_empty() { "-" } else { colon_rep };
+    let compact_colon = Regex::new(r"\s*:\s*").unwrap().replace_all(raw.trim(), ":");
+    let compact_slash = Regex::new(r"\s*/\s*").unwrap().replace_all(&compact_colon, "/");
+    let replaced = compact_slash.replace(':', rep).replace('/', "-");
+    sanitize_filename_segment(&replaced)
+}
+pub fn normalize_date(raw: &str, date_format: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let sep_re = Regex::new(r"\b(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{2,4})\b").unwrap();
+    let parsed = if let Some(cap) = sep_re.captures(trimmed) {
+        let d = cap[1].parse::<u32>().unwrap_or(0);
+        let m = cap[2].parse::<u32>().unwrap_or(0);
+        let mut y = cap[3].parse::<u32>().unwrap_or(0);
+        if y < 100 {
+            y += 2000;
+        }
+        Some((d, m, y))
+    } else {
+        let compact_re = Regex::new(r"\b(\d{2})(\d{2})(20\d{2})\b").unwrap();
+        compact_re.captures(trimmed).map(|cap| {
+            (
+                cap[1].parse::<u32>().unwrap_or(0),
+                cap[2].parse::<u32>().unwrap_or(0),
+                cap[3].parse::<u32>().unwrap_or(0),
+            )
+        })
+    };
+    let Some((d, m, y)) = parsed else {
+        return String::new();
+    };
+    if !(1..=31).contains(&d) || !(1..=12).contains(&m) || !(2000..=2099).contains(&y) {
+        return String::new();
+    }
+    match date_format {
+        "yyyyMMdd" => format!("{y:04}{m:02}{d:02}"),
+        "dd-MM-yyyy" => format!("{d:02}-{m:02}-{y:04}"),
+        "dd.MM.yyyy" => format!("{d:02}.{m:02}.{y:04}"),
+        _ => format!("{d:02}{m:02}{y:04}"),
+    }
+}
+fn is_ignored_date_line(folded_line: &str) -> bool {
+    [
+        "nguoi tham tra",
+        "tham tra",
+        "doc ket qua",
+        "ngay doc",
+        "ban hanh",
+        "sua doi",
+        "hieu luc",
+        "kiem tra",
+        "phe duyet",
+        "xem xet",
+        "review",
+        "approve",
+        "issue",
+    ]
+    .iter()
+    .any(|kw| folded_line.contains(kw))
+}
+pub fn extract_pdf_fields(text: &str, pdf_cfg: &Pdf) -> ExtractedFields {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let header_lines = &lines[..lines.len().min(25)];
+    let top_lines = &lines[..lines.len().min(15)];
+    let header_joined = header_lines.join("\n");
+
+    let form_re = Regex::new(r"(?i)\b(TM/[A-Z]{2,5}/\d{2}\.\d{2}/F\d{2})\b").unwrap();
+    let form_code = form_re
+        .find(&header_joined)
+        .map(|m| sanitize_filename_segment(m.as_str()))
+        .unwrap_or_default();
+
+    let mut mode = String::new();
+    let mut analyte = String::new();
+    let mut unit = String::new();
+
+    for line in header_lines {
+        let f = fold_vi_ascii(line);
+        let is_title = f.contains("dinh luong")
+            || f.contains("dinh tinh")
+            || f.contains("phat hien")
+            || f.contains("enumeration")
+            || f.contains("detection");
+        if is_title {
+            if mode.is_empty() {
+                mode = normalize_mode(line);
+            }
+            if unit.is_empty() {
+                unit = normalize_unit(line);
+            }
+            if analyte.is_empty() {
+                analyte = normalize_analyte(line);
+            }
+        }
+    }
+    if mode.is_empty() {
+        mode = normalize_mode(&header_joined);
+    }
+    if unit.is_empty() {
+        unit = normalize_unit(&header_joined);
+    }
+    if mode.is_empty() && matches!(unit.as_str(), "MPN" | "CFU") {
+        mode = "DL".into();
+    }
+    if analyte.is_empty() {
+        for line in header_lines {
+            let cand = normalize_analyte(line);
+            if matches!(
+                cand.as_str(),
+                "Fecal Coliforms"
+                    | "Coliforms"
+                    | "E.coli"
+                    | "Enterobacteriaceae"
+                    | "TPC"
+                    | "Salmonella"
+                    | "S.aureus"
+                    | "Bacillus cereus"
+                    | "Listeria monocytogenes"
+                    | "Vibrio parahaemolyticus"
+                    | "Vibrio cholerae"
+                    | "Clostridium perfringens"
+                    | "Clostridium botulinum"
+                    | "Sulfite-Reducing Clostridia"
+                    | "Pseudomonas aeruginosa"
+                    | "Shigella"
+                    | "Campylobacter"
+                    | "Cronobacter"
+                    | "Lactic Acid Bacteria"
+                    | "Yeast-Mold"
+            ) {
+                analyte = cand;
+                break;
+            }
+        }
+    }
+
+    let method_re = Regex::new(
+        r"(?i)\b((?:EN\s+ISO|ISO(?:/TS|/IEC)?|TCVN|AOAC(?:\s+Official\s+Method)?|FDA\s*[/\-]\s*BAM|FDA\s+BAM|BAM|SMEWW|NMKL|ASTM|APHA)\s+(?:Chapter\s+\d+[A-Za-z0-9.\-/]*|[A-Za-z0-9][A-Za-z0-9.\-/]*(?:\s+[A-Z]\b)?)(?:\s*[:\-]\s*\d{2,4})*)",
+    )
+    .unwrap();
+    let mut method = method_re
+        .find(&header_joined)
+        .or_else(|| method_re.find(text))
+        .map(|m| normalize_method(m.as_str(), &pdf_cfg.method_colon_replacement))
+        .unwrap_or_default();
+
+    let top_date_re = Regex::new(
+        r"(?i)\b(?:ngay(?:\s+(?:kiem|thu(?:\s+nghiem)?|thuc\s+hien|cay))?|date)\s*[:.]\s*(\d{1,2}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{2,4})\b",
+    )
+    .unwrap();
+    let mut date = String::new();
+    for (idx, line) in top_lines.iter().enumerate() {
+        let f = fold_vi_ascii(line);
+        // Top-left test date sits above bottom reading/review/issue sections.
+        if f.contains("thoi gian doc ket qua")
+            || f.contains("nguoi tham tra")
+            || f.contains("ngay tham tra")
+            || f.contains("ngay ban hanh")
+        {
+            break;
+        }
+        let next_is_reviewer = top_lines
+            .get(idx + 1)
+            .map(|n| fold_vi_ascii(n))
+            .is_some_and(|nf| nf.contains("tham tra"));
+        if next_is_reviewer || is_ignored_date_line(&f) || f.contains("printing time") {
+            continue;
+        }
+        if let Some(cap) = top_date_re.captures(&f) {
+            let d = normalize_date(&cap[1], &pdf_cfg.date_format);
+            if !d.is_empty() {
+                date = d;
+                break;
+            }
+        }
+    }
+    if date.is_empty() {
+        for kw_group in [
+            &["thoi gian u mau", "ngay thuc hien", "ngay thu nghiem", "ngay kiem"][..],
+            &["ngay chuan bi"][..],
+        ] {
+            for line in &lines {
+                let f = fold_vi_ascii(line);
+                if is_ignored_date_line(&f) {
+                    continue;
+                }
+                if kw_group.iter().any(|kw| f.contains(kw)) {
+                    let d = normalize_date(&f, &pdf_cfg.date_format);
+                    if !d.is_empty() {
+                        date = d;
+                        break;
+                    }
+                }
+            }
+            if !date.is_empty() {
+                break;
+            }
+        }
+    }
+
+    if !pdf_cfg.default_mode.trim().is_empty() {
+        let m = normalize_mode(&pdf_cfg.default_mode);
+        if !m.is_empty() {
+            mode = m;
+        }
+    }
+    if !pdf_cfg.default_analyte.trim().is_empty() {
+        analyte = pdf_cfg.default_analyte.trim().to_owned();
+    }
+    if !pdf_cfg.default_unit.trim().is_empty() {
+        unit = pdf_cfg.default_unit.trim().to_owned();
+    }
+    if !pdf_cfg.default_method.trim().is_empty() {
+        method = normalize_method(&pdf_cfg.default_method, &pdf_cfg.method_colon_replacement);
+    }
+
+    ExtractedFields {
+        mode,
+        analyte,
+        unit,
+        method,
+        date,
+        form_code,
+    }
+}
+fn collapse_optional_separators(name: &str) -> String {
+    let Some(stem) = name.strip_suffix(".pdf") else {
+        return name.to_owned();
+    };
+    let mut s = stem.to_owned();
+    while s.contains("--") {
+        s = s.replace("--", "-");
+    }
+    while s.contains("__") {
+        s = s.replace("__", "_");
+    }
+    while s.contains("-_") {
+        s = s.replace("-_", "-");
+    }
+    while s.contains("_-") {
+        s = s.replace("_-", "_");
+    }
+    while s.contains("  ") {
+        s = s.replace("  ", " ");
+    }
+    let clean = s.trim_matches(|c: char| c == ' ' || c == '-' || c == '_');
+    format!("{clean}.pdf")
+}
 pub fn filename(t: &Template, codes: &[String], elements: &[String]) -> Result<String> {
+    filename_with_fields(t, codes, elements, &ExtractedFields::default())
+}
+pub fn filename_with_fields(
+    t: &Template,
+    codes: &[String],
+    elements: &[String],
+    fields: &ExtractedFields,
+) -> Result<String> {
     ensure!(
-        !codes.is_empty(),
+        !t.filename_template.contains("{codes}") || !codes.is_empty(),
         "Chưa nhận diện được mã mẫu theo mẫu {}",
         t.name
     );
@@ -362,10 +957,49 @@ pub fn filename(t: &Template, codes: &[String], elements: &[String]) -> Result<S
         "Chưa xác định được chỉ tiêu có kết quả theo mẫu {}",
         t.name
     );
-    let s = t
+    ensure!(
+        !t.filename_template.contains("{mode}") || !fields.mode.trim().is_empty(),
+        "Chưa xác định được DL/DT theo mẫu {}",
+        t.name
+    );
+    ensure!(
+        !t.filename_template.contains("{analyte}") || !fields.analyte.trim().is_empty(),
+        "Chưa xác định được chỉ tiêu theo mẫu {}",
+        t.name
+    );
+    ensure!(
+        !t.filename_template.contains("{method}") || !fields.method.trim().is_empty(),
+        "Chưa xác định được phương pháp theo mẫu {}",
+        t.name
+    );
+    ensure!(
+        !t.filename_template.contains("{date}") || !fields.date.trim().is_empty(),
+        "Chưa đọc được ngày góc trên trái theo mẫu {}",
+        t.name
+    );
+    let mut s = t
         .filename_template
         .replace("{codes}", &codes.join(&t.codes_separator))
-        .replace("{elements}", &elements.join(&t.elements_separator));
+        .replace("{elements}", &elements.join(&t.elements_separator))
+        .replace("{mode}", fields.mode.trim())
+        .replace("{analyte}", fields.analyte.trim())
+        .replace("{unit}", fields.unit.trim())
+        .replace("{method}", fields.method.trim())
+        .replace("{date}", fields.date.trim())
+        .replace("{form_code}", &sanitize_filename_segment(&fields.form_code));
+    if [
+        "{mode}",
+        "{analyte}",
+        "{unit}",
+        "{method}",
+        "{date}",
+        "{form_code}",
+    ]
+    .iter()
+    .any(|tok| t.filename_template.contains(tok))
+    {
+        s = collapse_optional_separators(&s);
+    }
     crate::testing_records::valid_name(&s)?;
     Ok(s)
 }
@@ -374,6 +1008,25 @@ fn plan(t: &Template, codes: Vec<String>, elements: Vec<String>, range: String) 
     Plan {
         codes,
         elements,
+        fields: ExtractedFields::default(),
+        range,
+        name: name.as_ref().cloned().unwrap_or_default(),
+        warning: name.err().map(|e| e.to_string()).unwrap_or_default(),
+        template: t.clone(),
+    }
+}
+fn plan_with_fields(
+    t: &Template,
+    codes: Vec<String>,
+    elements: Vec<String>,
+    fields: ExtractedFields,
+    range: String,
+) -> Plan {
+    let name = filename_with_fields(t, &codes, &elements, &fields);
+    Plan {
+        codes,
+        elements,
+        fields,
         range,
         name: name.as_ref().cloned().unwrap_or_default(),
         warning: name.err().map(|e| e.to_string()).unwrap_or_default(),
@@ -472,12 +1125,14 @@ pub fn excel(t: &Template, data: &Range<Data>) -> Result<Plan> {
     Ok(plan(t, codes, elements, range))
 }
 pub fn pdf(s: &Settings, text: &str, lines: &str) -> Result<Option<Plan>> {
+    let folded_text = fold_vi_ascii(text);
     for t in s.templates.iter().filter(|t| t.enabled) {
         let Some(p) = &t.pdf else { continue };
         let markers = p.contains_any.is_empty()
-            || p.contains_any
+            || p
+                .contains_any
                 .iter()
-                .any(|m| text.to_uppercase().contains(&m.to_uppercase()));
+                .any(|m| folded_text.contains(&fold_vi_ascii(m)));
         if !markers {
             continue;
         }
@@ -503,16 +1158,60 @@ pub fn pdf(s: &Settings, text: &str, lines: &str) -> Result<Option<Plan>> {
             .filter(|e| labels.iter().any(|s| s == *e))
             .cloned()
             .collect::<Vec<_>>();
-        if p.contains_any.is_empty() && elements.is_empty() {
+        if p.contains_any.is_empty() && !p.extract_fields && elements.is_empty() {
             continue;
         }
         let codes = extract_codes(text, &t.code_pattern, t.uppercase_codes)?;
-        return Ok(Some(plan(t, codes, elements, String::new())));
+        let fields = if p.extract_fields {
+            extract_pdf_fields(text, p)
+        } else {
+            ExtractedFields::default()
+        };
+        return Ok(Some(plan_with_fields(
+            t,
+            codes,
+            elements,
+            fields,
+            String::new(),
+        )));
     }
     Ok(None)
 }
 pub fn metadata(plan: &Plan) -> Value {
-    json!({"name":plan.name,"codes":plan.codes,"elements":plan.elements,"range":plan.range,"warning":plan.warning,"templateId":plan.template.id,"templateName":plan.template.name,"templateReady":!plan.name.is_empty(),"filenameTemplate":plan.template.filename_template,"codePattern":plan.template.code_pattern,"uppercaseCodes":plan.template.uppercase_codes,"templatePrompt":plan.template.prompt,"kind":match plan.template.id.as_str(){"fat"=>"fat","metals"=>"metals",_=>"custom"}})
+    let extract_fields = plan.template.pdf.as_ref().is_some_and(|p| p.extract_fields);
+    let mut v = json!({
+        "name": plan.name,
+        "codes": plan.codes,
+        "elements": plan.elements,
+        "range": plan.range,
+        "warning": plan.warning,
+        "templateId": plan.template.id,
+        "templateName": plan.template.name,
+        "templateReady": !plan.name.is_empty(),
+        "filenameTemplate": plan.template.filename_template,
+        "codePattern": plan.template.code_pattern,
+        "uppercaseCodes": plan.template.uppercase_codes,
+        "codesSeparator": plan.template.codes_separator,
+        "elementsSeparator": plan.template.elements_separator,
+        "requireElements": plan.template.require_elements,
+        "templatePrompt": plan.template.prompt,
+        "extractFields": extract_fields,
+        "fields": plan.fields,
+        "kind": match plan.template.id.as_str() { "fat" => "fat", "metals" => "metals", _ => "custom" }
+    });
+    if let Some(p) = &plan.template.pdf {
+        if extract_fields {
+            v["pdfFieldsConfig"] = json!({
+                "defaultMode": p.default_mode,
+                "defaultAnalyte": p.default_analyte,
+                "defaultUnit": p.default_unit,
+                "defaultMethod": p.default_method,
+                "methodColonReplacement": p.method_colon_replacement,
+                "dateFormat": p.date_format
+            });
+        }
+    }
+    v
 }
 #[cfg(test)]
 mod tests {
@@ -539,6 +1238,7 @@ mod tests {
             contains_any: vec!["MICRO TEST".into()],
             result_pattern: r"(\w+)\s+(POSITIVE|NEGATIVE)".into(),
             require_number: false,
+            ..Pdf::default()
         });
         t
     }
@@ -602,6 +1302,102 @@ mod tests {
         s["schemaVersion"] = json!(2);
         assert!(validate(&s).is_err());
         assert!(from_raw("broken JSON").is_err());
-        assert_eq!(from_raw("").unwrap().templates.len(), 2);
+        assert_eq!(from_raw("").unwrap().templates.len(), 3);
+    }
+    #[test]
+    fn micro_iso_extracts_dl_dt_unit_method_and_top_left_date_accurately() {
+        let settings = defaults();
+        let coliform_text = "\
+TENTAMUS VIETNAM LLC   TESTING RECORD   TM/MB/01.11/F02
+TESTING CENTER         ĐỊNH LƯỢNG COLIFOM (MPN)
+Ngày: 01/12/2026       ISO 4831:2006
+Ngày chuẩn bị môi trường: 01/12/2026
+Thời gian ủ mẫu: 16h10, 01/12/26
+Sample code: 26-084883
+Ngày thẩm tra: 05.12.26   Ngày ban hành: 03/01/2022";
+        let plan = pdf(&settings, coliform_text, coliform_text).unwrap().unwrap();
+        assert_eq!(plan.template.id, "micro_iso");
+        assert_eq!(plan.name, "DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf");
+        assert_eq!(plan.fields.mode, "DL");
+        assert_eq!(plan.fields.analyte, "Coliforms");
+        assert_eq!(plan.fields.unit, "MPN");
+        assert_eq!(plan.fields.method, "ISO 4831-2006");
+        assert_eq!(plan.fields.date, "01122026");
+
+        let ecoli_text = "\
+TENTAMUS VIETNAM LLC   TESTING RECORD   TM/MB/01.12/F02
+Ngày: 15/11/2026       ĐỊNH LƯỢNG E.COLI (CFU)
+                       ISO 16649-2:2001
+Ngày thẩm tra: 20/11/2026";
+        let plan = pdf(&settings, ecoli_text, ecoli_text).unwrap().unwrap();
+        assert_eq!(plan.name, "DL-E.coli-CFU-ISO 16649-2-2001-15112026.pdf");
+
+        let salmonella_text = "\
+TENTAMUS VIETNAM LLC   TESTING RECORD   TM/MB/01.15/F02
+Ngày: 01/12/2026       ĐỊNH TÍNH SALMONELLA
+                       ISO 6579-1:2017
+Ngày thẩm tra: 06/12/2026";
+        let plan = pdf(&settings, salmonella_text, salmonella_text)
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.name, "DT-Salmonella-ISO 6579-1-2017-01122026.pdf");
+
+        let footer_only_date = "\
+TENTAMUS VIETNAM LLC   TESTING RECORD   TM/MB/01.11/F02
+ĐỊNH LƯỢNG COLIFOM (MPN)
+ISO 4831:2006
+Ngày thẩm tra: 05.12.26
+Ngày ban hành: 03/01/2022";
+        let plan = pdf(&settings, footer_only_date, footer_only_date)
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.fields.date, "");
+        assert_eq!(plan.name, "");
+        assert!(plan.warning.contains("ngày góc trên trái"));
+
+        let mut no_codes_tpl = settings.templates[2].clone();
+        no_codes_tpl.id = "custom_micro_valid".into();
+        assert!(validate(&json!({"schemaVersion":1,"templates":[no_codes_tpl]})).is_ok());
+
+        let mut bad_token = settings.templates[2].clone();
+        bad_token.filename_template = "{mode}-{unknown}.pdf".into();
+        assert!(validate(&json!({"schemaVersion":1,"templates":[bad_token]})).is_err());
+
+        let saureus_text = "\
+ĐỊNH LƯỢNG Staphylococcus aureus (MPN)
+TM/MB/01.29/F01   FDA/BAM Chapter 12:2016   TENTAMUS VIETNAM LLC
+Ngày kiểm: 28/11/2026
+26-084156   26-084157   01010   MPN/g
+Ngày chuẩn bị môi trường: 27/11/26
+Thời gian ủ mẫu (Ngày/giờ): 16h, 28/11/26
+Thời gian đọc kết quả (Ngày/giờ): 15h, 30/11/26
+Ngày: 30/11/2026
+Người thẩm tra: Lê Thùy Quyên
+Ngày ban hành: 01/10/2025   Lần ban hành: 04";
+        let plan = pdf(&settings, saureus_text, saureus_text).unwrap().unwrap();
+        assert_eq!(
+            plan.name,
+            "DL-S.aureus-MPN-FDA-BAM Chapter 12-2016-28112026.pdf"
+        );
+        assert_eq!(plan.fields.mode, "DL");
+        assert_eq!(plan.fields.analyte, "S.aureus");
+        assert_eq!(plan.fields.unit, "MPN");
+        assert_eq!(plan.fields.method, "FDA-BAM Chapter 12-2016");
+        assert_eq!(plan.fields.date, "28112026");
+        assert_eq!(plan.fields.form_code, "TM-MB-01.29-F01");
+
+        let saureus_fallback = "\
+ĐỊNH LƯỢNG Staphylococcus aureus (MPN)
+TM/MB/01.29/F01   FDA/BAM Chapter 12:2016
+Ngày chuẩn bị môi trường: 27/11/26
+Thời gian ủ mẫu (Ngày/giờ): 16h, 28/11/26
+Thời gian đọc kết quả (Ngày/giờ): 15h, 30/11/26
+Ngày: 30/11/2026
+Người thẩm tra: Lê Thùy Quyên
+Ngày ban hành: 01/10/2025";
+        let plan = pdf(&settings, saureus_fallback, saureus_fallback)
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.fields.date, "28112026");
     }
 }
