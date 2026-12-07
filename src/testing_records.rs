@@ -404,6 +404,158 @@ pub(crate) fn disambiguate_batch_names(items: &mut [Value]) {
         };
     }
 }
+fn build_micro_plan_from_text(
+    templates: &crate::record_templates::Settings,
+    raw_text: &str,
+    table_text: &str,
+) -> Result<Option<crate::record_templates::Plan>> {
+    let mut plan = crate::record_templates::pdf(templates, raw_text, table_text)?;
+    if plan.is_none() {
+        if let Some(fallback_tpl) = templates.templates.first() {
+            if let Some(pdf_cfg) = &fallback_tpl.pdf {
+                let fields = crate::record_templates::extract_pdf_fields(raw_text, pdf_cfg);
+                let codes_found = crate::record_templates::extract_codes(
+                    raw_text,
+                    &fallback_tpl.code_pattern,
+                    fallback_tpl.uppercase_codes,
+                )?;
+                let name = crate::record_templates::filename_with_fields(
+                    fallback_tpl,
+                    &codes_found,
+                    &[],
+                    &fields,
+                );
+                plan = Some(crate::record_templates::Plan {
+                    codes: codes_found,
+                    elements: vec![],
+                    fields,
+                    range: String::new(),
+                    name: name.as_ref().cloned().unwrap_or_default(),
+                    warning: name.err().map(|e| e.to_string()).unwrap_or_default(),
+                    template: fallback_tpl.clone(),
+                });
+            }
+        }
+    }
+    Ok(plan)
+}
+
+fn process_rename_file(
+    path: &std::path::Path,
+    body: &Value,
+    effective_templates: &crate::record_templates::Settings,
+    micro_only: bool,
+    token: &crate::scan_task::Cancellation,
+) -> Result<Value> {
+    ensure!(!token.is_cancelled(), "Đã hủy đọc PDF");
+    ensure!(
+        path.extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("pdf")),
+        "Chọn file PDF"
+    );
+    if micro_only {
+        let raw_text = native_pdf::text_pages_cancelled(path, Some(1), token)
+            .map_err(anyhow::Error::msg)?
+            .join("\n");
+        let is_scanned = raw_text.trim().is_empty();
+        let ai_cfg = crate::document_ai::load();
+        let use_gemini =
+            crate::document_ai::enabled(body, &ai_cfg.record_pdf).unwrap_or(false);
+
+        if is_scanned && use_gemini {
+            let mut item = effective_templates
+                .templates
+                .first()
+                .map(|tpl| {
+                    let seed = crate::record_templates::Plan {
+                        codes: vec![],
+                        elements: vec![],
+                        fields: crate::record_templates::ExtractedFields::default(),
+                        range: String::new(),
+                        name: String::new(),
+                        warning: String::new(),
+                        template: tpl.clone(),
+                    };
+                    crate::record_templates::metadata(&seed)
+                })
+                .unwrap_or_else(|| {
+                    json!({
+                        "name": "",
+                        "codes": [],
+                        "elements": [],
+                        "kind": "custom",
+                        "templateReady": false,
+                        "extractFields": true
+                    })
+                });
+            item["path"] = json!(path);
+            item["oldName"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
+            item["nameSource"] = json!("local");
+            item["scanned"] = json!(true);
+            crate::record_intelligence::pdf_name(body, path, "", &mut item, token)?;
+            if item["nameSource"] != "gemini"
+                || item["name"]
+                    .as_str()
+                    .is_none_or(|s| s.trim().is_empty())
+            {
+                let ocr = crate::record_intelligence::ocr_text(path, 1, token)?;
+                if let Some(plan) = build_micro_plan_from_text(effective_templates, &ocr, &ocr)? {
+                    let meta = crate::record_templates::metadata(&plan);
+                    item["name"] = meta["name"].clone();
+                    item["codes"] = meta["codes"].clone();
+                    item["fields"] = meta["fields"].clone();
+                    item["warning"] = meta["warning"].clone();
+                    item["templateId"] = meta["templateId"].clone();
+                    item["templateName"] = meta["templateName"].clone();
+                    item["templateReady"] = meta["templateReady"].clone();
+                }
+            }
+            return Ok(item);
+        }
+
+        let effective_text = if is_scanned {
+            crate::record_intelligence::ocr_text(path, 1, token)?
+        } else {
+            raw_text
+        };
+        let plan = build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
+        let mut item = plan
+            .as_ref()
+            .map(crate::record_templates::metadata)
+            .unwrap_or_else(|| {
+                json!({"name":null,"codes":codes(&effective_text),"elements":[],"kind":"custom","templateReady":false,"codePattern":crate::record_templates::CODE_PATTERN,"uppercaseCodes":true,"warning":"Chưa nhận diện được mẫu hồ sơ; có thể dùng Gemini hoặc nhập tên."})
+            });
+        item["path"] = json!(path);
+        item["oldName"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
+        item["nameSource"] = json!("local");
+        item["scanned"] = json!(is_scanned);
+        crate::record_intelligence::pdf_name(body, path, &effective_text, &mut item, token)?;
+        return Ok(item);
+    }
+
+    let text = native_pdf::table_lines(path, token).map_err(anyhow::Error::msg)?;
+    let mut raw_text = native_pdf::text_pages_cancelled(path, Some(20), token)
+        .map_err(anyhow::Error::msg)?
+        .join("\n");
+    let is_scanned = raw_text.trim().is_empty();
+    if is_scanned {
+        raw_text = crate::record_intelligence::ocr_text(path, 3, token)?;
+    }
+    let plan = crate::record_templates::pdf(effective_templates, &raw_text, &text)?;
+    let mut item = plan
+        .as_ref()
+        .map(crate::record_templates::metadata)
+        .unwrap_or_else(|| {
+            json!({"name":null,"codes":codes(&raw_text),"elements":[],"kind":"custom","templateReady":false,"codePattern":crate::record_templates::CODE_PATTERN,"uppercaseCodes":true,"warning":"Chưa nhận diện được mẫu hồ sơ; có thể dùng Gemini hoặc nhập tên."})
+        });
+    item["path"] = json!(path);
+    item["oldName"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
+    item["nameSource"] = json!("local");
+    item["scanned"] = json!(is_scanned);
+    crate::record_intelligence::pdf_name(body, path, &raw_text, &mut item, token)?;
+    Ok(item)
+}
+
 fn run(body: &Value, job: &Job) -> Result<Value> {
     if body["operation"] == "inspect" {
         return crate::record_intelligence::inspect(body, &job.token);
@@ -452,62 +604,88 @@ fn run(body: &Value, job: &Job) -> Result<Value> {
         } else {
             anyhow::bail!("Chọn PDF hoặc thư mục cần xử lý");
         };
-        let mut items = vec![];
-        for (i, path) in path_list.iter().enumerate() {
-            ensure!(!job.token.is_cancelled(), "Đã hủy đọc PDF");
-            ensure!(
-                path.extension()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("pdf")),
-                "Chọn file PDF"
-            );
-            let text = native_pdf::table_lines(path, &job.token).map_err(anyhow::Error::msg)?;
-            let mut raw_text = native_pdf::text_pages_cancelled(path, Some(20), &job.token)
-                .map_err(anyhow::Error::msg)?
-                .join("\n");
-            let is_scanned = raw_text.trim().is_empty();
-            if is_scanned {
-                raw_text = crate::record_intelligence::ocr_text(path, 3, &job.token)?;
-            }
-            let mut plan = crate::record_templates::pdf(&effective_templates, &raw_text, &text)?;
-            if micro_only && plan.is_none() {
-                if let Some(fallback_tpl) = effective_templates.templates.first() {
-                    if let Some(pdf_cfg) = &fallback_tpl.pdf {
-                        let fields = crate::record_templates::extract_pdf_fields(&raw_text, pdf_cfg);
-                        let codes_found = crate::record_templates::extract_codes(
-                            &raw_text,
-                            &fallback_tpl.code_pattern,
-                            fallback_tpl.uppercase_codes,
-                        )?;
-                        let name = crate::record_templates::filename_with_fields(
-                            fallback_tpl,
-                            &codes_found,
-                            &[],
-                            &fields,
-                        );
-                        plan = Some(crate::record_templates::Plan {
-                            codes: codes_found,
-                            elements: vec![],
-                            fields,
-                            range: String::new(),
-                            name: name.as_ref().cloned().unwrap_or_default(),
-                            warning: name.err().map(|e| e.to_string()).unwrap_or_default(),
-                            template: fallback_tpl.clone(),
-                        });
-                    }
+
+        let total = path_list.len();
+        let mut items = if micro_only && total > 1 {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            let next_idx = AtomicUsize::new(0);
+            let done_count = AtomicUsize::new(0);
+            let slots: parking_lot::Mutex<Vec<Option<Value>>> =
+                parking_lot::Mutex::new(vec![None; total]);
+            let first_err: parking_lot::Mutex<Option<anyhow::Error>> =
+                parking_lot::Mutex::new(None);
+            let workers = total.min(3);
+
+            std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    scope.spawn(|| loop {
+                        if job.token.is_cancelled() || first_err.lock().is_some() {
+                            break;
+                        }
+                        let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                        if idx >= total {
+                            break;
+                        }
+                        match process_rename_file(
+                            &path_list[idx],
+                            body,
+                            &effective_templates,
+                            true,
+                            &job.token,
+                        ) {
+                            Ok(item) => {
+                                {
+                                    let mut guard = slots.lock();
+                                    guard[idx] = Some(item.clone());
+                                }
+                                let done = done_count.fetch_add(1, Ordering::AcqRel) + 1;
+                                job.event(json!({"kind":"append","items":[item]}));
+                                job.progress(json!({
+                                    "completed": done,
+                                    "total": total,
+                                    "label": format!("Đang đọc phiếu Vi sinh ({done}/{total})…")
+                                }));
+                            }
+                            Err(err) => {
+                                let mut guard = first_err.lock();
+                                if guard.is_none() {
+                                    *guard = Some(err);
+                                }
+                                break;
+                            }
+                        }
+                    });
                 }
+            });
+
+            if let Some(err) = first_err.into_inner() {
+                return Err(err);
             }
-            let mut item=plan.as_ref().map(crate::record_templates::metadata).unwrap_or_else(||json!({"name":null,"codes":codes(&raw_text),"elements":[],"kind":"custom","templateReady":false,"codePattern":crate::record_templates::CODE_PATTERN,"uppercaseCodes":true,"warning":"Chưa nhận diện được mẫu hồ sơ; có thể dùng Gemini hoặc nhập tên."}));
-            item["path"] = json!(path);
-            item["oldName"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
-            item["nameSource"] = json!("local");
-            item["scanned"] = json!(is_scanned);
-            crate::record_intelligence::pdf_name(body, path, &raw_text, &mut item, &job.token)?;
-            items.push(item.clone());
-            job.event(json!({"kind":"append","items":[item]}));
-            job.progress(
-                json!({"completed":i+1,"total":path_list.len(),"label":"Đang đọc biên bản PDF"}),
-            );
-        }
+            slots.into_inner().into_iter().flatten().collect::<Vec<_>>()
+        } else {
+            let mut seq = Vec::with_capacity(total);
+            for (i, path) in path_list.iter().enumerate() {
+                let item = process_rename_file(
+                    path,
+                    body,
+                    &effective_templates,
+                    micro_only,
+                    &job.token,
+                )?;
+                seq.push(item.clone());
+                job.event(json!({"kind":"append","items":[item]}));
+                job.progress(json!({
+                    "completed": i + 1,
+                    "total": total,
+                    "label": if micro_only {
+                        format!("Đang đọc phiếu Vi sinh ({}/{})…", i + 1, total)
+                    } else {
+                        "Đang đọc biên bản PDF".into()
+                    }
+                }));
+            }
+            seq
+        };
         disambiguate_batch_names(&mut items);
         return Ok(json!({"ok":true,"items":items}));
     }

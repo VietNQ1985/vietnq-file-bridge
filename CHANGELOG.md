@@ -6,6 +6,17 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.7] — 2026-12-07
+
+### ⚡ Tăng tốc đọc PDF Vi sinh lên 5–10 lần & hiển thị tức thì từng file
+- **Tắt thinking delay trên trích xuất JSON Vi sinh (`structured_fast`, `src/ocr_provider.rs`, `src/record_intelligence.rs`):** Đặt `thinkingBudget: 0` và `maxOutputTokens: 512` cho yêu cầu tách 6 trường Vi sinh (tự động thử lại nếu model không hỗ trợ tham số này) và chỉ render **trang 1** thay vì tối đa 3 trang; giúp mỗi phiếu giảm từ ~15–30s xuống còn **1–3s**.
+- **Nhớ model đang chạy ổn theo API key (`LAST_GOOD_MODELS` + 10s fallback timeout, `src/ocr_provider.rs`):** Khi đã tìm ra model Gemini khỏe, các file kế tiếp ưu tiên dùng ngay model đó thay vì lặp lại chuỗi thử `503`/timeout trên từng file; đồng thời tăng đồng thời tối đa lên 3 luồng.
+- **Bỏ bước OCR Tesseract thừa trước khi gọi Gemini (`src/testing_records.rs`):** Với phiếu scan Vi sinh đang bật Gemini, app gửi thẳng ảnh trang 1 lên Gemini Vision mà không ép chạy OCR Tesseract 3 trang trước đó (chỉ chạy OCR trang 1 làm dự phòng khi offline hoặc Gemini lỗi).
+- **Xử lý song song 3 luồng & cache theo SHA-256 (`src/testing_records.rs`, `src/record_intelligence.rs`):** Quét nhiều file/thư mục Vi sinh chạy song song tối đa 3 luồng, lưu cache kết quả Vision trong phiên (bấm *Đọc lại file này* sẽ bỏ qua cache).
+- **Hiển thị cuốn chiếu từng file (`assets/micro_records.js`):** Đọc xong phiếu nào hiện lên danh sách và xem trước ngay phiếu đó trong lúc các phiếu sau vẫn đang xử lý.
+
+---
+
 ## [v4.20.6] — 2026-12-07
 
 ### 🔧 Sửa lỗi Gemini Vision fallback & hoàn thiện nhận diện `FDA/BAM`, `Ngày kiểm` Vi sinh

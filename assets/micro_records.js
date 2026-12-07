@@ -326,7 +326,20 @@
 
   async function runMicroScan(payload, label) {
     await globalThis.TentamusPreferences?.ready;
-    let first = null;
+    let first = null, added = 0;
+    const upsertStreamed = item => {
+      if (!item?.path) return;
+      const existing = rows.find(r => key(r.path) === key(item.path));
+      if (existing) {
+        Object.assign(existing, item, { checked: existing.saved ? false : validName(item.name) });
+        return existing;
+      }
+      const row = { ...item, uid: crypto.randomUUID(), pdf: true, checked: validName(item.name) };
+      rows.push(row);
+      first ??= row.uid;
+      added++;
+      return row;
+    };
     await work('load', async token => {
       message(label);
       const result = await scanner.run({
@@ -334,25 +347,43 @@
         microOnly: true,
         useGemini: el('microUseGemini').checked,
         ...payload
-      }, () => {});
+      }, page => {
+        if (token !== generation || !page) return;
+        if (page.progress?.label) message(page.progress.label);
+        let changed = false;
+        for (const ev of page.events || []) {
+          if (ev.kind === 'append') {
+            for (const item of ev.items || []) {
+              const beforeLen = rows.length;
+              const row = upsertStreamed(item);
+              if (row && rows.length > beforeLen) changed = true;
+            }
+          }
+        }
+        if (changed) {
+          renderList();
+          if (!activeId && first) {
+            activeId = first;
+            previewPage = 0;
+            renderEditor();
+            preview();
+          }
+        }
+      });
       if (token !== generation || !result) return;
       if (!result.ok) throw Error(result.error || 'Chưa đọc được file PDF Vi sinh.');
-      let added = 0;
       for (const item of result.items || []) {
-        if (rows.some(r => key(r.path) === key(item.path))) continue;
-        const row = { ...item, uid: crypto.randomUUID(), pdf: true, checked: validName(item.name) };
-        rows.push(row);
-        first ??= row.uid;
-        added++;
+        upsertStreamed(item);
       }
       renderList();
+      if (activeId) renderEditor();
       if (!added) {
         message('Các file PDF đã có trong danh sách.');
       } else {
         message(`Đã đọc ${added} PDF Vi sinh. Kiểm tra ngày & tên file trước khi bấm Đổi tên.`);
       }
     });
-    if (first && !operation) await select(first);
+    if (first && !activeId && !operation) await select(first);
   }
 
   async function addPdf(paths) {
@@ -468,6 +499,7 @@
         operation: 'rename',
         files: [r.path],
         microOnly: true,
+        forceRefresh: true,
         useGemini: el('microUseGemini').checked
       }, () => {});
       if (token !== generation || !d) return;

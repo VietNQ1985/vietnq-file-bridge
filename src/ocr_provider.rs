@@ -15,7 +15,7 @@ use std::{
 };
 
 const ENDPOINT: &str = "https://generativelanguage.googleapis.com/v1beta/models";
-const MAX_ACTIVE: usize = 2;
+const MAX_ACTIVE: usize = 3;
 static SLOTS: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
 fn slots() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
     SLOTS.get_or_init(Default::default)
@@ -23,6 +23,10 @@ fn slots() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
 static BREAKERS: OnceLock<Mutex<HashMap<String, (Instant, Failure)>>> = OnceLock::new();
 fn breakers() -> &'static Mutex<HashMap<String, (Instant, Failure)>> {
     BREAKERS.get_or_init(Default::default)
+}
+static LAST_GOOD_MODELS: OnceLock<Mutex<HashMap<String, (Instant, String)>>> = OnceLock::new();
+fn last_good_models() -> &'static Mutex<HashMap<String, (Instant, String)>> {
+    LAST_GOOD_MODELS.get_or_init(Default::default)
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -117,6 +121,44 @@ impl GeminiOcr {
             Sha256::digest(format!("{}|{}", self.key, model).as_bytes())
         )
     }
+    fn key_signature(&self) -> String {
+        format!("{:x}", Sha256::digest(self.key.as_bytes()))
+    }
+    fn remember_good_model(&self, model: &str) {
+        if model.trim().is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        let mut map = last_good_models().lock();
+        map.retain(|_, (until, _)| *until > now);
+        if map.len() >= 16 {
+            if let Some(oldest) = map
+                .iter()
+                .min_by_key(|(_, (until, _))| *until)
+                .map(|(k, _)| k.clone())
+            {
+                map.remove(&oldest);
+            }
+        }
+        map.insert(
+            self.key_signature(),
+            (now + Duration::from_secs(600), model.to_owned()),
+        );
+    }
+    fn sticky_good_model(&self) -> Option<String> {
+        let now = Instant::now();
+        let m = {
+            let mut map = last_good_models().lock();
+            map.retain(|_, (until, _)| *until > now);
+            map.get(&self.key_signature()).map(|(_, m)| m.clone())
+        }?;
+        if self.model_in_cooldown(&m).is_some()
+            || (self.endpoint == ENDPOINT && crate::gemini::is_model_unavailable(&m))
+        {
+            return None;
+        }
+        Some(m)
+    }
     fn model_in_cooldown(&self, model: &str) -> Option<(Instant, Failure)> {
         let now = Instant::now();
         let mut map = breakers().lock();
@@ -173,7 +215,9 @@ impl GeminiOcr {
         Ok(())
     }
     fn remember_failure_for(&self, model: &str, failure: &Failure) {
-        if ["cancelled", "missing_key", "busy"].contains(&failure.code) {
+        if ["cancelled", "missing_key", "busy"].contains(&failure.code)
+            || failure.status == Some(400)
+        {
             return;
         }
         let seconds = if matches!(failure.status, Some(401 | 403)) {
@@ -223,15 +267,19 @@ impl GeminiOcr {
         };
         check()?;
         let mut model = if self.model.is_empty() || self.model.eq_ignore_ascii_case("auto") {
-            match crate::gemini::fetch_models(&self.key, false) {
-                Ok((_, rec)) if !rec.is_empty() => rec,
-                _ if !self.fallback_models.is_empty() => self.fallback_models[0].clone(),
-                _ if self.endpoint == ENDPOINT => crate::gemini::FALLBACK_MODELS[0].to_string(),
-                _ => {
-                    return Err(Failure::new(
-                        "model_discovery_failed",
-                        "Không lấy được danh sách model Gemini.",
-                    ));
+            if let Some(sticky) = self.sticky_good_model() {
+                sticky
+            } else {
+                match crate::gemini::fetch_models(&self.key, false) {
+                    Ok((_, rec)) if !rec.is_empty() => rec,
+                    _ if !self.fallback_models.is_empty() => self.fallback_models[0].clone(),
+                    _ if self.endpoint == ENDPOINT => crate::gemini::FALLBACK_MODELS[0].to_string(),
+                    _ => {
+                        return Err(Failure::new(
+                            "model_discovery_failed",
+                            "Không lấy được danh sách model Gemini.",
+                        ));
+                    }
                 }
             }
         } else {
@@ -250,7 +298,10 @@ impl GeminiOcr {
 
         let mut tried: HashSet<String> = HashSet::new();
         if self.model_in_cooldown(&model).is_some() {
-            if let Some(alt) = self.candidate_models(&model, &tried).into_iter().next() {
+            if let Some(sticky) = self.sticky_good_model().filter(|s| s != &model) {
+                tried.insert(model.clone());
+                model = sticky;
+            } else if let Some(alt) = self.candidate_models(&model, &tried).into_iter().next() {
                 tried.insert(model.clone());
                 model = alt;
             }
@@ -273,7 +324,7 @@ impl GeminiOcr {
             let attempt_timeout = if self.candidate_models(&model, &tried).is_empty() {
                 remaining
             } else {
-                remaining.min(Duration::from_secs(15))
+                remaining.min(Duration::from_secs(10))
             };
             let response = ureq::post(&format!(
                 "{}/{}:generateContent",
@@ -316,7 +367,10 @@ impl GeminiOcr {
             };
             check()?;
             match result {
-                Ok(value) => return Ok(value),
+                Ok(value) => {
+                    self.remember_good_model(&value.1);
+                    return Ok(value);
+                }
                 Err(error) => {
                     let can_fallback = error.status == Some(404) || error.retryable();
                     if can_fallback {
@@ -385,6 +439,43 @@ impl GeminiOcr {
             ));
         }
         self.request_json(payload, token)
+    }
+    pub fn structured_fast(
+        &self,
+        system: &str,
+        parts: Value,
+        schema: Value,
+        token: &Cancellation,
+    ) -> Result<(Value, String), Failure> {
+        let mut payload = json!({
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {
+                "temperature": 0,
+                "maxOutputTokens": 512,
+                "responseMimeType": "application/json",
+                "responseSchema": schema,
+                "thinkingConfig": {"thinkingBudget": 0}
+            }
+        });
+        if serde_json::to_vec(&payload).map_or(true, |v| v.len() > 18 * 1024 * 1024) {
+            return Err(Failure::new(
+                "input_too_large",
+                "Nội dung Gemini quá lớn; dùng bộ đọc trên máy.",
+            ));
+        }
+        match self.request_json(payload.clone(), token) {
+            Err(ref err) if err.status == Some(400) => {
+                if let Some(cfg) = payload
+                    .get_mut("generationConfig")
+                    .and_then(Value::as_object_mut)
+                {
+                    cfg.remove("thinkingConfig");
+                }
+                self.request_json(payload, token)
+            }
+            other => other,
+        }
     }
     fn request_json(
         &self,
@@ -821,5 +912,77 @@ mod tests {
 
         let paths = server.join().unwrap();
         assert_eq!(paths.len(), 3);
+    }
+    #[test]
+    fn structured_fast_uses_zero_thinking_budget_and_retries_without_it_on_400() {
+        use std::{
+            io::{Read, Write},
+            net::TcpListener,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}/models", listener.local_addr().unwrap());
+        let key = format!("synthetic-fast-{}", uuid::Uuid::new_v4());
+        let ok_resp = json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\"ok\":true}"}]}}]}).to_string();
+        let server = std::thread::spawn(move || {
+            let mut bodies = Vec::new();
+            for (status, body) in [(400u16, "{}".to_string()), (200u16, ok_resp)] {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut bytes = Vec::new();
+                let mut buf = [0u8; 4096];
+                let end_hdr = loop {
+                    let count = socket.read(&mut buf).unwrap();
+                    assert!(count > 0);
+                    bytes.extend_from_slice(&buf[..count]);
+                    if let Some(end) = bytes.windows(4).position(|v| v == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&bytes[..end]);
+                        let length = headers
+                            .lines()
+                            .find_map(|line| {
+                                line.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .and_then(|v| v.trim().parse::<usize>().ok())
+                            })
+                            .unwrap();
+                        if bytes.len() >= end + 4 + length {
+                            break (end + 4, length);
+                        }
+                    }
+                };
+                let body_str = String::from_utf8_lossy(&bytes[end_hdr.0..end_hdr.0 + end_hdr.1]).into_owned();
+                bodies.push(body_str);
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 {status} Test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+            bodies
+        });
+
+        let client = GeminiOcr {
+            key,
+            model: "model-fast".into(),
+            fallback_models: vec![],
+            timeout: Duration::from_secs(4),
+            endpoint,
+            report_prompt: crate::document_ai::REPORT_PROMPT.into(),
+        };
+        let (val, used_model) = client
+            .structured_fast(
+                "sys",
+                json!([{"text":"hi"}]),
+                json!({"type":"OBJECT","properties":{"ok":{"type":"BOOLEAN"}},"required":["ok"]}),
+                &Cancellation::default(),
+            )
+            .unwrap();
+        assert_eq!(val["ok"], true);
+        assert_eq!(used_model, "model-fast");
+        let sent = server.join().unwrap();
+        let b1: Value = serde_json::from_str(&sent[0]).unwrap();
+        assert_eq!(b1["generationConfig"]["thinkingConfig"]["thinkingBudget"], 0);
+        assert_eq!(b1["generationConfig"]["maxOutputTokens"], 512);
+        let b2: Value = serde_json::from_str(&sent[1]).unwrap();
+        assert!(b2["generationConfig"].get("thinkingConfig").is_none());
     }
 }
