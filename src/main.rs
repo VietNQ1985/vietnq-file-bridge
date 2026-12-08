@@ -14,6 +14,7 @@ mod local_ocr;
 mod handwritten_date;
 mod micro_repair;
 mod document_ocr;
+mod checkbox_ocr;
 mod pdf_sign;
 mod pdf_tools;
 mod pdf_renamer;

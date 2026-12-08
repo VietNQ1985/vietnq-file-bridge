@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.12] — 2026-12-08 (bản thử nghiệm OCR STA)
+
+- Đọc lại các dòng thông tin phụ ở độ phân giải gốc bằng RapidOCR trước khi dùng Gemini; dùng lại mô hình đã đóng gói, không thêm mô hình mới.
+- Bổ sung lề ảnh đủ bao toàn bộ dòng chữ và ảnh chi tiết cho mã chủng viết tay; Gemini chỉ bổ sung phần chưa chắc, không chép lại vùng đã hoàn tất.
+- Đọc khung và mực trong ô tick ngay trên máy, gắn với mã thiết bị đã được OCR ở hai tỷ lệ. Giữ trạng thái tick đã kiểm chứng khi nhận bản chép từ Gemini; thử trên STA có 008/043/040 được chọn, 009/069/067 để trống.
+- Không giữ vĩnh viễn cache “chưa rõ” của vùng phụ; cho đọc lại sau thời gian chờ ngắn và giữ phần đã đọc được nếu mạng lỗi. Bản chép còn vùng chưa rõ không được lưu thành cache hoàn chỉnh.
+- Hai vùng thông tin phụ của STA đã đọc lại bằng OCR tại máy rồi Gemini; kiểm tra không còn dấu chưa rõ, giữ nguyên kết quả mẫu.
+
 ## [v4.20.11] — 2026-12-08 (bản thử nghiệm OCR)
 
 - Nhúng RapidOCR và mô hình đọc chữ số ngày viết tay vào phần mềm; không cần Python hoặc Ollama trên máy người dùng. Tab Vi sinh ưu tiên đọc tại máy và chỉ nhờ Gemini bổ sung trường còn thiếu/chưa chắc khi bật tùy chọn.

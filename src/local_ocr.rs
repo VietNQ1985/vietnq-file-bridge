@@ -6,6 +6,7 @@ use std::{collections::HashMap, sync::OnceLock};
 static PAGES: OnceLock<Mutex<HashMap<String, LocalPage>>> = OnceLock::new();
 
 static ENGINE: OnceLock<Mutex<Option<RapidOcr>>> = OnceLock::new();
+static LINE_ENGINE: OnceLock<Mutex<Option<RapidOcr>>> = OnceLock::new();
 
 #[derive(Clone)]
 pub struct LocalPage {
@@ -19,9 +20,26 @@ pub(crate) fn recognize(
     image: &image::RgbImage,
     token: &Cancellation,
 ) -> Result<rapidocr_core::types::OcrOutput, String> {
+    recognize_with(image, token, true)
+}
+
+/// Re-read an already located line at its original resolution, without
+/// shrinking the entire page through the text detector a second time.
+pub(crate) fn recognize_line(
+    image: &image::RgbImage,
+    token: &Cancellation,
+) -> Result<rapidocr_core::types::OcrOutput, String> {
+    recognize_with(image, token, false)
+}
+
+fn recognize_with(
+    image: &image::RgbImage,
+    token: &Cancellation,
+    detect: bool,
+) -> Result<rapidocr_core::types::OcrOutput, String> {
     token.check()?;
     let root = native_pdf::resources().join("local-ocr");
-    let engine = ENGINE.get_or_init(Default::default);
+    let engine = if detect { &ENGINE } else { &LINE_ENGINE }.get_or_init(Default::default);
     let mut guard = loop {
         token.check()?;
         if let Some(guard) = engine.try_lock() {
@@ -34,6 +52,8 @@ pub(crate) fn recognize(
             OcrRuntime::load_from(root.join("onnxruntime.dll")).map_err(|e| e.to_string())?;
         let mut cfg = PPOCRV5_EN_MOBILE.config(&root);
         cfg.pipeline.use_cls = false;
+        cfg.pipeline.use_det = detect;
+        cfg.rec.as_mut().unwrap().return_tokens = !detect;
         cfg.rec.as_mut().unwrap().dict_path = root.join("en-dict.txt");
         cfg.inference.intra_threads = 4;
         cfg.inference.inter_threads = 1;

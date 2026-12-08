@@ -137,7 +137,7 @@ pub fn get_ocr_cache_path(actual_path: &Path) -> Option<PathBuf> {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let sig = format!(
-        "ocr-v3-regions|{}|{}|{}",
+        "ocr-v4-local-lines|{}|{}|{}",
         actual_path.to_string_lossy().to_lowercase(),
         meta.len(),
         mtime
@@ -199,7 +199,7 @@ fn offline_snapshot(requested: &str) -> Option<(String,String,String)> {
 }
 
 fn cache_text(requested: &str, actual: &Path, text: &str) {
-    if !crate::document_ocr::review_pages(text).is_empty() { return; }
+    if crate::document_ocr::has_unresolved(text) { return; }
     if let Some(path)=get_ocr_cache_path(actual) {
         if crate::storage::atomic_write(&path,text.as_bytes()).is_ok() { remember_snapshot(requested,actual,&path); }
     }
@@ -727,7 +727,7 @@ pub fn ensure_binary_cached(
         output.text=document_input::nonempty_text(&output.text)?;
         if let Some(cp)=&cache_path {
             crate::document_ocr::save_metadata(cp,&output);
-            if output.report.review_pages.is_empty() {
+            if output.report.unresolved == 0 {
                 let _=crate::storage::atomic_write(cp,output.text.as_bytes());
             } else { let _=fs::remove_file(cp); }
         }

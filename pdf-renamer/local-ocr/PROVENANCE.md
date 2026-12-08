@@ -15,6 +15,9 @@ The Records & Results tab reuses the same RapidOCR runtime and weights, without 
 Partial transcriptions carry explicit unresolved-region markers. Numerical evidence is never calculated from plate counts. Arito proposals with missing source codes, evidence, valid page numbers, dropped comparison signs or unresolved result pages require manual selection. These guards do not constitute an accuracy guarantee; ambiguous writing still needs review against the source.
 
 ## Sources
+
+Auxiliary-region refinement reuses the English recognizer without the detector to read original-resolution line crops. Checkbox states are determined from a nearby printed rectangular frame and its interior ink, with two-scale agreement on the asset label; faint or ambiguous marks are left unresolved. Verified local states constrain the Gemini transcript. Small handwriting detail images are supplied only after local recognition remains uncertain. No additional model weights or user-document training are used.
+
 - https://github.com/RapidAI/RapidOCR
 - https://github.com/PaddlePaddle/PaddleOCR
 - https://github.com/microsoft/onnxruntime
