@@ -35,3 +35,5 @@ Move-Item -LiteralPath $package -Destination $app
 # Both paths above are children of the checked repository target/native directory.
 Remove-Item -LiteralPath $stage -Recurse -Force
 Write-Output "Native PDF/OCR resources: $app"
+
+& (Join-Path $PSScriptRoot "prepare_local_ocr.ps1")

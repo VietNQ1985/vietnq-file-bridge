@@ -117,7 +117,7 @@ struct FieldsSuggestion {
     form_code: String,
     uncertain: bool,
 }
-fn encode_page_image_sized(png: &[u8], max_dim: u32) -> Value {
+pub(crate) fn encode_page_image_sized(png: &[u8], max_dim: u32) -> Value {
     if let Some((bytes, mime)) = crate::ocr_opt::optimize_image_for_ocr(png, max_dim, true) {
         json!({"inlineData":{"mimeType":mime,"data":STANDARD.encode(bytes)}})
     } else {
@@ -532,6 +532,12 @@ fn apply_structured_fields(
         date,
         form_code,
     };
+    let name = filename_for_fields(item,&fields)?;
+    item["fields"] = json!(fields);
+    item["templateReady"] = json!(true);
+    Ok(name)
+}
+pub(crate) fn filename_for_fields(item: &Value, fields: &crate::record_templates::ExtractedFields) -> Result<String> {
     let codes: Vec<String> = item["codes"]
         .as_array()
         .into_iter()
@@ -567,10 +573,7 @@ fn apply_structured_fields(
         excel: None,
         pdf: None,
     };
-    let name = crate::record_templates::filename_with_fields(&tpl, &codes, &elements, &fields)?;
-    item["fields"] = json!(fields);
-    item["templateReady"] = json!(true);
-    Ok(name)
+    crate::record_templates::filename_with_fields(&tpl, &codes, &elements, fields)
 }
 pub fn pdf_name(
     body: &Value,

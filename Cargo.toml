@@ -1,6 +1,6 @@
 [package]
 name = "vietnq-file-bridge"
-version = "4.20.10"
+version = "4.20.11"
 edition = "2021"
 description = "Tentamus Lab Assistant - Rust WebView, PDF v13, RustyFiles, Chrome/Edge and Arito"
 
@@ -21,6 +21,8 @@ name = "tentamus-lab-assistant-setup"
 path = "src/setup_worker.rs"
 
 [dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-24", "load-dynamic"] }
+rapidocr-core = { version = "=0.3.1", default-features = false, features = ["load-dynamic"] }
 tiny_http = "0.12"
 ureq = { version = "2.12", features = ["json"] }
 serde = { version = "1", features = ["derive"] }

@@ -40,14 +40,12 @@
   }
 
   try {
-    const savedGemini = localStorage.getItem('tentamus_micro_use_gemini');
-    if (savedGemini !== null && el('microUseGemini')) el('microUseGemini').checked = savedGemini === 'true';
+    const saved = localStorage.getItem('tentamus_micro_gemini_fallback_v1');
+    if (saved !== null) el('microUseGemini').checked = saved === 'true';
   } catch (_) {}
-  if (el('microUseGemini')) {
-    el('microUseGemini').onchange = () => {
-      try { localStorage.setItem('tentamus_micro_use_gemini', String(el('microUseGemini').checked)); } catch (_) {}
-    };
-  }
+  el('microUseGemini').onchange = () => {
+    try { localStorage.setItem('tentamus_micro_gemini_fallback_v1', String(el('microUseGemini').checked)); } catch (_) {}
+  };
 
   async function api(path, body, timeout = 45000, allowPartial = false) {
     const response = await bridgeFetch(path, body === undefined ? {} : {
@@ -102,7 +100,10 @@
     const analyte = sanitizeSeg(f.analyte || '');
     const unit = sanitizeSeg(f.unit || '');
     const method = sanitizeSeg(f.method || '', true);
-    const date = sanitizeSeg(f.date || '');
+    const digits = String(f.date || '').replace(/[\s/.-]/g, '');
+    const d = Number(digits.slice(0, 2)), m = Number(digits.slice(2, 4)), y = Number(digits.slice(4));
+    const check = new Date(Date.UTC(y, m - 1, d));
+    const date = /^\d{8}$/.test(digits) && y >= 1900 && y <= 2199 && check.getUTCFullYear() === y && check.getUTCMonth() === m - 1 && check.getUTCDate() === d ? digits : '';
     const formCode = sanitizeSeg(f.formCode || '');
     if (tpl.includes('{mode}') && !mode) return '';
     if (tpl.includes('{analyte}') && !analyte) return '';
@@ -214,7 +215,7 @@
         : row.saved
           ? '✅ Đã đổi tên: ' + (row.name || '')
           : row.name
-            ? '→ ' + row.name
+            ? (row.requiresReview ? '⚠ Cần kiểm tra: ' : '→ ') + row.name
             : '⚠ Thiếu thông tin — bấm để điền';
       choose.title = row.path + (row.name ? '\n' + subText : '');
       choose.append(text('strong', row.oldName), text('small', subText));
@@ -246,8 +247,10 @@
   function updateReadInfo(row) {
     const srcLabel = row.nameSource === 'manual'
       ? 'Tên: chỉnh tay'
-      : row.nameSource === 'gemini'
-        ? 'Tên: Gemini Vision (' + (row.model || '') + ')'
+      : row.nameSource === 'local-gemini'
+        ? 'OCR trên máy + Gemini: ' + (row.geminiRepair?.fields || []).map(f => ({date:'ngày',analyte:'chỉ tiêu',method:'phương pháp',unit:'đơn vị',mode:'DL/DT',formCode:'mã phiếu'}[f] || f)).join(', ')
+      : row.nameSource === 'local-ocr'
+        ? 'OCR trong phần mềm' + (row.ocrInfo?.cacheHit ? ' · đã lưu kết quả' : '')
         : row.nameSource === 'local-fallback'
           ? 'Tên: OCR trên máy (dự phòng)'
           : 'Tên: mẫu ' + (row.templateName || 'Vi sinh');
@@ -282,6 +285,14 @@
     el('microFieldAnalyte').value = f.analyte || '';
     el('microFieldMethod').value = f.method || '';
     el('microFieldDate').value = f.date || '';
+    const dateImage = el('microDateImage');
+    if (typeof row.datePreview === 'string' && row.datePreview.startsWith('data:image/png;base64,')) {
+      dateImage.src = row.datePreview;
+      el('microDateReview').hidden = false;
+    } else {
+      dateImage.removeAttribute('src');
+      el('microDateReview').hidden = true;
+    }
     el('microName').value = row.name || '';
     syncMissingHighlights();
     updateReadInfo(row);
@@ -401,10 +412,10 @@
       if (!item?.path) return;
       const existing = rows.find(r => key(r.path) === key(item.path));
       if (existing) {
-        Object.assign(existing, item, { checked: existing.saved ? false : validName(item.name) });
+        Object.assign(existing, { requiresReview: false }, item, { checked: existing.saved ? false : validName(item.name) && !item.requiresReview });
         return existing;
       }
-      const row = { ...item, uid: crypto.randomUUID(), pdf: true, checked: validName(item.name) };
+      const row = { ...item, uid: crypto.randomUUID(), pdf: true, checked: validName(item.name) && !item.requiresReview };
       rows.push(row);
       first ??= row.uid;
       added++;
@@ -522,17 +533,18 @@
       date: el('microFieldDate').value.trim()
     };
     const rebuilt = buildNameFromFields(r);
+    r.name = rebuilt;
+    el('microName').value = rebuilt;
     if (rebuilt) {
-      r.name = rebuilt;
-      el('microName').value = rebuilt;
       r.warning = '';
       el('microWarning').hidden = true;
     }
+    r.requiresReview = false;
     r.nameSource = 'manual';
     r.fallbackReason = '';
     r.aiNote = '';
     r.saved = false;
-    r.checked = validName(r.name);
+    r.checked = validName(r.name) && !r.requiresReview;
     r.error = null;
     updateReadInfo(r);
     el('microPreviewTitle').textContent = r.name || r.oldName;
@@ -548,11 +560,12 @@
     const r = current();
     if (!r) return;
     r.name = el('microName').value.trim();
+    r.requiresReview = false;
     r.nameSource = 'manual';
     r.fallbackReason = '';
     r.aiNote = '';
     r.saved = false;
-    r.checked = validName(r.name);
+    r.checked = validName(r.name) && !r.requiresReview;
     r.error = null;
     updateReadInfo(r);
     el('microPreviewTitle').textContent = r.name || r.oldName;
@@ -575,12 +588,12 @@
       }, () => {});
       if (token !== generation || !d) return;
       if (!d.ok) throw Error(d.error || 'Chưa đọc được file.');
-      Object.assign(r, { model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, d.items[0]);
-      r.checked = validName(r.name);
+      Object.assign(r, { requiresReview: false, model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, d.items[0]);
+      r.checked = validName(r.name) && !r.requiresReview;
       reloaded = true;
       renderList();
       renderEditor();
-      message(r.aiNote || (r.fallbackReason ? 'Gemini chưa dùng được: ' + r.fallbackReason + ' · Giữ kết quả OCR trên máy.' : 'Đã đọc lại phiếu Vi sinh.'));
+      message(r.aiNote || 'Đã đọc lại phiếu Vi sinh. Gemini chỉ hỗ trợ phần OCR chưa rõ.');
     });
     if (reloaded) await preview();
   };
@@ -607,8 +620,8 @@
               for (const item of ev.items || []) {
                 const row = rows.find(r => key(r.path) === key(item.path));
                 if (row) {
-                  Object.assign(row, { model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, item);
-                  row.checked = validName(row.name);
+                  Object.assign(row, { requiresReview: false, model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, item);
+                  row.checked = validName(row.name) && !row.requiresReview;
                   changed = true;
                 }
               }
@@ -624,8 +637,8 @@
         for (const item of d.items || []) {
           const row = rows.find(r => key(r.path) === key(item.path));
           if (row) {
-            Object.assign(row, { model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, item);
-            row.checked = validName(row.name);
+            Object.assign(row, { requiresReview: false, model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, item);
+            row.checked = validName(row.name) && !row.requiresReview;
           }
         }
         dedupePendingNames();

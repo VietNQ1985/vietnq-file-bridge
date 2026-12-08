@@ -47,6 +47,8 @@ jobs:
         run: |
           node ./tests/ui-assets.cjs
           if ($LASTEXITCODE -ne 0) { throw 'UI asset checks failed.' }
+          node ./tests/micro-local.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Microbiology local UI checks failed.' }
           node ./tests/scan-client.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Scan client tests failed.' }
           ./tests/setup-installer.ps1

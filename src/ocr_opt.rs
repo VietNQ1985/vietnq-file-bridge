@@ -82,7 +82,7 @@ pub fn try_extract_electronic_pdf_text(pdf_bytes: &[u8]) -> Option<String> {
 }
 
 // Normalize the displayed page before cropping or dropping JPEG metadata/alpha.
-fn decode_ocr_image(raw: &[u8]) -> Option<DynamicImage> {
+pub(crate) fn decode_ocr_image(raw: &[u8]) -> Option<DynamicImage> {
     let mut decoder = ImageReader::new(Cursor::new(raw))
         .with_guessed_format()
         .ok()?

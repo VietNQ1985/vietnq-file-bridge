@@ -137,7 +137,7 @@ pub fn get_ocr_cache_path(actual_path: &Path) -> Option<PathBuf> {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let sig = format!(
-        "ocr-v2|{}|{}|{}",
+        "ocr-v3-regions|{}|{}|{}",
         actual_path.to_string_lossy().to_lowercase(),
         meta.len(),
         mtime
@@ -199,6 +199,7 @@ fn offline_snapshot(requested: &str) -> Option<(String,String,String)> {
 }
 
 fn cache_text(requested: &str, actual: &Path, text: &str) {
+    if !crate::document_ocr::review_pages(text).is_empty() { return; }
     if let Some(path)=get_ocr_cache_path(actual) {
         if crate::storage::atomic_write(&path,text.as_bytes()).is_ok() { remember_snapshot(requested,actual,&path); }
     }
@@ -227,14 +228,15 @@ pub fn input_status(body: &Value) -> Value {
             if let Some(path)=get_ocr_cache_path(&actual) {
                 if let Some(text)=read_cached_text(&path) {
                     remember_snapshot(requested,&actual,&path);
-                    return Ok(json!({"source":"cache","cached":true,"resolvedName":name,"chars":text.chars().count()}));
+                    return Ok(json!({"source":"cache","cached":true,"resolvedName":name,"chars":text.chars().count(),"ocr":crate::document_ocr::metadata(&path)}));
                 }
             }
         }
         let bytes=document_input::read_bytes(&actual)?;
         let ext=document_input::extension(&actual);
         if is_inline_binary_ext(&ext) {document_input::validate_binary(&ext,&bytes)?;}else{document_input::read_text(&actual,&bytes)?;}
-        Ok(json!({"source":"file","cached":false,"resolvedName":name,"bytes":bytes.len(),"kind":if document_input::is_office(&ext){"office"}else if is_inline_binary_ext(&ext){"document"}else{"text"}}))
+        let ocr=get_ocr_cache_path(&actual).and_then(|p|crate::document_ocr::metadata(&p));
+        Ok(json!({"source":"file","cached":false,"resolvedName":name,"bytes":bytes.len(),"ocr":ocr,"kind":if document_input::is_office(&ext){"office"}else if is_inline_binary_ext(&ext){"document"}else{"text"}}))
     })();
     match result {
         Ok(mut value)=>{value["ok"]=json!(true);value["usable"]=json!(true);value}
@@ -709,8 +711,28 @@ pub fn ensure_binary_cached(
             if let Some(cp) = &cache_path {
                 let _ = fs::write(cp, format!("\u{feff}{}", fast_text));
             }
+            if let Some(cp)=&cache_path {
+                let report=json!({"version":1,"engine":"pdf-text","report":{"pages":fast_text.matches("=== TRANG ").count(),"localLines":fast_text.lines().count(),"regions":0,"cloudCalls":0,"unresolved":0}});
+                let _=crate::storage::atomic_write(&crate::document_ocr::metadata_path(cp),&serde_json::to_vec(&report).unwrap_or_default());
+            }
             return Ok((fast_text, false, "rust-pdf-text (0ms)".to_string()));
         }
+    }
+
+    // Local OCR keeps printed text. Only uncertain/numerical handwritten regions
+    // are sent to Gemini; the old full-document path remains a renderer fallback.
+    let local_read=crate::document_ocr::read(&local_path,&bytes,api_key,requested_model,&ocr_cache_dir(),force_rescan,&crate::scan_task::Cancellation::default());
+    if get_ocr_cache_path(actual_path)!=cache_path {return Err("File đã thay đổi khi đang OCR; đọc lại tài liệu hiện tại.".into());}
+    if let Ok(mut output)=local_read {
+        output.text=document_input::nonempty_text(&output.text)?;
+        if let Some(cp)=&cache_path {
+            crate::document_ocr::save_metadata(cp,&output);
+            if output.report.review_pages.is_empty() {
+                let _=crate::storage::atomic_write(cp,output.text.as_bytes());
+            } else { let _=fs::remove_file(cp); }
+        }
+        let used=if output.report.models.is_empty() { "local-rapidocr".to_owned() } else {format!("local+{}",output.report.models.join(","))};
+        return Ok((document_input::nonempty_text(&output.text)?,false,used));
     }
 
     // Hybrid Tier 2: optimize standalone scan/handwritten image (1600px + contrast boost)
@@ -737,6 +759,7 @@ pub fn ensure_binary_cached(
     });
 
     let (extracted, used_model) = call_with_fallback(api_key, requested_model, &ocr_payload)?;
+    if get_ocr_cache_path(actual_path)!=cache_path {return Err("File đã thay đổi khi đang OCR; đọc lại tài liệu hiện tại.".into());}
     if !extracted.trim().is_empty() {
         if let Some(cp) = &cache_path {
             let _ = fs::write(cp, format!("\u{feff}{}", extracted));
@@ -782,8 +805,10 @@ pub fn get_document_text(
             }
             if is_inline_binary_ext(&ext) {
                 if use_cache {
+                    let source_version=get_ocr_cache_path(&actual);
                     let (txt, from_cache, _) =
                         ensure_binary_cached(api_key, requested_model, &actual, force_rescan)?;
+                    if get_ocr_cache_path(&actual)!=source_version {return Err("File đã thay đổi khi đang OCR; đọc lại tài liệu hiện tại.".into());}
                     let txt=document_input::nonempty_text(&txt)?;
                     cache_text(file_path,&actual,&txt);
                     return Ok((Some(txt), fname, from_cache));
@@ -881,7 +906,7 @@ pub fn handle_ask(body: &Value) -> Value {
     let payload = json!({
         "systemInstruction": {
             "parts": [{
-                "text": "Bạn là trợ lý AI chuyên về phòng thí nghiệm kiểm nghiệm và hệ thống Arito ERP. Trả lời bằng tiếng Việt ngắn gọn, chính xác, rõ ràng. Nếu tài liệu có nhiều trang / nhiều mã mẫu và có đính kèm [Dữ liệu dòng hiện tại trên lưới Arito ERP], hãy ưu tiên tập trung vào đúng Mã mẫu đó trước. Khi trích xuất kết quả kiểm nghiệm, trình bày dạng bảng Markdown (Mã mẫu | Chỉ tiêu | Kết quả | Đơn vị | Phương pháp | LOD/LOQ | Ghi chú). Khi đối chiếu với dữ liệu Arito ERP, chỉ rõ mục nào KHỚP và mục nào SAI LỆCH. Không bịa số liệu nếu tài liệu mờ hoặc không ghi."
+                "text": "Bạn là trợ lý AI chuyên về phòng thí nghiệm kiểm nghiệm và hệ thống Arito ERP. Trả lời bằng tiếng Việt ngắn gọn, chính xác, rõ ràng. Nếu tài liệu có nhiều trang / nhiều mã mẫu và có đính kèm [Dữ liệu dòng hiện tại trên lưới Arito ERP], hãy ưu tiên tập trung vào đúng Mã mẫu đó trước. Khi trích xuất kết quả kiểm nghiệm, trình bày dạng bảng Markdown (Mã mẫu | Chỉ tiêu | Kết quả | Đơn vị | Phương pháp | LOD/LOQ | Ghi chú). Khi đối chiếu với dữ liệu Arito ERP, chỉ rõ mục nào KHỚP và mục nào SAI LỆCH. Không bịa hoặc tính suy ra số liệu nếu tài liệu mờ, không ghi hoặc có OCR_UNRESOLVED. Giữ nguyên các dấu <, >, ≤, ≥ và ND/KPH."
             }]
         },
         "contents": contents
@@ -950,6 +975,22 @@ fn needs_second_tier_verify(used_model: &str, items: &[Value], check_mismatch: b
         .collect()
 }
 
+fn grid_extract_prompt(rows:&Value,resolved_name:&str,doc_text:&str)->String {
+    format!(
+        "Bạn là chuyên gia kiểm soát chất lượng (QA) nhập liệu kết quả kiểm nghiệm cho hệ thống Arito ERP.\n\
+Dưới đây là nội dung đã trích xuất theo từng trang từ tài liệu phòng thí nghiệm và danh sách các dòng cần nhập kết quả trên lưới Arito.\n\n\
+QUY TẮC BẮT BUỘC:\n\
+1. CHỈ ĐƯỢC trả về một dòng Arito khi khớp ĐỒNG THỜI CẢ `sample_code` LẪN đúng chỉ tiêu/phương pháp (`ten_param`/`giao_thuc`).\n\
+2. TUYỆT ĐỐI KHÔNG lấy kết quả chỉ tiêu này điền cho chỉ tiêu khác. Nếu chỉ trùng `sample_code` mà KHÁC chỉ tiêu → BỎ QUA!\n\
+3. Không tính kết quả từ số đếm. Giữ nguyên <, >, ≤, ≥, dấu thập phân và ND/KPH. Kết quả như <10 phải đặt ở kq_text, kq_ghi_nhan để trống. Với kết quả SỐ: điền số thuần vào `kq_ghi_nhan`, để `kq_text` rỗng. Với kết quả CHỮ (ND/KPH/Âm tính...): điền vào `kq_text`.\n\
+4. Bắt buộc ghi rõ `page` (số trang PDF), `doc_param` (tên chỉ tiêu & ISO trên trang sổ), `evidence` (số liệu trích từ dòng đó), `confidence` (\"high\"/\"medium\"/\"low\").\n\n\
+Trả về DUY NHẤT mảng JSON hợp lệ:\n\
+[{{\"xid\": 123, \"sample_code\": \"26-001513\", \"page\": 6, \"doc_param\": \"...\", \"kq_ghi_nhan\": \"0\", \"kq_text\": \"\", \"evidence\": \"...\", \"confidence\": \"high\"}}]\n\n\
+[DANH SÁCH DÒNG ARITO]\n{}\n\n[NỘI DUNG TÀI LIỆU: {}]\n{}",
+        rows, resolved_name, doc_text
+    )
+}
+
 pub fn handle_extract_grid(body: &Value) -> Value {
     let input=input_status(body);
     if input["ok"]!=true { return input; }
@@ -978,19 +1019,7 @@ pub fn handle_extract_grid(body: &Value) -> Value {
     }
     let resolved_name = if rname.is_empty() { file_name.to_string() } else { rname };
 
-    let extract_prompt = format!(
-        "Bạn là chuyên gia kiểm soát chất lượng (QA) nhập liệu kết quả kiểm nghiệm cho hệ thống Arito ERP.\n\
-Dưới đây là nội dung đã trích xuất theo từng trang từ tài liệu phòng thí nghiệm và danh sách các dòng cần nhập kết quả trên lưới Arito.\n\n\
-QUY TẮC BẮT BUỘC:\n\
-1. CHỈ ĐƯỢC trả về một dòng Arito khi khớp ĐỒNG THỜI CẢ `sample_code` LẪN đúng chỉ tiêu/phương pháp (`ten_param`/`giao_thuc`).\n\
-2. TUYỆT ĐỐI KHÔNG lấy kết quả chỉ tiêu này điền cho chỉ tiêu khác. Nếu chỉ trùng `sample_code` mà KHÁC chỉ tiêu → BỎ QUA!\n\
-3. Với kết quả SỐ: điền số thuần vào `kq_ghi_nhan`, để `kq_text` rỗng. Với kết quả CHỮ (ND/KPH/Âm tính...): điền vào `kq_text`.\n\
-4. Bắt buộc ghi rõ `page` (số trang PDF), `doc_param` (tên chỉ tiêu & ISO trên trang sổ), `evidence` (số liệu trích từ dòng đó), `confidence` (\"high\"/\"medium\"/\"low\").\n\n\
-Trả về DUY NHẤT mảng JSON hợp lệ:\n\
-[{{\"xid\": 123, \"sample_code\": \"26-001513\", \"page\": 6, \"doc_param\": \"...\", \"kq_ghi_nhan\": \"0\", \"kq_text\": \"\", \"evidence\": \"...\", \"confidence\": \"high\"}}]\n\n\
-[DANH SÁCH DÒNG ARITO]\n{}\n\n[NỘI DUNG TÀI LIỆU: {}]\n{}",
-        rows, resolved_name, doc_text
-    );
+    let extract_prompt=grid_extract_prompt(rows,&resolved_name,&doc_text);
 
     let payload = json!({
         "contents": [{ "role": "user", "parts": [{ "text": extract_prompt }] }],
@@ -1046,6 +1075,7 @@ QUY TẮC: Khớp ĐỒNG THỜI `sample_code` VÀ đúng chỉ tiêu; điền s
                     }
                 }
             }
+            crate::document_ocr::guard_grid(&mut items,rows,&doc_text);
             json!({
                 "ok": true,
                 "model": used_model,
@@ -1222,6 +1252,7 @@ Trả về DUY NHẤT mảng JSON cùng cấu trúc (`sample_code`, `ten_param`,
                         }
                     }
                 }
+                crate::document_ocr::guard_audit(&mut arr,&doc_text);
                 for item in &mut arr {
                     if let Some(obj) = item.as_object_mut() {
                         obj.insert("fileName".to_string(), json!(fname));
@@ -1450,7 +1481,7 @@ BỔ SUNG KHI ĐỐI CHIẾU NHIỀU FILE:\n\
             "ok": true,
             "model": used_model,
             "fileCount": scanned_names.len(),
-            "partial":seen_paths.len()>10||!file_errors.is_empty(),
+            "partial":seen_paths.len()>10||!file_errors.is_empty()||crate::document_ocr::has_unresolved(&combined_docs),
             "limitReached":seen_paths.len()>10,
             "fileLimit":10,
             "fileErrors":file_errors,
@@ -1740,5 +1771,26 @@ mod document_guard_tests {
         assert!(score_model("gemini-3.5-flash-lite").0 > score_model("gemini-4-hydrogen").0);
         assert!(score_model("gemini-2.5-flash").1 > score_model("gemini-4-neon").1);
         assert!(score_model("gemini-3.8-flash").0 > score_model("gemini-3.5-flash-lite").0);
+    }
+}
+
+#[cfg(test)]
+mod records_result_live_tests {
+    use super::*;
+    #[test]
+    #[ignore = "Requires TENTAMUS_GEMINI_CONFIG and TENTAMUS_DOCUMENT_TEXT; read-only result proposal"]
+    fn live_comparator_result_is_text_not_a_fabricated_number() {
+        let raw=fs::read_to_string(std::env::var("TENTAMUS_GEMINI_CONFIG").unwrap()).unwrap();
+        let key=config::read_value(&raw,"GeminiApiKey");crate::app_log::register_secret(&key);
+        let model=config::read_value(&raw,"GeminiModel");
+        let text=fs::read_to_string(std::env::var("TENTAMUS_DOCUMENT_TEXT").unwrap()).unwrap();
+        let rows=json!([{"xid":900001,"sample_code":"26-084632","ten_param":"Clostridium perfringens","giao_thuc":"ISO 15213-2:2023","ten_unit":"CFU/g"}]);
+        let payload=json!({"contents":[{"role":"user","parts":[{"text":grid_extract_prompt(&rows,"test.pdf",&text)}]}],"generationConfig":{"responseMimeType":"application/json","temperature":0}});
+        let (reply,used)=match call_with_fallback(&key,&model,&payload) {Ok(v)=>v,Err(_)=>panic!("Live result service unavailable")};
+        let mut items=parse_json_array_lenient(&reply);crate::document_ocr::guard_grid(&mut items,&rows,&text);
+        let first=items.as_array().and_then(|a|a.first()).expect("No matching result proposal");
+        assert_eq!(first["kq_text"].as_str().unwrap_or("").replace(' ',""),"<10");
+        assert!(first["kq_ghi_nhan"].as_str().unwrap_or("").is_empty());
+        assert_eq!(first["page"],1);println!("Read-only proposal verified: <10 preserved as text; model={used}");
     }
 }

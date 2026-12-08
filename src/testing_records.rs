@@ -4,6 +4,7 @@ use crate::{
     scan_jobs::{Job, Jobs},
 };
 use anyhow::{ensure, Context, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use calamine::{Data, Reader};
 use serde_json::{json, Value};
 use std::{
@@ -440,7 +441,7 @@ fn build_micro_plan_from_text(
     Ok(plan)
 }
 
-fn process_rename_file(
+pub(crate) fn process_rename_file(
     path: &std::path::Path,
     body: &Value,
     effective_templates: &crate::record_templates::Settings,
@@ -454,52 +455,120 @@ fn process_rename_file(
         "Chọn file PDF"
     );
     if micro_only {
+        let source_fingerprint = crate::version_store::hash_file(path)?.1;
         let raw_text = native_pdf::text_pages_cancelled(path, Some(1), token)
             .map_err(anyhow::Error::msg)?
             .join("\n");
         let is_scanned = raw_text.trim().is_empty();
         let mut effective_text = raw_text;
-        let mut plan = build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
+        let mut plan =
+            build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
+        let mut date_png = None;
+        let mut read_date = None;
+        let mut ocr_info = None;
+        let mut used_ocr = false;
         let mut ocr_error = None;
         if plan.as_ref().is_none_or(|p| p.name.is_empty()) {
-            match crate::record_intelligence::ocr_text(path, 1, token) {
-                Ok(ocr) => {
-                    // Put page OCR first so the header remains within the template's search window.
+            used_ocr = true;
+            match crate::local_ocr::text_page_refresh(path, body["forceRefresh"] == true, token) {
+                Ok(page) => {
                     effective_text = if effective_text.trim().is_empty() {
-                        ocr
+                        page.text
                     } else {
-                        format!("{ocr}\n{effective_text}")
+                        format!("{}\n{}", page.text, effective_text)
                     };
-                    plan = build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
+                    date_png = page.date_png;
+                    read_date = page.date;
+                    ocr_info = Some(json!({"engine":"RapidOCR", "cacheHit":page.cache_hit}));
                 }
-                Err(error) => {
+                Err(_) => {
                     token.check().map_err(anyhow::Error::msg)?;
-                    if !crate::document_ai::enabled(body, &crate::document_ai::load().record_pdf)
-                        .map_err(anyhow::Error::msg)? {
-                        return Err(error);
+                    match crate::record_intelligence::ocr_text(path, 1, token) {
+                        Ok(text) => {
+                            effective_text = if effective_text.trim().is_empty() {
+                                text
+                            } else {
+                                format!("{text}\n{effective_text}")
+                            }
+                        }
+                        Err(error) => {
+                            token.check().map_err(anyhow::Error::msg)?;
+                            ocr_error = Some(error.to_string());
+                        }
                     }
-                    ocr_error = Some(error.to_string());
+                    ocr_info = Some(json!({"engine":"Tesseract", "cacheHit":false}));
+                }
+            }
+            plan =
+                build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
+            if let Some(plan) = &mut plan {
+                plan.fields.date = read_date
+                    .as_ref()
+                    .map(|d| d.date.clone())
+                    .unwrap_or_default();
+                // Preserve the template's configured output date format.
+                if let Some(pdf) = plan.template.pdf.as_ref() {
+                    plan.fields.date = crate::record_templates::normalize_date(
+                        &plan.fields.date,
+                        &pdf.date_format,
+                    );
+                }
+                let name = crate::record_templates::filename_with_fields(
+                    &plan.template,
+                    &plan.codes,
+                    &plan.elements,
+                    &plan.fields,
+                );
+                plan.name = name.as_ref().cloned().unwrap_or_default();
+                plan.warning = name.err().map(|e| e.to_string()).unwrap_or_default();
+                if let Some(date) = &read_date {
+                    if date.requires_review {
+                        plan.warning =
+                            "Ngày OCR chưa chắc chắn: đối chiếu ảnh trước khi chọn đổi tên.".into();
+                    }
                 }
             }
         }
+
         let mut item = plan
             .as_ref()
             .map(crate::record_templates::metadata)
             .unwrap_or_else(|| {
-                json!({"name":null,"codes":codes(&effective_text),"elements":[],"kind":"custom","templateReady":false,"codePattern":crate::record_templates::CODE_PATTERN,"uppercaseCodes":true,"warning":"Chưa nhận diện được mẫu hồ sơ; có thể dùng Gemini hoặc nhập tên."})
+                json!({"name":null,"codes":codes(&effective_text),"elements":[],"kind":"custom","templateReady":false,"codePattern":crate::record_templates::CODE_PATTERN,"uppercaseCodes":true,"warning":"Chưa nhận diện được mẫu hồ sơ; kiểm tra thông tin hoặc chọn mẫu."})
             });
         item["path"] = json!(path);
         item["oldName"] = json!(path.file_name().unwrap_or_default().to_string_lossy());
-        item["nameSource"] = json!("local");
+        ensure!(
+            crate::version_store::hash_file(path)?.1 == source_fingerprint,
+            "PDF đã thay đổi khi đang đọc"
+        );
+        item["sourceFingerprint"] = json!(source_fingerprint);
+        item["requiresReview"] = json!(
+            used_ocr
+                && (item["templateReady"] != true
+                    || read_date.as_ref().is_some_and(|d| d.requires_review))
+        );
+        item["dateNeedsReview"] =
+            json!(used_ocr && read_date.as_ref().is_none_or(|d| d.requires_review));
+        item["nameSource"] = json!(if used_ocr { "local-ocr" } else { "local" });
         item["scanned"] = json!(is_scanned);
+        if let Some(png) = &date_png {
+            item["datePreview"] = json!(format!("data:image/png;base64,{}", STANDARD.encode(png)));
+        }
+        if let Some(date) = &read_date {
+            item["dateConfidence"] = json!(date.confidence);
+        }
+        if let Some(info) = ocr_info {
+            item["ocrInfo"] = info;
+        }
         if let Some(error) = ocr_error {
-            item["warning"] = json!(error);
+            item["aiNote"] = json!(error);
         }
-        if item["templateReady"] == true && body["forceRefresh"] != true {
-            item["nameSource"] = json!("template");
-            return Ok(item);
-        }
-        crate::record_intelligence::pdf_name(body, path, &effective_text, &mut item, token)?;
+        crate::micro_repair::supplement(body, path, &mut item, date_png.as_deref(), token)?;
+        ensure!(
+            crate::version_store::hash_file(path)?.1 == source_fingerprint,
+            "PDF đã thay đổi khi đang đọc"
+        );
         return Ok(item);
     }
 
@@ -946,17 +1015,65 @@ fn run(body: &Value, job: &Job) -> Result<Value> {
 mod tests {
     use super::*;
     #[test]
-    fn microbiology_scan_builds_filename_with_local_ocr() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/micro-rename-scan.pdf");
+    #[ignore = "Requires TENTAMUS_MICRO_CASES and bundled native OCR resources"]
+    fn micro_embedded_reads_user_cases() {
+        let cases: Value = serde_json::from_slice(
+            &fs::read(std::env::var("TENTAMUS_MICRO_CASES").unwrap()).unwrap(),
+        )
+        .unwrap();
         let mut templates = crate::record_templates::defaults();
-        templates.templates.retain(|t| t.pdf.as_ref().is_some_and(|p| p.extract_fields));
+        templates
+            .templates
+            .retain(|t| t.pdf.as_ref().is_some_and(|p| p.extract_fields));
+        for case in cases.as_array().unwrap() {
+            let path = std::path::Path::new(case["path"].as_str().unwrap());
+            let started = Instant::now();
+            let mut item = process_rename_file(
+                path, &json!({"microOnly":true,"useGemini":false}), &templates, true, &Default::default()
+            ).unwrap();
+            assert_eq!(item["nameSource"], "local-ocr", "{item}");
+            assert_eq!(item["name"], case["expected"], "Automatic date and printed fields: {item}");
+            assert!(!item["fields"]["date"].as_str().unwrap_or("").is_empty());
+            assert!(item["datePreview"].as_str().unwrap().starts_with("data:image/png;base64,"));
+            println!("{} | {} | automatic date | review={} confidence={} | {} ms", case["label"], item["name"], item["requiresReview"], item["dateConfidence"], started.elapsed().as_millis());
+            let cached_at = Instant::now();
+            item = process_rename_file(
+                path,
+                &json!({"microOnly":true,"useGemini":false}),
+                &templates,
+                true,
+                &Default::default(),
+            )
+            .unwrap();
+            assert_eq!(item["ocrInfo"]["cacheHit"], true);
+            println!(
+                "{} cached {} ms",
+                case["label"],
+                cached_at.elapsed().as_millis()
+            );
+        }
+    }
+
+    #[test]
+    fn microbiology_scan_requires_test_date_confirmation() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/micro-rename-scan.pdf");
+        let mut templates = crate::record_templates::defaults();
+        templates
+            .templates
+            .retain(|t| t.pdf.as_ref().is_some_and(|p| p.extract_fields));
         let item = process_rename_file(
-            &path, &json!({"microOnly":true,"useGemini":false}), &templates, true,
-            &crate::scan_task::Cancellation::default(),
-        ).unwrap();
+            &path,
+            &json!({"microOnly":true,"useGemini":false}),
+            &templates,
+            true,
+            &Default::default(),
+        )
+        .unwrap();
         assert_eq!(item["scanned"], true);
-        assert_eq!(item["name"], "DL-Coliforms-MPN-ISO 4831-2006-01122026.pdf", "{item}");
-        assert_eq!(item["nameSource"], "template");
+        assert_eq!(item["fields"]["date"], "");
+        assert_eq!(item["requiresReview"], true);
+        assert!(item["name"].as_str().unwrap_or("").is_empty());
     }
 
     #[test]

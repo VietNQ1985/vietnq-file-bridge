@@ -105,6 +105,26 @@ impl GeminiOcr {
             report_prompt: crate::document_ai::load().report_prompt,
         }
     }
+    pub(crate) fn with_credentials(key: &str, model: &str, timeout_secs: u64) -> Self {
+        let mut client = Self::configured(timeout_secs);
+        client.key = key.to_owned();
+        app_log::register_secret(key);
+        if !model.trim().is_empty() { client.model = model.to_owned(); }
+        client
+    }
+    pub(crate) fn has_key(&self) -> bool { !self.key.trim().is_empty() }
+    pub(crate) fn cache_identity(&self) -> String { self.signature_for(&self.model) }
+    #[cfg(test)]
+    pub(crate) fn from_live_config(path: &std::path::Path) -> Self {
+        let raw = std::fs::read_to_string(path).expect("Cannot read live-test configuration");
+        let mut client = Self::configured(25);
+        client.key = config::read_value(&raw, "GeminiApiKey");
+        app_log::register_secret(&client.key);
+        let model = config::read_value(&raw, "GeminiModel");
+        if !model.is_empty() { client.model = model; }
+        assert!(client.has_key(), "Live-test configuration has no key");
+        client
+    }
     pub fn is_lite_model(&self) -> bool {
         self.model.to_ascii_lowercase().contains("lite")
     }
@@ -447,12 +467,15 @@ impl GeminiOcr {
         schema: Value,
         token: &Cancellation,
     ) -> Result<(Value, String), Failure> {
+        self.structured_fast_tokens(system,parts,schema,token,512)
+    }
+    pub(crate) fn structured_fast_tokens(&self, system: &str, parts: Value, schema: Value, token: &Cancellation, max_tokens: usize) -> Result<(Value,String),Failure> {
         let mut payload = json!({
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {
                 "temperature": 0,
-                "maxOutputTokens": 512,
+                "maxOutputTokens": max_tokens.clamp(128,8192),
                 "responseMimeType": "application/json",
                 "responseSchema": schema,
                 "thinkingConfig": {"thinkingBudget": 0}

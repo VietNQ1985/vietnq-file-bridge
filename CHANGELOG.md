@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.11] — 2026-12-08 (bản thử nghiệm OCR)
+
+- Nhúng RapidOCR và mô hình đọc chữ số ngày viết tay vào phần mềm; không cần Python hoặc Ollama trên máy người dùng. Tab Vi sinh ưu tiên đọc tại máy và chỉ nhờ Gemini bổ sung trường còn thiếu/chưa chắc khi bật tùy chọn.
+- Tab Hồ sơ & Kết quả đọc PDF có chữ trực tiếp; với bản scan/ảnh, OCR chữ in tại máy rồi gửi vùng chưa rõ, số liệu cần kiểm chứng và nét bút sang Gemini. Giữ đường dự phòng đọc cả tài liệu nếu bộ đọc tại máy không xử lý được.
+- Lưu đệm từng trang/vùng theo nội dung; tái dùng vùng hoàn tất và đánh dấu phần chưa đọc rõ, giữ phần chép được thay vì suy đoán.
+- Giữ dấu <, >, ≤, ≥, số thập phân và ND/KPH. Đề xuất Arito thiếu chứng cứ/số trang/mã mẫu, mất dấu so sánh hoặc có vùng kết quả chưa rõ không được tự chọn.
+- Đã thử bốn PDF được cung cấp, giữ kết quả <10 ở ô chữ và kiểm tra lại tên/ngày Vi sinh. STA còn hai vùng thông tin phụ chưa chắc; bản thử chưa bảo đảm chép đúng toàn bộ chữ viết tay.
+
 ## [v4.20.10] — 2026-12-07
 
 - Đổi tên PDF Vi sinh ưu tiên đọc chữ có sẵn và OCR trên máy. Khi thiếu trường, ứng dụng có thể dùng Gemini nếu đã bật.
