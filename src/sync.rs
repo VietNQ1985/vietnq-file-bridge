@@ -38,7 +38,7 @@ pub fn set_state(state: Value) -> u64 {
 pub fn get_state(since: u64) -> Value {
     let h = hub().lock();
     match &h.state {
-        Some(st) if h.seq > since => json!({
+        Some(st) if h.seq != since => json!({
             "ok": true,
             "changed": true,
             "seq": h.seq,
@@ -97,12 +97,14 @@ pub fn get_pending_apply() -> Value {
     match &h.pending {
         Some(p) if p.result.is_none() => json!({
             "ok": true,
+            "needsSync": h.state.is_none(),
             "hasPending": true,
             "reqId": p.req_id,
             "updates": p.updates
         }),
         _ => json!({
             "ok": true,
+            "needsSync": h.state.is_none(),
             "hasPending": false
         }),
     }
@@ -162,7 +164,7 @@ pub fn m1a_set_state(state: Value) -> u64 {
 pub fn m1a_get_state(since: u64) -> Value {
     let h = m1a_hub().lock();
     match &h.state {
-        Some(st) if h.seq > since => json!({
+        Some(st) if h.seq != since => json!({
             "ok": true,
             "changed": true,
             "seq": h.seq,

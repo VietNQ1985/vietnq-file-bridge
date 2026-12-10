@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.16] — 2026-12-10
+
+- Sửa lỗi Sample Code không tự nhảy từ Arito sang Hồ sơ & Kết quả sau khi cài cập nhật, khởi động lại app hoặc mất kết nối. Chỉ ghi nhận đã gửi sau khi Bridge xác nhận thành công; lần gửi lỗi được thử lại dù vẫn ở cùng mã mẫu.
+- Tự gửi lại mã đang chọn khi Bridge báo chưa có trạng thái; dùng lượt kiểm tra sẵn có, không gửi lại cả lưới theo chu kỳ khi không cần.
+- Hủy yêu cầu đồng bộ treo sau 3 giây, bỏ xác nhận về muộn và cho phép gửi mã của dòng hiện tại. Không đẩy dòng chưa có mã hoặc tự đồng bộ từ tab Arito đang ẩn.
+- Khôi phục đồng bộ khi cửa sổ màn hình 2 còn giữ số thứ tự từ phiên Bridge trước; bấm bật lại Theo Arito sẽ đọc ngay trạng thái hiện tại.
+- Kiểm thử trực tiếp mã extension với các tình huống mất kết nối, HTTP 503, xác nhận lỗi, Bridge khởi động lại, đổi dòng, tab ẩn, dòng trống và phản hồi muộn. Kiểm thử không ghi dữ liệu ERP.
+
 ## [v4.20.15] — 2026-12-10
 
 - Thêm nút copy link ở trước cột STT trong danh sách file. Copy đường dẫn đích của shortcut khi đã phân giải; thao tác copy giữ nguyên file đang xem. Giữ lại độ rộng các cột đã lưu khi thêm cột Link.

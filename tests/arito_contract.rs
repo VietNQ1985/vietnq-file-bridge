@@ -7,9 +7,12 @@ use std::{sync::mpsc, thread, time::{Duration, Instant}};
 
 #[test]
 fn existing_extension_sync_and_apply_handshake() {
+    assert_eq!(sync::get_pending_apply()["needsSync"],true);
     let seq=sync::set_state(json!({"code":"TEST-ONLY","canAutoFill":true,"gridRows":[]}));
     assert_eq!(sync::get_state(seq-1)["state"]["code"],"TEST-ONLY");
     assert_eq!(sync::get_state(seq)["changed"],false);
+    assert_eq!(sync::get_pending_apply()["needsSync"],false);
+    assert_eq!(sync::get_state(seq+1000)["state"]["code"],"TEST-ONLY", "A monitor retaining the pre-restart sequence must receive the fresh state");
     let (tx,rx)=mpsc::channel();
     let worker=thread::spawn(move||tx.send(sync::submit_apply(json!([]))).unwrap());
     let start=Instant::now();
@@ -25,6 +28,7 @@ fn existing_extension_sync_and_apply_handshake() {
     let seq=sync::m1a_set_state(json!({"sample":"TEST-ONLY"}));
     assert_eq!(sync::m1a_get_state(seq-1)["state"]["sample"],"TEST-ONLY");
     assert_eq!(sync::m1a_get_state(seq)["changed"],false);
+    assert_eq!(sync::m1a_get_state(seq+1000)["state"]["sample"],"TEST-ONLY");
     let command_seq=sync::m1a_push_command(json!({"action":"test-only"}));
     let command=sync::m1a_take_command();assert_eq!(command["command"]["cmdSeq"],command_seq);assert_eq!(command["command"]["action"],"test-only");
     assert_eq!(sync::m1a_take_command()["hasCommand"],false);

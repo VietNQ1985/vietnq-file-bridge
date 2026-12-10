@@ -8,7 +8,7 @@ const post=async(route,body)=>(await fetch(base+route,{method:'POST',headers:{'C
   fs.mkdirSync(output,{recursive:true});
   const ping=await(await fetch(base+'/api/ping')).json();
   assert.strictEqual(path.resolve(ping.installDirectory).toLowerCase(),app.toLowerCase(),'Refuse to test a non-test installation');
-  assert.strictEqual(ping.version,'4.20.15');
+  assert.strictEqual(ping.version,'4.20.16');
   const root=path.join(output,'files'),folder=path.join(root,'TEST-491','KQ');fs.mkdirSync(folder,{recursive:true});
   const note=path.join(folder,'01-note.sql'),blank=path.join(folder,'empty.txt'),bad=path.join(folder,'unsupported.exe'),word=path.join(folder,'02-word.docx'),excel=path.join(folder,'03-excel.xlsx');
   fs.writeFileSync(note,'SYNTHETIC TEST DATA\nSample: TEST-491\nResult: 12.5');fs.writeFileSync(blank,'');fs.writeFileSync(bad,Buffer.from([77,90,0,1,2,3]));

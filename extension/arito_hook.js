@@ -344,17 +344,19 @@
 
   // Đồng bộ thời gian thực Arito (Màn hình 1) -> 127.0.0.1:47892 (Màn hình 2)
   let lastSyncSig = '';
-  let syncInFlight = false;
+  let syncRequest = null;
   let applyPollInFlight = false;
   let lastHandledReqId = '';
 
   function pushSyncState(force) {
+    if (document.hidden && !force) return;
     const dir = findActiveSampleDir();
     fabWrap.style.display = (dir || isM1aOrDkknOpen()) ? 'inline-flex' : 'none';
-    if (!dir || syncInFlight) return;
+    if (!dir || syncRequest) return;
     activeDir = dir;
 
     const payload = collectGridPayload(dir);
+    if (!payload.code) return;
     const ri = payload.rowInfo || {};
     const sig = [
       payload.code,
@@ -366,13 +368,31 @@
     ].join('|');
 
     if (!force && sig === lastSyncSig) return;
-    lastSyncSig = sig;
-    syncInFlight = true;
+    const request = { controller: new AbortController(), timer: null };
+    syncRequest = request;
+    request.timer = setTimeout(() => {
+      if (syncRequest !== request) return;
+      syncRequest = null;
+      lastSyncSig = '';
+      request.controller.abort();
+    }, 3000);
     fetch(BRIDGE_ORIGIN + '/api/sync/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).catch(() => {}).finally(() => { syncInFlight = false; });
+      body: JSON.stringify(payload),
+      signal: request.controller.signal
+    }).then(async response => {
+      if (!response.ok) throw new Error('Sync request failed');
+      const ack = await response.json();
+      if (!ack || ack.ok !== true) throw new Error('Sync was not acknowledged');
+      if (syncRequest !== request || request.controller.signal.aborted) return;
+      lastSyncSig = sig;
+    }).catch(() => {
+      if (syncRequest === request) lastSyncSig = '';
+    }).finally(() => {
+      clearTimeout(request.timer);
+      if (syncRequest === request) syncRequest = null;
+    });
   }
 
   function pollPendingApplyFromMonitor2() {
@@ -380,9 +400,18 @@
     const dir = findActiveSampleDir();
     if (!dir) return;
     applyPollInFlight = true;
-    fetch(BRIDGE_ORIGIN + '/api/sync/pending-apply')
-      .then(r => r.json())
+    const controller = new AbortController();
+    let timer;
+    Promise.race([
+      fetch(BRIDGE_ORIGIN + '/api/sync/pending-apply', { cache: 'no-store', signal: controller.signal })
+        .then(r => { if (!r.ok) throw new Error('Sync poll failed'); return r.json(); }),
+      new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('Sync poll timeout')); }, 3000); })
+    ]).finally(() => clearTimeout(timer))
       .then(data => {
+        // The native app lost its in-memory selection after an update/restart.
+        // Use the existing poll to restore it without periodic full-grid posts
+        // or allowing a background browser tab to overwrite the current sample.
+        if (data && data.ok && data.needsSync && !document.hidden) pushSyncState(true);
         if (!data || !data.ok || !data.hasPending || !data.reqId || data.reqId === lastHandledReqId) return;
         lastHandledReqId = data.reqId;
         return applyResultsToArito(dir, data.updates || []).then(res => {
@@ -421,7 +450,8 @@
     pushSyncState(false);
     pollPendingApplyFromMonitor2();
   }, 600);
-  setTimeout(() => pushSyncState(true), 500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pushSyncState(true); });
+  setTimeout(() => pushSyncState(false), 500);
 
   // Phím tắt Alt+Q mở theo đúng chế độ đã cấu hình (Popup hoặc Màn hình 2)
   window.addEventListener('keydown', e => {
