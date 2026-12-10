@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.12 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.13 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -200,6 +200,7 @@ input[type="text"]:focus,input[type="password"]:focus,textarea:focus,select:focu
 #location{font-weight:700;color:var(--brand);overflow-wrap:anywhere}
 #location:empty{display:none}
 #status{margin:0;overflow-wrap:anywhere}
+#status:empty{display:none}
 
 #listPane{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--surface)}
 .pane-head{font-size:12.5px;font-weight:700;color:var(--text);margin:0;padding:8px 12px;background:#f8fafc;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0}
@@ -589,7 +590,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.12</b>
+    <b class="tb-ver">v4.20.13</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -658,7 +659,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.12</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.13</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -670,7 +671,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.12</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.13</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -2475,7 +2476,6 @@ async function renderSelected(activate,generation,task) {
         return;
       }
       const resolvedName = decodeURIComponent(res.headers.get('X-Resolved-Name') || '') || item.resolvedName || item.name;
-      const resolvedPath = decodeURIComponent(res.headers.get('X-Resolved-Path') || '') || item.displayPath;
       const blob = await res.blob();
       if (generation !== previewVersion) return;
       task.update({source:res.headers.get('X-Cache-Hit')==='1'?'cache':'file'});
@@ -2483,7 +2483,7 @@ async function renderSelected(activate,generation,task) {
       currentPreviewFile = file;
       downloadFileBtn.hidden = false;
       previewTitle.textContent = item.isLnk ? (item.name + ' → ' + resolvedName) : item.name;
-      statusLine.textContent = resolvedName + ' · ' + (file.size / 1024).toFixed(1) + ' KB' + (item.isLnk ? (' · Đích: ' + resolvedPath) : '');
+      statusLine.textContent = '';
       updateGeminiContextBar();
       await renderPreviewContent(file, generation);
     } catch (e) {
@@ -2496,7 +2496,7 @@ async function renderSelected(activate,generation,task) {
     const p = document.createElement('p');
     p.textContent = 'Thư mục: ' + currentPreviewPath;
     preview.append(p);
-    statusLine.textContent = 'Thư mục: ' + item.relPath;
+    statusLine.textContent = '';
     if (activate) copyText(currentPreviewPath, 'đường dẫn thư mục');
     return;
   }
@@ -2513,7 +2513,7 @@ async function renderSelected(activate,generation,task) {
   currentPreviewFile = file;
   task.update({source:'file'});
   downloadFileBtn.hidden = false;
-  statusLine.textContent = file.name + ' · ' + (file.size / 1024).toFixed(1) + ' KB · Sửa: ' + formatModified(file.lastModified);
+  statusLine.textContent = '';
   updateGeminiContextBar();
 
   if (activate) {

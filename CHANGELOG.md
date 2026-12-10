@@ -6,6 +6,11 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.13] — 2026-12-10
+
+- Thu gọn tab Hồ sơ & Kết quả: ẩn dòng tên file, dung lượng, ngày sửa và đường dẫn đích của shortcut bên dưới dòng Thư mục khi xem file thành công.
+- Thu gọn dòng trạng thái khi trống; vẫn hiển thị thông báo đang xử lý hoặc lỗi khi cần.
+
 ## [v4.20.12] — 2026-12-08 (bản thử nghiệm OCR STA)
 
 - Đọc lại các dòng thông tin phụ ở độ phân giải gốc bằng RapidOCR trước khi dùng Gemini; dùng lại mô hình đã đóng gói, không thêm mô hình mới.
