@@ -3179,6 +3179,61 @@
 
   let lastPushedDigest = '';
   let pushInFlight = false;
+  let commandPollInFlight = false;
+  let commandPollNotBefore = 0;
+  let commandPollFailures = 0;
+
+  async function bridgeSyncJson(path, options = {}) {
+    const controller = new AbortController();
+    let timer;
+    try {
+      return await Promise.race([
+        global.fetch(BRIDGE_BASE + path, { ...options, cache: 'no-store', signal: controller.signal })
+          .then(response => {
+            if (!response.ok) throw new Error('Bridge sync request failed');
+            return response.json();
+          }),
+        new Promise((_, reject) => {
+          timer = global.setTimeout(() => {
+            controller.abort();
+            reject(new Error('Bridge sync request timed out'));
+          }, 3000);
+        })
+      ]);
+    } finally {
+      global.clearTimeout(timer);
+    }
+  }
+
+  function hasScreen2CommandContext() {
+    // The results-entry page has its own sync in arito_hook.js. Do not consume
+    // M1A/DKKN commands there, or on unrelated Arito tabs.
+    return Boolean(isRenderedRoot(m1aContext()?.root) || isRenderedRoot(dkknPageContext()?.root) ||
+      document.getElementById(MODAL_ID)?.dataset.aritoBusy === '1' ||
+      document.getElementById(DKKN_MODAL_ID)?.dataset.dkknBusy === '1');
+  }
+
+  async function pollScreen2Commands() {
+    if (commandPollInFlight || Date.now() < commandPollNotBefore) return;
+    commandPollInFlight = true;
+    try {
+      if (!hasScreen2CommandContext()) return;
+      const data = await bridgeSyncJson('/api/sync/m1a/command');
+      if (!data || data.ok !== true) throw new Error('Bridge command was not acknowledged');
+      commandPollFailures = 0;
+      commandPollNotBefore = Date.now() + (data.hasCommand ? 650 : 1500);
+      if (data.hasCommand && data.command) {
+        // Keep polling while OCR runs so a subsequent Stop command can arrive.
+        executeScreen2Command(data.command).catch(() => {});
+      }
+    } catch (error) {
+      commandPollFailures = Math.min(commandPollFailures + 1, 5);
+      commandPollNotBefore = Date.now() + Math.min(30000, 1500 * 2 ** commandPollFailures);
+    } finally {
+      commandPollInFlight = false;
+    }
+  }
+
   async function pushM1aStateToBridge(force) {
     if (pushInFlight) return;
     pushInFlight = true;
@@ -3251,13 +3306,17 @@
       };
       const digest = JSON.stringify([hasM1a, hasDkkn, m1aTitle, busy, statusText, sourceText, resultHtml.length]);
       if (!force && digest === lastPushedDigest) return;
-      lastPushedDigest = digest;
 
-      await global.fetch(BRIDGE_BASE + '/api/sync/m1a/state', {
+      const ack = await bridgeSyncJson('/api/sync/m1a/state', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
-      }).catch(() => {});
+      });
+      if (!ack || ack.ok !== true) throw new Error('Bridge state was not acknowledged');
+      lastPushedDigest = digest;
+    } catch (error) {
+      // A failed forced refresh must also allow the same state to retry.
+      lastPushedDigest = '';
     } finally {
       pushInFlight = false;
     }
@@ -3265,8 +3324,7 @@
 
   async function syncBridgeModelToModals() {
     try {
-      const r = await global.fetch(BRIDGE_BASE + '/api/ping');
-      const d = await r.json();
+      const d = await bridgeSyncJson('/api/ping');
       if (d && d.ok && d.geminiModel && d.geminiModel !== 'auto') {
         const storage = browserStorage();
         if (GEMINI_MODELS.some(m => m.id === d.geminiModel)) {
@@ -3382,19 +3440,13 @@
       pushM1aStateToBridge(false);
     }, 1200);
     let lastBgM1aCmdAt = 0;
-    const cmdIntervalId = global.setInterval(async () => {
+    const cmdIntervalId = global.setInterval(() => {
       if (document.hidden) {
         const now = Date.now();
         if (now - lastBgM1aCmdAt < 3000) return;
         lastBgM1aCmdAt = now;
       }
-      try {
-        const r = await global.fetch(BRIDGE_BASE + '/api/sync/m1a/command');
-        const d = await r.json();
-        if (d && d.ok && d.hasCommand && d.command) {
-          executeScreen2Command(d.command);
-        }
-      } catch (e) {}
+      pollScreen2Commands();
     }, 650);
 
     global.__TENTAMUS_M1A_DKKN__ = {

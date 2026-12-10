@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.17] — 2026-12-10
+
+- Ngừng gọi API lệnh M1A/ĐKKN trên trang Nhập kết quả và các tab không liên quan; vẫn kiểm tra lệnh Dừng khi tác vụ OCR còn chạy.
+- Mỗi vòng kiểm tra lệnh chỉ giữ một request đang chờ, hủy sau 3 giây kể cả khi đọc JSON bị treo; bỏ phản hồi muộn và giãn nhịp thử lại tới 30 giây khi mất kết nối. Khi rảnh kiểm tra lệnh tối đa khoảng 1 lần/1,5 giây thay vì tạo request mới mỗi 650 ms.
+- Gửi trạng thái M1A và đọc cấu hình mô hình cũng có giới hạn chờ; trạng thái chỉ được đánh dấu đã gửi sau xác nhận thành công, cho phép gửi lại sau lỗi.
+- Giữ nguyên đường đọc và đồng bộ Sample Code của v4.20.16. Kiểm thử bằng mã extension thực tế trong môi trường mô phỏng: request treo, JSON treo, phản hồi muộn, giãn nhịp, gửi lại trạng thái, trang không liên quan và nhận lệnh Dừng trong khi OCR chạy. Kiểm thử không ghi dữ liệu ERP; chưa xác nhận bản sửa trong phiên Chrome đang mở của người dùng.
+
 ## [v4.20.16] — 2026-12-10
 
 - Sửa lỗi Sample Code không tự nhảy từ Arito sang Hồ sơ & Kết quả sau khi cài cập nhật, khởi động lại app hoặc mất kết nối. Chỉ ghi nhận đã gửi sau khi Bridge xác nhận thành công; lần gửi lỗi được thử lại dù vẫn ở cùng mã mẫu.

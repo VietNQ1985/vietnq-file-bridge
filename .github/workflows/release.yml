@@ -53,6 +53,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Gemini stop/restart checks failed.' }
           node ./tests/arito-sync.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Arito Sample Code reconnect checks failed.' }
+          node ./tests/m1a-sync.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'M1A command polling checks failed.' }
           node ./tests/scan-client.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Scan client tests failed.' }
           ./tests/setup-installer.ps1
