@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.14 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.15 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -223,6 +223,10 @@ table#fileTable{table-layout:fixed;width:max-content;min-width:100%}
 table#fileTable th{overflow:visible;user-select:none;padding-right:12px;border-right:1px solid #e2e8f0}
 table#fileTable th:last-child{border-right:0}
 table#fileTable td{overflow:hidden}
+table#fileTable td.copy-link-col{padding:4px;text-align:center}
+.file-copy-link{width:28px;height:26px;border:1px solid var(--border);border-radius:5px;background:var(--surface);cursor:pointer;font:inherit;color:var(--brand)}
+.file-copy-link:hover{background:var(--brand-soft);border-color:var(--brand)}
+.file-copy-link:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
 table#fileTable td.name-col{max-width:none;overflow-wrap:break-word;word-break:normal}
 table#fileTable td.name-col .name-clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
 table#fileTable td.path-col{max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -592,7 +596,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.14</b>
+    <b class="tb-ver">v4.20.15</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -661,7 +665,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.14</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.15</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -673,7 +677,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.14</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.15</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -720,6 +724,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <div class="scroll" id="fileScroll">
         <table class="list" id="fileTable">
           <colgroup id="fileCols">
+            <col style="width:44px">
             <col style="width:36px">
             <col style="width:220px">
             <col style="width:95px">
@@ -729,6 +734,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           </colgroup>
           <thead>
             <tr>
+              <th title="Copy đường dẫn file">Link</th>
               <th>STT</th>
               <th>Tên</th>
               <th>Đường dẫn</th>
@@ -801,7 +807,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <button id="batchAuditBtn" class="gemini-chip audit" type="button" title="Quét & đối chiếu hàng loạt TẤT CẢ các mẫu trên lưới Arito, gom nhóm file dùng chung và lọc ra các dòng SAI LỆCH">🔍 Soát lỗi cả lưới</button>
           <button id="quickPrompt1" class="gemini-chip" type="button" data-prompt="Trích xuất toàn bộ chỉ tiêu, kết quả kiểm nghiệm, đơn vị, phương pháp và LOD/LOQ trong tài liệu này thành bảng gọn gàng.">Trích xuất KQ</button>
           <button id="quickPrompt2" class="gemini-chip" type="button" title="Đối chiếu từng chỉ tiêu của mã mẫu hiện tại trên lưới Arito với file đang xem">Đối chiếu Arito</button>
-          <button id="compareAllFilesBtn" class="gemini-chip" type="button" style="background:#eef2ff;border-color:#818cf8;color:#3730a3" title="Đối chiếu TẤT CẢ các chỉ tiêu của mã mẫu hiện tại với TẤT CẢ các file trong thư mục mẫu đó">📚 Đối chiếu tất cả file mẫu</button>
+          <button id="compareAllFilesBtn" class="gemini-chip" type="button" style="background:#eef2ff;border-color:#818cf8;color:#3730a3" title="Đối chiếu tất cả chỉ tiêu với các file có chữ record trong tên (không phân biệt hoa/thường)">📚 Đối chiếu tất cả file mẫu</button>
           <button id="quickPrompt3" class="gemini-chip" type="button" data-prompt="Tóm tắt ngắn gọn các thông tin chính của tài liệu này (mã mẫu, ngày phân tích, kết quả nổi bật, lưu ý nếu có).">Tóm tắt file</button>
         </div>
         <div id="geminiMessages"></div>
@@ -1136,7 +1142,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   </div>
   <div id="pdfsub-sign" class="pdf-sub-pane tool-body">
     <div class="card">
-      <h3>✍ Cấu hình Ký điện tử PDF (Chuẩn PAdES · Windows / USB Token)</h3>
+      <h3>✍ Cấu hình Ký điện tử PDF (Windows / USB Token)</h3>
       <div class="field">
         <div class="field-label">
           <span>Chứng thư số Windows / USB Token</span>
@@ -1693,7 +1699,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.14"></script>
+<script src="/assets/status-bar.js?v=4.20.15"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
@@ -2045,6 +2051,20 @@ async function copyText(text, label) {
   }
 }
 
+function fileLinkPath(item) {
+  return item?.resolvedPath || item?.displayPath || item?.relPath || '';
+}
+
+function addFileLinkButton(row) {
+  const cell=row.cells[0];cell.className='copy-link-col';
+  const button=document.createElement('button');
+  button.type='button';button.className='file-copy-link';button.textContent='🔗';
+  button.title='Copy link file';button.setAttribute('aria-label','Copy link file');
+  button.onclick=event=>{event.stopPropagation();const item=entries[Number(row.dataset.index)];return copyText(fileLinkPath(item),'link file');};
+  button.ondblclick=event=>event.stopPropagation();
+  cell.append(button);
+}
+
 function formatModified(value) {
   const d = new Date(value), two = n => String(n).padStart(2, '0');
   if (!Number.isFinite(d.getTime())) return '—';
@@ -2137,16 +2157,16 @@ async function refreshBridge(id, activeCode) {
   function apply(raw) {
     const item={bridge:true,name:raw.name,displayPath:raw.path,kind:raw.kind||'File',modified:raw.modified||'—',sizeKB:raw.sizeKB,isLnk:!!raw.isLnk,resolvedName:raw.resolvedName||raw.name,resolvedPath:raw.resolvedPath||''};
     const k=key(item.displayPath);let index=positions.get(k),row=rows.get(k);
-    if(index===undefined){index=entries.length;positions.set(k,index);entries.push(item);row=document.createElement('tr');row.tabIndex=0;for(let c=0;c<6;c++)row.insertCell();row.cells[0].className=row.cells[5].className='num';row.cells[1].className='name-col';const nameDiv=document.createElement('div');nameDiv.className='name-clamp';row.cells[1].append(nameDiv);row.cells[2].className='path-col';row.cells[3].className=row.cells[4].className='nowrap';rows.set(k,row);filesTbody.append(row);}else entries[index]=item;
+    if(index===undefined){index=entries.length;positions.set(k,index);entries.push(item);row=document.createElement('tr');row.tabIndex=0;for(let c=0;c<7;c++)row.insertCell();addFileLinkButton(row);row.cells[1].className=row.cells[6].className='num';row.cells[2].className='name-col';const nameDiv=document.createElement('div');nameDiv.className='name-clamp';row.cells[2].append(nameDiv);row.cells[3].className='path-col';row.cells[4].className=row.cells[5].className='nowrap';rows.set(k,row);filesTbody.append(row);}else entries[index]=item;
     row.dataset.index=index;
-    row.cells[0].textContent=String(index+1);
-    (row.cells[1].firstElementChild||row.cells[1]).textContent=item.name;
-    row.cells[2].textContent=compactFolderCell(item.displayPath,lastBridgeTargetDir);
-    row.cells[3].textContent=item.isLnk?'Shortcut':item.kind;
-    row.cells[4].textContent=item.modified;
-    row.cells[5].textContent=Number(item.sizeKB).toFixed(1);
-    row.cells[1].title=item.name;
-    row.cells[2].title=item.displayPath;
+    row.cells[1].textContent=String(index+1);
+    (row.cells[2].firstElementChild||row.cells[2]).textContent=item.name;
+    row.cells[3].textContent=compactFolderCell(item.displayPath,lastBridgeTargetDir);
+    row.cells[4].textContent=item.isLnk?'Shortcut':item.kind;
+    row.cells[5].textContent=item.modified;
+    row.cells[6].textContent=Number(item.sizeKB).toFixed(1);
+    row.cells[2].title=item.name;
+    row.cells[3].title=item.displayPath;
   }
   try {
     const result=await folderScanner.run({templateFolder:tpl,code:activeCode,all:allChk.checked},page=>{
@@ -2256,16 +2276,16 @@ async function refresh() {
         const row = queue.shift();
         const item = items[Number(row.dataset.index)];
         if (!item || item.kind === 'Folder') {
-          if (row) { row.cells[4].textContent = '—'; row.cells[5].textContent = ''; }
+          if (row) { row.cells[5].textContent = '—'; row.cells[6].textContent = ''; }
           continue;
         }
         busy++;
         item.handle.getFile().then(file => {
-          row.cells[4].textContent = formatModified(file.lastModified);
-          row.cells[5].textContent = (file.size / 1024).toFixed(1);
+          row.cells[5].textContent = formatModified(file.lastModified);
+          row.cells[6].textContent = (file.size / 1024).toFixed(1);
         }).catch(() => {
-          row.cells[4].textContent = '—';
           row.cells[5].textContent = '—';
+          row.cells[6].textContent = '—';
         }).finally(() => {
           busy--;
           loadVisible();
@@ -2292,6 +2312,7 @@ async function refresh() {
       const fullDisplayPath = buildDisplayPath(activeCode, item.relPath);
       item.displayPath = fullDisplayPath;
 
+      row.insertCell();addFileLinkButton(row);
       const c1 = row.insertCell(); c1.className = 'num'; c1.textContent = String(index + 1);
       const c2 = row.insertCell(); c2.className = 'name-col'; const nameDiv = document.createElement('div'); nameDiv.className = 'name-clamp'; nameDiv.textContent = item.name + (/\.(lnk|url)$/i.test(item.name) ? ' (shortcut)' : ''); c2.append(nameDiv); c2.title = item.name;
       const c3 = row.insertCell(); c3.className = 'path-col'; c3.textContent = (() => { const n = String(fullDisplayPath || '').replace(/\//g, '\\'); const s = n.lastIndexOf('\\'); return s > 0 ? n.slice(0, s) : n; })(); c3.title = fullDisplayPath;
@@ -2424,6 +2445,7 @@ function triggerFileOpenOrDownload(file) {
 }
 
 function selectRow(e, activate) {
+  if(e.target.closest('button'))return;
   const row = e.target.closest('tr[data-index]');
   if (!row) return;
   filesTbody.querySelector('.active')?.classList.remove('active');
@@ -3066,8 +3088,8 @@ splitter.onpointerdown = e => {
   if (!table || !colGroup) return;
   const cols = Array.from(colGroup.querySelectorAll('col'));
   const headers = Array.from(table.querySelectorAll('thead th'));
-  const DEFAULT_FILE_COLS = [36, 220, 95, 56, 112, 62];
-  const MIN_FILE_COLS = [30, 90, 55, 44, 80, 50];
+  const DEFAULT_FILE_COLS = [44, 36, 220, 95, 56, 112, 62];
+  const MIN_FILE_COLS = [38, 30, 90, 55, 44, 80, 50];
   const STORAGE_KEY = 'tentamus_file_col_widths';
 
   function applyWidths(widths) {
@@ -3080,7 +3102,8 @@ splitter.onpointerdown = e => {
   }
 
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if(Array.isArray(saved)&&saved.length===6)saved=[DEFAULT_FILE_COLS[0],...saved];
     if (Array.isArray(saved) && saved.length === DEFAULT_FILE_COLS.length) {
       applyWidths(saved);
     }
@@ -3123,7 +3146,7 @@ splitter.onpointerdown = e => {
 
 filesTbody.onclick = e => selectRow(e, false);
 filesTbody.ondblclick = e => selectRow(e, true);
-filesTbody.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); selectRow(e, true); } };
+filesTbody.onkeydown = e => { if(e.target.closest('button'))return; if (e.key === 'Enter') { e.preventDefault(); selectRow(e, true); } };
 
 // ================= GEMINI AI PANEL =================
 const previewBody = byId('previewBody');
@@ -4098,10 +4121,10 @@ if (compareAllFilesBtn) {
     const compareCfg = geminiQuickPrompts[1];
     const comparePrompt = (compareCfg && compareCfg.prompt) || (byId('quickPrompt2') && byId('quickPrompt2').dataset.prompt) || '';
     const op=geminiClient.begin('Đối chiếu file mẫu'),task=op.task;let outcome='error',outcomeDetails={};
-    appendGeminiMsg('user', '📚 Đối chiếu TẤT CẢ file của mẫu ' + activeCode + (comparePrompt ? ('\n' + comparePrompt) : ''));
+    appendGeminiMsg('user', '📚 Đối chiếu các file có chữ record trong tên của mẫu ' + activeCode + (comparePrompt ? ('\n' + comparePrompt) : ''));
     const thinking = document.createElement('div');
     thinking.className = 'g-msg model';
-    thinking.innerHTML = '<span class="spinner"></span> Đang quét tất cả file của mẫu ' + escapeHtml(activeCode) + ' &amp; đối chiếu từng chỉ tiêu (tự dùng cache nếu đã đọc)…';
+    thinking.innerHTML = '<span class="spinner"></span> Đang đọc các file có chữ record trong tên của mẫu ' + escapeHtml(activeCode) + ' &amp; đối chiếu từng chỉ tiêu (tự dùng cache nếu đã đọc)…';
     geminiMessages.append(thinking);
     geminiMessages.scrollTop = geminiMessages.scrollHeight;
 
@@ -4148,7 +4171,7 @@ if (batchAuditBtn) {
     }
 
     const op=geminiClient.begin('Soát lỗi cả lưới'),task=op.task;let outcome='error',outcomeDetails={};
-    appendGeminiMsg('user', '🔍 Soát lỗi hàng loạt cả lưới Arito (' + gridRows.length + ' dòng, tự gom nhóm file dùng chung)…');
+    appendGeminiMsg('user', '🔍 Soát lỗi hàng loạt cả lưới Arito (' + gridRows.length + ' dòng, chỉ đọc file có chữ record trong tên và gom file dùng chung)…');
     const thinking = document.createElement('div');
     thinking.className = 'g-msg model';
     thinking.innerHTML = '<span class="spinner"></span> Đang quét thư mục song song, gom nhóm file dùng chung &amp; đối chiếu từng chỉ tiêu…';
@@ -4177,7 +4200,7 @@ if (batchAuditBtn) {
       }
       outcome='success';
       const findings = Array.isArray(data.findings) ? data.findings : [];
-      if(data.partial)appendGeminiMsg('err','Soát lỗi một phần: '+(data.fileErrors||[]).map(item=>(item.fileName||'File')+': '+item.error).join('; ')+((data.missingSamples||[]).length?' · '+data.missingSamples.length+' mẫu không có tài liệu.':'')+(data.limitReached?' · Chỉ xử lý '+data.fileLimit+' file đầu trong lượt này.':''));
+      if(data.partial)appendGeminiMsg('err','Soát lỗi một phần: '+(data.fileErrors||[]).map(item=>(item.fileName||'File')+': '+item.error).join('; ')+((data.missingSamples||[]).length?' · '+data.missingSamples.length+' mẫu không có file chứa chữ record trong tên.':'')+(data.limitReached?' · Chỉ xử lý '+data.fileLimit+' file đầu trong lượt này.':''));
       const mismatches = findings.filter(f => /SAI|LỆCH/i.test(String(f.status || '')));
 
       const box = document.createElement('div');
@@ -4780,7 +4803,7 @@ if (settingsDlg) {
           const info = document.createElement('div');
           info.innerHTML = item.ok
             ? `<strong style="color:#14532d">✓ Đã ký:</strong> <code>${escapeHtml((item.output || '').split(/[\\/]/).pop() || item.output)}</code>`
-            : `<strong style="color:#b91c1c">✕ Lỗi:</strong> ${escapeHtml(item.error || 'Không rõ lỗi')}`;
+            : `<strong style="color:#b91c1c">✕ Lỗi:</strong> <code>${escapeHtml((item.source || '').split(/[\\/]/).pop() || item.source || '')}</code><br>${escapeHtml(item.error || 'Không rõ lỗi')}`;
           row.append(info);
           if (item.ok && item.output) {
             const btns = document.createElement('div');

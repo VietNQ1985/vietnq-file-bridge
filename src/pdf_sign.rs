@@ -1421,7 +1421,7 @@ pub struct CapturedErpPayload {
 }
 
 /// Public wrapper for Tentamus Lab Assistant: sign a PDF file on disk using a Windows Certificate
-/// (USB Token or Personal Certificate Store) and write the PAdES-signed PDF to `output_path`.
+/// (USB Token or Personal Certificate Store) and write the digitally signed PDF to `output_path`.
 pub fn sign_pdf_file(
     input_path: &Path,
     output_path: &Path,
@@ -1434,7 +1434,9 @@ pub fn sign_pdf_file(
         .map_err(|e| anyhow::anyhow!("Không đọc được file PDF nguồn: {}", e))?;
     let mut settings = PdfExportSettings::default();
     settings.auto_sign = true;
-    settings.certificate_thumbprint = thumbprint.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    settings.certificate_thumbprint = thumbprint
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     settings.signature_appearance = appearance;
     settings.signature_position = position;
     let resolved = resolve_pdf_signing_settings(settings)?;
@@ -1457,13 +1459,276 @@ pub fn sign_pdf_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn indirect_image_pdf(length_reference: &str, embedded_marker: bool, side: usize) -> Vec<u8> {
+        let mut image = vec![240u8; side * side * 3];
+        if embedded_marker {
+            image[1024..1035].copy_from_slice(b"\nendstream\n");
+        }
+        let content = b"q 200 0 0 200 30 30 cm /Im1 Do Q";
+        let objects = vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>".to_vec(),
+            [format!("<< /Length {} >>\nstream\n", content.len()).as_bytes(), content, b"\nendstream"].concat(),
+            [format!("<< /Type /XObject /Subtype /Image /Width {side} /Height {side} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {length_reference} >>\nstream\n").as_bytes(), &image, b"\nendstream"].concat(),
+            image.len().to_string().into_bytes(),
+        ];
+        let mut pdf = b"%PDF-1.7\n%\x80\x81\x82\x83\n".to_vec();
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+            pdf.extend_from_slice(object);
+            pdf.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = pdf.len();
+        pdf.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+        );
+        for offset in offsets {
+            pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        pdf.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
+        );
+        pdf
+    }
+
+    #[test]
+    fn signature_preparation_reads_large_indirect_stream_without_changing_source() {
+        let source = indirect_image_pdf("6 0 R", false, 3072);
+        let base = append_pdf_xref_revision(&source).unwrap();
+        let (prepared, placeholder) = prepare_visible_windows_signature(
+            &base,
+            "CN=Local regression test",
+            "CN=Test issuer",
+            PdfSignatureAppearance::CompactRight,
+            Some(PdfSignaturePosition::BottomRight),
+            PdfSignaturePage::First,
+        )
+        .expect("A valid stream larger than 10 MiB must be signable");
+        assert!(prepared.prepared_pdf().starts_with(&base));
+        let revision =
+            prepare_pdf_signing_revision(prepared.prepared_pdf(), base.len(), &base, placeholder)
+                .unwrap();
+        assert!(revision.pdf.starts_with(&source));
+        assert!(revision.bytes_to_sign.starts_with(&source));
+        assert_eq!(
+            LopdfDocument::load_mem(&revision.pdf)
+                .unwrap()
+                .get_pages()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn indirect_stream_length_preserves_binary_markers_and_rejects_bad_references() {
+        use oxidize_pdf::parser::{PdfObject, PdfReader};
+        let source = indirect_image_pdf("6 0 R", true, 32);
+        let mut reader = PdfReader::new(std::io::Cursor::new(&source)).unwrap();
+        let PdfObject::Stream(stream) = reader.get_object(5, 0).unwrap() else {
+            panic!("Missing image")
+        };
+        assert_eq!(stream.data.len(), 32 * 32 * 3);
+        assert_eq!(&stream.data[1024..1035], b"\nendstream\n");
+        for reference in ["0 0 R", "3 0 R", "5 0 R", "7 0 R", "9223372036854775807"] {
+            let source = indirect_image_pdf(reference, false, 1);
+            let mut reader = PdfReader::new(std::io::Cursor::new(source)).unwrap();
+            assert!(
+                reader.get_object(5, 0).is_err(),
+                "Invalid length {reference} must fail closed"
+            );
+        }
+    }
+
+    #[test]
+    fn signing_still_honors_existing_certification_permissions() {
+        use oxidize_pdf::signatures::{
+            prepare_incremental_signature, CertificationPermission, SignaturePreparationOptions,
+        };
+        for (permission, allowed) in [
+            (CertificationPermission::NoChanges, false),
+            (CertificationPermission::FormFillAndSign, true),
+        ] {
+            let source = append_pdf_xref_revision(&indirect_image_pdf("6 0 R", false, 1)).unwrap();
+            let mut options = SignaturePreparationOptions::invisible("Certification");
+            options.certification = Some(permission);
+            let certified = prepare_incremental_signature(&source, &options)
+                .unwrap()
+                // Policy-only fixture: DER envelope, not a cryptographic signature.
+                .finalize(b"\x30\x02\x05\x00")
+                .unwrap();
+            let result = prepare_visible_windows_signature(
+                &append_pdf_xref_revision(&certified).unwrap(),
+                "CN=Test",
+                "CN=Test",
+                PdfSignatureAppearance::CompactRight,
+                None,
+                PdfSignaturePage::First,
+            );
+            assert_eq!(
+                result.is_ok(),
+                allowed,
+                "Permission {permission:?}: {:?}",
+                result.err()
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn two_incremental_signatures_verify_with_windows_without_using_user_certificates() {
+        use std::os::windows::process::CommandExt;
+        struct TestDirectory(PathBuf);
+        impl Drop for TestDirectory {
+            fn drop(&mut self) {
+                if self.0.is_absolute()
+                    && self.0.starts_with(std::env::temp_dir())
+                    && self
+                        .0
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with("tentamus-sign-regression-")
+                {
+                    let _ = fs::remove_dir_all(&self.0);
+                }
+            }
+        }
+        let work = TestDirectory(
+            std::env::temp_dir().join(format!("tentamus-sign-regression-{}", uuid::Uuid::new_v4())),
+        );
+        fs::create_dir_all(&work.0).unwrap();
+        let payload = work.0.join("payload.bin");
+        let cms_path = work.0.join("signature.p7s");
+        // All keys and certificates exist only in this process; no store access,
+        // user certificate, USB token, network or persistent private key is used.
+        const SCRIPT: &str = r#"
+$ErrorActionPreference='Stop'
+try { Add-Type -AssemblyName System.Security.Cryptography.Pkcs -ErrorAction Stop } catch { Add-Type -AssemblyName System.Security -ErrorAction Stop }
+$data=[IO.File]::ReadAllBytes($env:TENTAMUS_TEST_PAYLOAD)
+$cms=[Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($data),$true)
+if($env:TENTAMUS_TEST_VERIFY -eq '1') {
+    $cms.Decode([IO.File]::ReadAllBytes($env:TENTAMUS_TEST_CMS))
+    $cms.CheckSignature($true)
+} else {
+$rsa=[Security.Cryptography.RSACng]::new(2048)
+    $request=[Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Tentamus local regression test',$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $certificate=$request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5),[DateTimeOffset]::UtcNow.AddHours(1))
+    try {
+        $signer=[Security.Cryptography.Pkcs.CmsSigner]::new($certificate)
+        $signer.DigestAlgorithm=[Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
+        $cms.ComputeSignature($signer,$true)
+        $cms.CheckSignature($true)
+        [IO.File]::WriteAllBytes($env:TENTAMUS_TEST_CMS,$cms.Encode())
+    } finally { $certificate.Dispose();$rsa.Dispose() }
+}
+"#;
+        let windows_cms = |verify: bool| {
+            let output = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+                .env("TENTAMUS_TEST_PAYLOAD", &payload)
+                .env("TENTAMUS_TEST_CMS", &cms_path)
+                .env("TENTAMUS_TEST_VERIFY", if verify { "1" } else { "0" })
+                .creation_flags(0x08000000)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "Windows CMS failed: {}",
+                powershell_error(&output)
+            );
+        };
+        let mut signed = indirect_image_pdf("6 0 R", false, 3072);
+        for _ in 0..2 {
+            let base = append_pdf_xref_revision(&signed).unwrap();
+            let (prepared, placeholder) = prepare_visible_windows_signature(
+                &base,
+                "CN=Tentamus local regression test",
+                "CN=Test",
+                PdfSignatureAppearance::CompactRight,
+                Some(PdfSignaturePosition::BottomRight),
+                PdfSignaturePage::First,
+            )
+            .unwrap();
+            let revision = prepare_pdf_signing_revision(
+                prepared.prepared_pdf(),
+                base.len(),
+                &base,
+                placeholder,
+            )
+            .unwrap();
+            fs::write(&payload, &revision.bytes_to_sign).unwrap();
+            windows_cms(false);
+            let next = revision.finalize(&fs::read(&cms_path).unwrap()).unwrap();
+            assert!(
+                next.starts_with(&signed),
+                "Signing must preserve all prior revisions"
+            );
+            signed = next;
+        }
+        let document = LopdfDocument::load_mem(&signed).unwrap();
+        let mut count = 0;
+        for object in document.objects.values() {
+            let Ok(dictionary) = object.as_dict() else {
+                continue;
+            };
+            if dictionary.get(b"Type").ok().and_then(|v| v.as_name().ok())
+                != Some(b"Sig".as_slice())
+            {
+                continue;
+            }
+            let ranges = dictionary.get(b"ByteRange").unwrap().as_array().unwrap();
+            let mut data = Vec::new();
+            for pair in ranges.chunks_exact(2) {
+                let start = pair[0].as_i64().unwrap() as usize;
+                let length = pair[1].as_i64().unwrap() as usize;
+                data.extend_from_slice(&signed[start..start + length]);
+            }
+            let cms = dictionary.get(b"Contents").unwrap().as_str().unwrap();
+            let length_bytes = (cms[1] & 0x7f) as usize;
+            let (header, length) = if cms[1] & 0x80 == 0 {
+                (2, length_bytes)
+            } else {
+                (
+                    2 + length_bytes,
+                    cms[2..2 + length_bytes]
+                        .iter()
+                        .fold(0usize, |n, b| (n << 8) | usize::from(*b)),
+                )
+            };
+            fs::write(&payload, data).unwrap();
+            fs::write(&cms_path, &cms[..header + length]).unwrap();
+            windows_cms(true);
+            count += 1;
+        }
+        assert_eq!(count, 2, "Both original and new signatures must verify");
+        if let Some(output) = std::env::var_os("TENTAMUS_SIGNING_TEST_OUTPUT") {
+            fs::write(PathBuf::from(output), signed).unwrap();
+        }
+    }
     #[test]
     fn signature_page_index_clamps_first_last_and_custom() {
         assert_eq!(resolve_signature_page_index(PdfSignaturePage::First, 5), 0);
         assert_eq!(resolve_signature_page_index(PdfSignaturePage::Last, 5), 4);
         assert_eq!(resolve_signature_page_index(PdfSignaturePage::Last, 1), 0);
-        assert_eq!(resolve_signature_page_index(PdfSignaturePage::Number(3), 5), 2);
-        assert_eq!(resolve_signature_page_index(PdfSignaturePage::Number(0), 5), 0);
-        assert_eq!(resolve_signature_page_index(PdfSignaturePage::Number(99), 5), 4);
+        assert_eq!(
+            resolve_signature_page_index(PdfSignaturePage::Number(3), 5),
+            2
+        );
+        assert_eq!(
+            resolve_signature_page_index(PdfSignaturePage::Number(0), 5),
+            0
+        );
+        assert_eq!(
+            resolve_signature_page_index(PdfSignaturePage::Number(99), 5),
+            4
+        );
     }
 }

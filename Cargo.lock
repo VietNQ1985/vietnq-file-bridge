@@ -1795,8 +1795,6 @@ dependencies = [
 [[package]]
 name = "oxidize-pdf"
 version = "5.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ead176fffef7a8b9f25bdf7f06b693b6065dc0658e8894fd6732dc321483d770"
 dependencies = [
  "aes",
  "bitflags",
@@ -3157,7 +3155,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vietnq-file-bridge"
-version = "4.20.14"
+version = "4.20.15"
 dependencies = [
  "anyhow",
  "base64",

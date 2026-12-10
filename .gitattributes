@@ -5,3 +5,6 @@ assets/viewer_v2.html -text whitespace=cr-at-eol
 
 # Keep the model dictionary bytes identical to the ONNX character metadata.
 pdf-renamer/local-ocr/en-dict.txt -text whitespace=-blank-at-eol,cr-at-eol
+
+# Preserve third-party source bytes; retain upstream whitespace in the vendored tree.
+vendor/oxidize-pdf/** -text whitespace=-blank-at-eol,-blank-at-eof

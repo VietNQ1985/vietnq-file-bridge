@@ -1096,7 +1096,26 @@ QUY TẮC: Khớp ĐỒNG THỜI `sample_code` VÀ đúng chỉ tiêu; điền s
     }
 }
 
-/// Batch QA Audit: scans folders for all sample codes on the Arito grid,
+fn is_record_name(name: &str) -> bool {
+    // Match the file name, never a parent folder called Record.
+    let leaf = name.rsplit(['\\', '/']).next().unwrap_or(name);
+    leaf.to_ascii_lowercase().contains("record")
+}
+
+fn record_candidate(file: &win_fs::ListedFile) -> Option<PathBuf> {
+    let actual = PathBuf::from(if file.is_lnk && !file.resolved_path.is_empty() {
+        &file.resolved_path
+    } else {
+        &file.path
+    });
+    let target_name = actual.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+    if !is_record_name(&file.name) && !is_record_name(&target_name) {
+        return None;
+    }
+    actual.is_file().then_some(actual)
+}
+
+/// Batch QA Audit: scans files containing record in the name for all sample codes on the Arito grid,
 /// deduplicates shared PDF/image files by resolved actualPath, reads each unique file ONCE (via cache),
 /// and returns a unified discrepancy list across the entire grid!
 pub fn handle_batch_audit(body: &Value) -> Value {
@@ -1156,14 +1175,7 @@ pub fn handle_batch_audit(body: &Value) -> Value {
         let mut matched_any = false;
         for f in files {
             if token.is_cancelled(){return crate::gemini_jobs::cancelled();}
-            let actual = if f.is_lnk && !f.resolved_path.is_empty() {
-                PathBuf::from(&f.resolved_path)
-            } else {
-                PathBuf::from(&f.path)
-            };
-            if !actual.is_file() {
-                continue;
-            }
+            let Some(actual) = record_candidate(&f) else { continue; };
             matched_any = true;
             let key = actual.to_string_lossy().to_lowercase();
             let entry = file_to_rows
@@ -1303,7 +1315,7 @@ Trả về DUY NHẤT mảng JSON cùng cấu trúc (`sample_code`, `ten_param`,
     }
 
     if scanned_files.is_empty() {
-        return json!({"ok":false,"inputUnavailable":true,"error":"Không có file/cache đọc và đối chiếu được; chưa có kết quả soát lỗi.","fileErrors":file_errors,"missingSamples":sample_missing_files});
+        return json!({"ok":false,"inputUnavailable":true,"error":"Không có file có chữ record trong tên đọc và đối chiếu được; chưa có kết quả soát lỗi.","fileErrors":file_errors,"missingSamples":sample_missing_files});
     }
     let mismatch_count = findings
         .iter()
@@ -1331,7 +1343,7 @@ Trả về DUY NHẤT mảng JSON cùng cấu trúc (`sample_code`, `ten_param`,
     })
 }
 
-/// Compare ALL parameters of a single sample_code on Arito against ALL files inside that sample's folder.
+/// Compare all parameters of a sample against its matching files containing record in the name.
 pub fn handle_compare_sample(body: &Value) -> Value {
     let token=crate::gemini_jobs::current_token();
     if token.is_cancelled(){return crate::gemini_jobs::cancelled();}
@@ -1374,14 +1386,7 @@ pub fn handle_compare_sample(body: &Value) -> Value {
     let mut unique_files: Vec<PathBuf> = Vec::new();
     for f in files {
         if token.is_cancelled(){return crate::gemini_jobs::cancelled();}
-        let actual = if f.is_lnk && !f.resolved_path.is_empty() {
-            PathBuf::from(&f.resolved_path)
-        } else {
-            PathBuf::from(&f.path)
-        };
-        if !actual.is_file() {
-            continue;
-        }
+        let Some(actual) = record_candidate(&f) else { continue; };
         let key = actual.to_string_lossy().to_lowercase();
         if seen_paths.insert(key) {
             if unique_files.len()<10 {unique_files.push(actual);}
@@ -1389,7 +1394,7 @@ pub fn handle_compare_sample(body: &Value) -> Value {
     }
 
     if unique_files.is_empty() {
-        return json!({ "ok": false,"inputUnavailable":true, "error": format!("Thư mục mẫu {} không có tài liệu đọc được để đối chiếu.", code) });
+        return json!({ "ok": false,"inputUnavailable":true, "error": format!("Thư mục mẫu {} không có file có chữ record trong tên đọc được để đối chiếu.", code) });
     }
 
     enum CompareFileOutcome {
@@ -1463,7 +1468,7 @@ pub fn handle_compare_sample(body: &Value) -> Value {
     };
 
     let prompt = format!(
-        "Áp dụng ĐẦY ĐỦ yêu cầu đối chiếu sau cho MÃ MẪU {} trên TẤT CẢ {} file tài liệu kiểm nghiệm của mẫu này bên dưới:\n{}\n\n\
+        "Áp dụng ĐẦY ĐỦ yêu cầu đối chiếu sau cho MÃ MẪU {} trên {} file có chữ record trong tên của mẫu này bên dưới:\n{}\n\n\
 BỔ SUNG KHI ĐỐI CHIẾU NHIỀU FILE:\n\
 - Với mỗi chỉ tiêu trên Arito, tự tìm đúng file và số trang tương ứng trong tất cả {} file bên dưới.\n\
 - Bắt buộc thêm cột `File & Trang` vào bảng kết quả để biết rõ chỉ tiêu đó lấy từ file nào, trang nào.\n\
@@ -1653,6 +1658,29 @@ pub fn handle_raw_generate(body: &Value) -> Value {
 #[cfg(test)]
 mod document_guard_tests {
     use super::*;
+    #[test]
+    fn bulk_comparison_only_selects_record_names_or_shortcut_targets() {
+        for name in ["26-000726_Na K Ca Fe_Testing record-1.pdf", "FOOD_TESTING_RECORD.pdf", "Testing-Record.xlsx", "testing   record.csv", "Testing Records.pdf", "Test record.pdf", "record testing.pdf", "RECORD.pdf", "Record01.xlsx"] {
+            assert!(is_record_name(name), "Must include {name}");
+        }
+        for name in ["Spectrum.pdf", "SKD.pdf", "Test report.pdf", "C:\\Record\\Spectrum.pdf"] {
+            assert!(!is_record_name(name), "Must exclude {name}");
+        }
+        let folder=std::env::temp_dir().join(format!("Testing Record-scope-{}",uuid::Uuid::new_v4()));
+        fs::create_dir_all(&folder).unwrap();
+        let record=folder.join("Testing_Record-1.pdf");fs::write(&record,b"candidate only; never read or sent").unwrap();
+        let spectrum=folder.join("Spectrum.pdf");fs::write(&spectrum,b"must not be selected").unwrap();
+        let candidate=|name:&str,path:&Path,is_lnk:bool,resolved:&str|win_fs::ListedFile {
+            name:name.into(),path:path.to_string_lossy().into_owned(),kind:"File".into(),modified:String::new(),size_kb:0.0,
+            is_lnk,resolved_path:resolved.into(),resolved_name:String::new(),
+        };
+        assert!(record_candidate(&candidate("Spectrum.pdf",&spectrum,false,"")).is_none());
+        assert_eq!(record_candidate(&candidate("Testing_Record-1.pdf",&record,false,"")),Some(record.clone()));
+        assert_eq!(record_candidate(&candidate("alias.lnk",&folder.join("alias.lnk"),true,&record.to_string_lossy())),Some(record));
+        assert!(record_candidate(&candidate("alias.lnk",&folder.join("alias.lnk"),true,&spectrum.to_string_lossy())).is_none());
+        assert!(record_candidate(&candidate("Testing Record folder",&folder,false,"")).is_none());
+        fs::remove_dir_all(folder).unwrap();
+    }
     struct Offline;
     impl Offline { fn new()->Self {DENY_NETWORK.with(|deny|deny.set(true));Self} }
     impl Drop for Offline {fn drop(&mut self){DENY_NETWORK.with(|deny|deny.set(false));}}

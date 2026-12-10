@@ -1,6 +1,6 @@
 [package]
 name = "vietnq-file-bridge"
-version = "4.20.14"
+version = "4.20.15"
 edition = "2021"
 description = "Tentamus Lab Assistant - Rust WebView, PDF v13, RustyFiles, Chrome/Edge and Arito"
 
@@ -41,7 +41,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 anyhow = "1"
 uuid = { version = "1", features = ["v4"] }
 windows-core = "0.58"
-oxidize-pdf = { version = "5.5.7", default-features = false, features = ["compression", "signatures"] }
+oxidize-pdf = { version = "=5.7.0", default-features = false, features = ["compression", "signatures"] }
 libloading = "0.8"
 fancy-regex = "0.16"
 unicode-normalization = "0.1"
@@ -85,3 +85,6 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[patch.crates-io]
+oxidize-pdf = { path = "vendor/oxidize-pdf" }

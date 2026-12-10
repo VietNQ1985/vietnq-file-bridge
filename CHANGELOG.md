@@ -6,6 +6,15 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.15] — 2026-12-10
+
+- Thêm nút copy link ở trước cột STT trong danh sách file. Copy đường dẫn đích của shortcut khi đã phân giải; thao tác copy giữ nguyên file đang xem. Giữ lại độ rộng các cột đã lưu khi thêm cột Link.
+- Sửa lỗi ký PDF ảnh lớn báo `invalid DocMDP/FieldMDP policy` / `Could not find 'endstream' within 10485760 bytes`: đọc đúng độ dài luồng tham chiếu, giữ nguyên dữ liệu nhị phân và các bản ký trước. Vẫn kiểm tra quyền DocMDP/FieldMDP; không chuyển PDF thành ảnh để ký.
+- Kết quả ký lỗi hiển thị thêm tên file để dễ kiểm tra từng tài liệu.
+- Khi đối chiếu tất cả file mẫu hoặc soát lỗi cả lưới, chỉ đọc các file có chữ `record` trong tên (không phân biệt hoa/thường). Áp dụng bộ lọc trước khi đọc file/cache và trước giới hạn số file; không tự đọc các file khác khi không tìm thấy file có chữ `record`.
+- Củng cố nút Dừng Gemini khi I/O Windows đang chờ: hủy là kết thúc, không tự đọc/ghi lại; vẫn giữ thời gian chờ của yêu cầu thường.
+- Bổ sung kiểm thử PDF ảnh lớn, dữ liệu nhị phân chứa chữ `endstream`, tham chiếu độ dài lỗi, quyền ký hiện có, ký hai lần và xác minh cả hai chữ ký bằng Windows với chứng thư thử nghiệm tạm trong bộ nhớ.
+
 ## [v4.20.14] — 2026-12-10
 
 - Thêm nút Dừng trong khung Gemini và thanh trạng thái, dùng cho hỏi tài liệu, trích xuất/điền KQ, đối chiếu tất cả file mẫu và soát lỗi cả lưới.

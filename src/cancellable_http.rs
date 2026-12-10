@@ -5,7 +5,7 @@ use std::{
     io::{Read, Write},
     net::TcpStream,
     sync::{Arc, OnceLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use ureq::{ReadWrite, TlsConnector};
 
@@ -16,6 +16,72 @@ struct Connector {
 struct Stream {
     inner: Box<dyn ReadWrite>,
     _guard: Option<SocketGuard>,
+    token: Cancellation,
+    poll_socket: bool,
+}
+impl Stream {
+    fn check(&self) -> std::io::Result<()> {
+        self.token
+            .check()
+            .map_err(|message| std::io::Error::new(std::io::ErrorKind::ConnectionAborted, message))
+    }
+
+    fn io<T>(
+        &mut self,
+        read: bool,
+        mut action: impl FnMut(&mut dyn ReadWrite) -> std::io::Result<T>,
+    ) -> std::io::Result<T> {
+        self.check()?;
+        if !self.poll_socket || self.inner.socket().is_none() {
+            let result = action(self.inner.as_mut());
+            self.check()?;
+            return result;
+        }
+        let socket = self.inner.socket().unwrap();
+        let timeout = if read {
+            socket.read_timeout()?
+        } else {
+            socket.write_timeout()?
+        };
+        let deadline = timeout.and_then(|limit| Instant::now().checked_add(limit));
+        // A bounded socket wait guarantees a pending Windows read/write also
+        // observes cancellation. Keep the caller's original request deadline.
+        let result = (|| loop {
+            self.check()?;
+            let remaining = deadline.map(|end| end.saturating_duration_since(Instant::now()));
+            if remaining.is_some_and(|left| left.is_zero()) {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            let step = remaining
+                .unwrap_or(Duration::from_millis(200))
+                .min(Duration::from_millis(200));
+            let socket = self.inner.socket().unwrap();
+            if read {
+                socket.set_read_timeout(Some(step))?;
+            } else {
+                socket.set_write_timeout(Some(step))?;
+            }
+            match action(self.inner.as_mut()) {
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                    ) =>
+                {
+                    continue
+                }
+                value => return value,
+            }
+        })();
+        let socket = self.inner.socket().unwrap();
+        if read {
+            let _ = socket.set_read_timeout(timeout);
+        } else {
+            let _ = socket.set_write_timeout(timeout);
+        }
+        self.check()?;
+        result
+    }
 }
 impl fmt::Debug for Stream {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -24,15 +90,15 @@ impl fmt::Debug for Stream {
 }
 impl Read for Stream {
     fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
-        self.inner.read(b)
+        self.io(true, |io| io.read(b))
     }
 }
 impl Write for Stream {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.inner.write(b)
+        self.io(false, |io| io.write(b))
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        self.inner.flush()
+        self.io(false, |io| io.flush())
     }
 }
 impl ReadWrite for Stream {
@@ -48,15 +114,25 @@ impl TlsConnector for Connector {
     ) -> Result<Box<dyn ReadWrite>, ureq::Error> {
         self.token
             .check()
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Interrupted, e))?;
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::ConnectionAborted, e))?;
         let guard = io
             .socket()
             .map(|s| self.token.socket_guard(s))
             .transpose()?;
+        // Gate raw socket I/O too: TLS and read_exact may retry Interrupted.
+        // Cancellation is terminal and must not start another read/write.
+        let io = Box::new(Stream {
+            inner: io,
+            _guard: None,
+            token: self.token.clone(),
+            poll_socket: true,
+        });
         let stream = self.inner.connect(name, io)?;
         Ok(Box::new(Stream {
             inner: stream,
             _guard: guard,
+            token: self.token.clone(),
+            poll_socket: false,
         }))
     }
 }
@@ -76,6 +152,79 @@ fn config(roots: ureq::rustls::RootCertStore) -> Arc<ureq::rustls::ClientConfig>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn socket_polling_keeps_waiting_for_valid_data_and_restores_the_original_timeout() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            std::thread::sleep(Duration::from_millis(550));
+            socket.write_all(b"OK").unwrap();
+        });
+        let socket = TcpStream::connect(address).unwrap();
+        let timeout = Some(Duration::from_secs(5));
+        socket.set_read_timeout(timeout).unwrap();
+        let mut stream = Stream {
+            inner: Box::new(socket),
+            _guard: None,
+            token: Cancellation::default(),
+            poll_socket: true,
+        };
+        let mut reply = [0; 2];
+        stream.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"OK");
+        assert_eq!(stream.socket().unwrap().read_timeout().unwrap(), timeout);
+        server.join().unwrap();
+    }
+    #[test]
+    fn cancellation_is_terminal_even_when_windows_io_reports_interrupted() {
+        struct InterruptingIo(Cancellation, usize);
+        impl fmt::Debug for InterruptingIo {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("InterruptingIo")
+            }
+        }
+        impl Read for InterruptingIo {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                self.1 += 1;
+                assert_eq!(self.1, 1, "read_exact must not retry a cancelled request");
+                self.0.cancel();
+                Err(std::io::ErrorKind::Interrupted.into())
+            }
+        }
+        impl Write for InterruptingIo {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                panic!("No writes after cancellation")
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                panic!("No flush after cancellation")
+            }
+        }
+        impl ReadWrite for InterruptingIo {
+            fn socket(&self) -> Option<&TcpStream> {
+                None
+            }
+        }
+        let token = Cancellation::default();
+        let mut stream = Stream {
+            inner: Box::new(InterruptingIo(token.clone(), 0)),
+            _guard: None,
+            token,
+            poll_socket: false,
+        };
+        assert_eq!(
+            stream.read_exact(&mut [0]).unwrap_err().kind(),
+            std::io::ErrorKind::ConnectionAborted
+        );
+        assert_eq!(
+            stream.write(b"late request").unwrap_err().kind(),
+            std::io::ErrorKind::ConnectionAborted
+        );
+        assert_eq!(
+            stream.flush().unwrap_err().kind(),
+            std::io::ErrorKind::ConnectionAborted
+        );
+    }
     #[test]
     #[allow(deprecated)]
     fn cancellation_closes_the_inflight_tls_socket_and_returns_promptly() {

@@ -50,6 +50,7 @@ if($IncludeWebView2){
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'config.ini.sample') -Destination $payload
 New-Item -ItemType Directory -Force -Path (Join-Path $payload 'NOTICES') | Out-Null
 Copy-Item -LiteralPath (Join-Path $repository 'assets/document-reader-notices.txt') -Destination (Join-Path $payload 'NOTICES/Document-Readers-LICENSES.txt')
+Copy-Item -LiteralPath (Join-Path $repository 'vendor/oxidize-pdf/LICENSE') -Destination (Join-Path $payload 'NOTICES/Oxidize-PDF-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $repository 'src/rustyfiles/LICENSE') -Destination (Join-Path $payload 'NOTICES/RustyFiles-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $repository 'src/rustyfiles/PROVENANCE.md') -Destination (Join-Path $payload 'NOTICES/RustyFiles-PROVENANCE.md')
 $files=@(Get-ChildItem -LiteralPath $payload -File -Recurse | ForEach-Object {
