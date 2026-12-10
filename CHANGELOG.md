@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.14] — 2026-12-10
+
+- Thêm nút Dừng trong khung Gemini và thanh trạng thái, dùng cho hỏi tài liệu, trích xuất/điền KQ, đối chiếu tất cả file mẫu và soát lỗi cả lưới.
+- Nút Dừng hủy đúng lượt xử lý: ngừng các bước đọc/OCR tiếp theo, ngắt kết nối Gemini đang chờ và bỏ phản hồi về muộn. Có thể bắt đầu lượt mới mà lượt cũ không ghi đè kết quả hoặc mở lại nút sai trạng thái.
+- Hủy cả giai đoạn kiểm tra file/cache; tác vụ đã dừng không được khởi động lại nếu yêu cầu hủy đến trước yêu cầu xử lý.
+- Bảo vệ cache khỏi kết quả OCR về sau khi hủy; tệp cache tạm có tên riêng cho từng lần sao chép để việc dừng/chạy lại không đụng nhau.
+- Kiểm tra ngắt socket TLS thực tế, hủy sớm, dừng/chạy lại, phản hồi cũ và tình huống hết thời gian chờ.
+
 ## [v4.20.13] — 2026-12-10
 
 - Thu gọn tab Hồ sơ & Kết quả: ẩn dòng tên file, dung lượng, ngày sửa và đường dẫn đích của shortcut bên dưới dòng Thư mục khi xem file thành công.

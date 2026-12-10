@@ -8,6 +8,8 @@ mod ocr_provider;
 mod desktop;
 mod file_cache;
 mod gemini;
+mod gemini_jobs;
+mod cancellable_http;
 mod document_input;
 mod ocr_opt;
 mod local_ocr;
@@ -114,7 +116,7 @@ fn respond_gemini_operation(mut req:Request,handler:fn(&Value)->Value) {
     let route=req.url().split('?').next().unwrap_or("").to_string();
     let started=std::time::Instant::now();
     let body=read_json_body(&mut req);
-    let mut result=handler(&body);
+    let mut result=gemini_jobs::run(&body,handler);
     let elapsed=started.elapsed().as_millis();
     result["elapsedMs"]=json!(elapsed);
     app_log::event(if result["ok"]==true{"INFO"}else{"WARN"},if result["inputUnavailable"]==true{"gemini_input_rejected"}else{"gemini_request_finished"},json!({
@@ -589,8 +591,14 @@ fn handle_request(mut req: Request) {
         (Method::Get, "/assets/status-bar.js") => {
             let mut response=Response::from_data(include_bytes!("../assets/status_bar.js").to_vec());
             response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());
             for header in cors_headers(){response.add_header(header);}
             let _=req.respond(response);
+        }
+        (Method::Get, "/assets/gemini-client.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/gemini_client.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);
         }
         (Method::Get, "/assets/updates.js") => {
             let mut response=Response::from_data(include_bytes!("../assets/updates.js").to_vec());
@@ -685,7 +693,7 @@ fn handle_request(mut req: Request) {
         }
         (Method::Post, "/api/gemini/input") => {
             let body = read_json_body(&mut req);
-            respond_json(req, 200, gemini::input_status(&body));
+            respond_json(req, 200, gemini_jobs::preflight(&body,gemini::input_status));
         }
         (Method::Get, "/api/gemini/cache") | (Method::Post, "/api/gemini/cache") => {
             let fp = if method == Method::Post {
@@ -731,6 +739,9 @@ fn handle_request(mut req: Request) {
         }
         (Method::Post, "/api/gemini/compare-sample") => {
             respond_gemini_operation(req,gemini::handle_compare_sample);
+        }
+        (Method::Post, "/api/gemini/cancel") => {
+            let body=read_json_body(&mut req);respond_json(req,200,gemini_jobs::cancel(&body));
         }
         (Method::Post, "/api/gemini/raw") => {
             let body = read_json_body(&mut req);

@@ -346,7 +346,7 @@ impl GeminiOcr {
             } else {
                 remaining.min(Duration::from_secs(10))
             };
-            let response = ureq::post(&format!(
+            let response = crate::cancellable_http::agent(token).post(&format!(
                 "{}/{}:generateContent",
                 self.endpoint,
                 urlencoding::encode(&model)
@@ -508,13 +508,13 @@ impl GeminiOcr {
         if token.is_cancelled() {
             return Err(Failure::cancelled());
         }
-        self.available()?;
+        crate::gemini_jobs::with_token(token,||self.available())?;
         let started = Instant::now();
         let (slot, aborted) = loop {
             if token.is_cancelled() {
                 return Err(Failure::cancelled());
             }
-            self.available()?;
+            crate::gemini_jobs::with_token(token,||self.available())?;
             let mut active = slots().lock();
             if active.len() < MAX_ACTIVE {
                 let id = uuid::Uuid::new_v4().to_string();
@@ -538,7 +538,7 @@ impl GeminiOcr {
             .name("gemini-rename-ocr".into())
             .spawn(move || {
                 let _slot = slot;
-                let result = client.generate(&payload, &task_token, &task_aborted);
+                let result = crate::gemini_jobs::with_token(&task_token,||client.generate(&payload, &task_token, &task_aborted));
                 let _ = sender.send(result);
             })
             .map_err(|_| Failure::new("worker_error", "Không tạo được tác vụ Gemini OCR."))?;

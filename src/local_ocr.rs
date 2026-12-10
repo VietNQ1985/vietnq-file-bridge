@@ -62,7 +62,7 @@ fn recognize_with(
     let result = guard
         .as_mut()
         .unwrap()
-        .run_image(image)
+        .run_image_cancellable(image,token.ocr_token())
         .map_err(|e| e.to_string())?;
     token.check()?;
     drop(guard);

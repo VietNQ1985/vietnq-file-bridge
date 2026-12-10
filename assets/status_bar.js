@@ -1,6 +1,6 @@
 /* One operation clock for every tab. Background health/sync polling is excluded. */
 (() => {
-  const active = new Map(), history = [];
+  const active = new Map(), history = [], cancelHandlers = new Map();
   const byId = id => document.getElementById(id);
   const labels = {
     '/api/gemini/ask':'Phân tích tài liệu', '/api/gemini/extract-grid':'Trích xuất kết quả',
@@ -39,6 +39,9 @@
     byId('appStatusSource').textContent = task ? sourceName(task.source)+(task.model ? ' · '+task.model : '') : '—';
     byId('appStatusElapsed').textContent = task ? time(task.elapsedMs ?? performance.now()-task.start) : '0 ms';
     byId('appStatusActive').textContent = active.size > 1 ? `${active.size} tác vụ` : '';
+    const cancellable=[...active.values()].filter(task=>cancelHandlers.has(task.id)).at(-1);
+    byId('appStatusStopBtn').hidden=!cancellable;
+    byId('appStatusStopBtn').title=cancellable?'Dừng '+cancellable.label:'';
     const progress = byId('appStatusProgress');
     progress.hidden = !running;
     if (task?.total > 0) { progress.max = task.total; progress.value = Math.min(task.completed || 0,task.total); }
@@ -52,6 +55,7 @@
     if (!active.has(task.id)) return;
     Object.assign(task,details,{state,elapsedMs:Math.max(0,performance.now()-task.start)});
     active.delete(task.id); latest = task;
+    cancelHandlers.delete(task.id);
     history.unshift(snapshot(task)); history.length = Math.min(history.length,100);
     render();
     if (byId('appStatusHistory').open) renderHistory();
@@ -61,7 +65,7 @@
     active.set(task.id,task); latest=task;
     if (!timer) timer=setInterval(render,100);
     render();
-    return {id:task.id,update(details){if(active.has(task.id)){Object.assign(task,details);render();}},
+    return {id:task.id,onCancel(handler){if(active.has(task.id)){cancelHandlers.set(task.id,handler);render();}},update(details){if(active.has(task.id)){Object.assign(task,details);render();}},
       finish(state,details){finish(task,state,details);},elapsed(){return task.elapsedMs ?? performance.now()-task.start;}};
   }
   function notice(message, state = 'blocked', label = 'Kiểm tra đầu vào') { const task=begin(label); task.finish(state,{message}); }
@@ -100,11 +104,12 @@
     <span id="appStatusState" role="status" aria-live="polite">Sẵn sàng</span><span id="appStatusTask"></span>
     <span id="appStatusSource"></span><progress id="appStatusProgress" hidden aria-label="Tiến độ tác vụ"></progress><span id="appStatusCount"></span>
     <span id="appStatusActive"></span><span id="appStatusPrevious"></span><span class="app-time">Thời gian: <strong id="appStatusElapsed">0 ms</strong></span>
-    <button id="appStatusHistoryBtn" type="button">Lịch sử thời gian</button></footer>
+    <button id="appStatusStopBtn" type="button" hidden>Dừng</button><button id="appStatusHistoryBtn" type="button">Lịch sử thời gian</button></footer>
     <dialog id="appStatusHistory"><h3>Thời gian thực hiện các tác vụ</h3><p class="hint">Tối đa 100 lượt trong phiên này. Chỉ so chênh lệch giữa các lượt hoàn tất cùng tác vụ và tab. Nguồn file/cache và model giúp so sánh đúng điều kiện; không lưu nội dung tài liệu.</p>
     <div style="overflow:auto;max-height:55vh"><table><thead><tr><th>Bắt đầu</th><th>Tab</th><th>Tác vụ</th><th>Trạng thái</th><th>Nguồn</th><th>Model</th><th>Thời gian</th><th>Chênh lệch</th></tr></thead><tbody id="appStatusHistoryRows"></tbody></table><p id="appStatusHistoryEmpty">Chưa có tác vụ hoàn tất.</p></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="appStatusExport" type="button" class="btn">Xuất JSON</button><button id="appStatusHistoryClose" type="button" class="btn primary">Đóng</button></div></dialog>`);
   byId('appStatusHistoryBtn').onclick=()=>{renderHistory();byId('appStatusHistory').showModal();};
+  byId('appStatusStopBtn').onclick=()=>{const task=[...active.values()].filter(task=>cancelHandlers.has(task.id)).at(-1);if(task)cancelHandlers.get(task.id)?.();};
   byId('appStatusHistoryClose').onclick=()=>byId('appStatusHistory').close();
   byId('appStatusExport').onclick=()=>{
     const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify({format:'tentamus-operation-timings',version:1,exportedAt:new Date().toISOString(),operations:history.map(({message,...metrics})=>metrics)},null,2)],{type:'application/json'}));

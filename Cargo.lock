@@ -3157,7 +3157,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vietnq-file-bridge"
-version = "4.20.13"
+version = "4.20.14"
 dependencies = [
  "anyhow",
  "base64",
@@ -3185,6 +3185,7 @@ dependencies = [
  "ureq",
  "urlencoding",
  "uuid",
+ "webpki-roots 0.26.11",
  "webview2-com",
  "windows",
  "windows-core 0.58.0",

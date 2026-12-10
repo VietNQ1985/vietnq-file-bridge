@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.13 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.14 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -62,6 +62,8 @@ body{font:13px/1.45 'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--te
 #appStatusSource{max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #appStatusProgress{width:90px;height:8px;accent-color:var(--brand)}
 #appStatusCount,#appStatusPrevious,.app-time{white-space:nowrap;font-variant-numeric:tabular-nums}
+#geminiStopBtn[hidden],#appStatusStopBtn[hidden]{display:none!important}
+#appStatusStopBtn{font:inherit;background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;border-radius:5px;padding:3px 8px;cursor:pointer;white-space:nowrap}
 #appStatusHistoryBtn{font:inherit;background:white;color:var(--brand);border:1px solid var(--border-strong);border-radius:5px;padding:3px 8px;cursor:pointer;white-space:nowrap}
 #appStatusHistory{width:min(1080px,94vw);max-width:94vw;border:1px solid var(--border-strong);border-radius:10px;padding:16px;box-shadow:var(--shadow-md)}
 #geminiRowWrap[hidden]{display:none}
@@ -590,7 +592,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.13</b>
+    <b class="tb-ver">v4.20.14</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -659,7 +661,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.13</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.14</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -671,7 +673,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.13</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.14</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -806,6 +808,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         <div class="gemini-disclaimer">⚠ <strong>Lưu ý:</strong> Nội dung do AI trích xuất chỉ mang tính hỗ trợ tham khảo, có thể nhầm lẫn chữ viết tay. Người dùng cần tự đối chiếu với hồ sơ gốc và chịu trách nhiệm về kết quả nhập/duyệt trên Arito.</div>
         <div class="gemini-foot">
           <textarea id="geminiInput" rows="2" placeholder="Hỏi Gemini về file đang xem… (Enter gửi)"></textarea>
+          <button id="geminiStopBtn" class="btn warn" type="button" hidden>Dừng</button>
           <button id="geminiSendBtn" class="btn primary" type="button">Gửi</button>
         </div>
       </aside>
@@ -1690,7 +1693,8 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js"></script>
+<script src="/assets/status-bar.js?v=4.20.14"></script>
+<script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
 const byId = id => document.getElementById(id);
@@ -1869,10 +1873,15 @@ async function idbGet(key) {
 
 async function bridgeFetch(endpoint, opts = {}, timeoutMs = 15000) {
   const ctrl = new AbortController();
+  let signal=ctrl.signal;
+  if(opts.signal){
+    if(typeof AbortSignal.any==='function')signal=AbortSignal.any([ctrl.signal,opts.signal]);
+    else {if(opts.signal.aborted)ctrl.abort();else opts.signal.addEventListener('abort',()=>ctrl.abort(),{once:true});}
+  }
   const timer = timeoutMs > 0 ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   const {statusTask,...fetchOptions}=opts;
   try {
-    return await TentamusStatus.request(endpoint,opts,()=>fetch(BRIDGE_URL + endpoint, { ...fetchOptions, signal: ctrl.signal }));
+    return await TentamusStatus.request(endpoint,opts,()=>fetch(BRIDGE_URL + endpoint, { ...fetchOptions, signal }));
   } finally {
     clearTimeout(timer);
   }
@@ -2089,6 +2098,7 @@ function jumpToPdfPage(pageNum) {
 
 // ================= TAB 1: SEARCH & PREVIEW =================
 function clearPreview() {
+  globalThis.cancelGeminiOperation?.('Đã dừng do đổi file hoặc thư mục.');
   previewTask?.finish('cancelled',{message:'Đã đổi file hoặc thư mục'});previewTask=null;
   previewVersion++;
   preview.classList.remove('full-bleed');
@@ -3130,11 +3140,22 @@ const geminiCacheBadge = byId('geminiCacheBadge');
 const rescanFileBtn = byId('rescanFileBtn');
 const autoFillSampleBtn = byId('autoFillSampleBtn');
 const autoFillAllBtn = byId('autoFillAllBtn');
+const geminiStopBtn=byId('geminiStopBtn');
+const geminiClient=new GeminiOperationClient({request:bridgeFetch,status:TentamusStatus,
+  cancelRequest:async operationId=>{const res=await bridgeFetch('/api/gemini/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operationId}),keepalive:true,statusTask:false},5000);const data=await res.json();if(!data.ok)throw Error(data.error||'Chưa dừng được tác vụ phía máy chủ.');},
+  onBusy:busy=>{geminiBusy=busy;geminiStopBtn.hidden=!busy;syncGeminiDocumentActions();},
+  onCancel:message=>appendGeminiMsg('model',message,'Trạng thái'),
+  onCancelFailure:()=>appendGeminiMsg('err','Đã dừng chờ kết quả, nhưng chưa xác nhận dừng phía máy chủ. Kiểm tra kết nối ứng dụng.'),
+});
+geminiStopBtn.onclick=()=>geminiClient.cancel();
+globalThis.cancelGeminiOperation=message=>geminiClient.cancel(message);
+addEventListener('pagehide',()=>geminiClient.cancel('Đã đóng giao diện.'),{once:true});
 let geminiInputGeneration=0;
 let geminiInputUsable=false;
 
 function syncGeminiDocumentActions() {
   const allowed=geminiInputUsable&&byId('geminiAttachFile').checked&&!geminiBusy;
+  for(const id of ['compareAllFilesBtn','batchAuditBtn','rescanFileBtn']){const button=byId(id);if(button)button.disabled=geminiBusy||!bridgeOnline||!geminiHasKey;}
   for(const id of ['geminiSendBtn','quickPrompt1','quickPrompt2','quickPrompt3','autoFillSampleBtn','autoFillAllBtn']) {
     const button=byId(id);if(button){button.disabled=!allowed;button.title=allowed?'Phân tích nội dung tài liệu đã kiểm tra':'Chọn file đọc được hoặc cache hợp lệ và bật Đính kèm file trước khi chạy.';}
   }
@@ -3145,13 +3166,12 @@ function geminiDocumentBody() {
   return {filePath:entries[selectedIndex]?.bridge?currentPreviewPath:'',fileName:currentPreviewFile?.name||'',extractedText:currentPreviewText};
 }
 
-async function validateGeminiDocument(task) {
+async function validateGeminiDocument(task,op) {
   if(!byId('geminiAttachFile').checked)throw Error('Hãy bật Đính kèm file và chọn tài liệu cần phân tích. Dữ liệu dòng Arito không thay thế tài liệu.');
   const version=previewVersion,body=geminiDocumentBody();
   if(!body.filePath&&!body.extractedText.trim())throw Error('Chưa chọn file và không có cache tài liệu để phân tích.');
   task?.update({message:'Đang kiểm tra file / cache…'});
-  const response=await bridgeFetch('/api/gemini/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),statusTask:task?.id||false},30000);
-  const input=await response.json();
+  const input=await op.fetch('/api/gemini/input',body,30000);
   if(version!==previewVersion)throw Error('File hoặc thư mục đã thay đổi. Chọn tài liệu hiện tại rồi chạy lại.');
   if(!input.ok||!input.usable)throw Error(input.error||'Không có nội dung file hoặc cache hợp lệ; chưa gọi Gemini.');
   task?.update({source:input.source,message:input.source==='offline-cache'?'Dùng bản cache đã lưu khi file gốc không truy cập được':'Đã kiểm tra nguồn tài liệu'});
@@ -3465,16 +3485,14 @@ async function sendGeminiPrompt(customPrompt, customRowInfoText) {
     return;
   }
 
-  const task=TentamusStatus.begin('Phân tích tài liệu');
+  const op=geminiClient.begin('Phân tích tài liệu'),task=op.task;
   let outcome='blocked',outcomeDetails={};
   const thinking = document.createElement('div');
   thinking.className = 'g-msg model';
 
-  geminiBusy = true;
-  geminiSendBtn.disabled = true;
 
   try {
-    const document=await validateGeminiDocument(task);
+    const document=await validateGeminiDocument(task,op);
     const historyFile=JSON.stringify([document.body.filePath,document.body.fileName,document.version]);
     if(historyFile!==geminiHistoryFile){geminiHistory=[];geminiHistoryFile=historyFile;}
     if(typeof customPrompt !== 'string')geminiInput.value='';
@@ -3487,19 +3505,7 @@ async function sendGeminiPrompt(customPrompt, customRowInfoText) {
     const rowTextToSend = typeof customRowInfoText === 'string'
       ? customRowInfoText
       : (attachRow ? formatRowInfoText(currentRowInfo) : '');
-    const res = await bridgeFetch('/api/gemini/ask', {
-      method: 'POST',
-      statusTask:task.id,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prompt,
-        model: geminiModelSelect.value || 'auto',
-        ...document.body,
-        rowInfoText: rowTextToSend,
-        history: geminiHistory
-      })
-    }, 250000);
-    const data = await res.json();
+    const data = await op.fetch('/api/gemini/ask',{prompt,model:geminiModelSelect.value||'auto',...document.body,rowInfoText:rowTextToSend,history:geminiHistory},250000);
     thinking.remove();
     outcomeDetails={...TentamusStatus.resultDetails(data),source:data.inputSource||document.input.source};
     if(document.version!==previewVersion){outcome='cancelled';appendGeminiMsg('err','Tài liệu đã thay đổi trong lúc phân tích; không dùng kết quả của file cũ.');return;}
@@ -3520,20 +3526,19 @@ async function sendGeminiPrompt(customPrompt, customRowInfoText) {
       if (geminiHistory.length > 20) geminiHistory = geminiHistory.slice(-20);
     }
   } catch (e) {
+    if(e.name==='AbortError'||!op.current()){outcome='cancelled';return;}
     thinking.remove();
     outcomeDetails.message=e.message;
     appendGeminiMsg('err', e.message);
   } finally {
-    thinking.remove();task.finish(outcome,outcomeDetails);
-    geminiBusy = false;
-    syncGeminiDocumentActions();
+    thinking.remove();op.finish(outcome,outcomeDetails);
   }
 }
 
 toggleGeminiBtn.onclick = () => openGeminiPane();
 byId('geminiCloseBtn').onclick = () => openGeminiPane(false);
 byId('geminiSettingsBtn').onclick = () => geminiSettings.classList.toggle('open');
-byId('geminiClearBtn').onclick = () => { geminiHistory = []; geminiMessages.replaceChildren(); };
+byId('geminiClearBtn').onclick = () => { geminiClient.cancel('Đã dừng và xóa hội thoại.');geminiHistory = []; geminiMessages.replaceChildren(); };
 byId('refreshModelsBtn').onclick = () => loadGeminiModels(true);
 byId('saveGeminiKeyBtn').onclick = async () => {
   if (!bridgeOnline) return;
@@ -3857,7 +3862,7 @@ async function runAutoFill(allGrid) {
     ? ('⚡ Đọc file & đối chiếu tự điền cho CẢ LƯỚI (' + targetRows.length + ' dòng)')
     : ('⚡ Đọc file & tự điền kết quả cho mẫu ' + activeCode + ' (' + targetRows.length + ' dòng)');
   appendGeminiMsg('user', label);
-  const task=TentamusStatus.begin('Trích xuất kết quả');let outcome='blocked',outcomeDetails={};
+  const op=geminiClient.begin('Trích xuất kết quả'),task=op.task;let outcome='blocked',outcomeDetails={};
 
   const thinking = document.createElement('div');
   thinking.className = 'g-msg model';
@@ -3865,13 +3870,9 @@ async function runAutoFill(allGrid) {
   geminiMessages.append(thinking);
   geminiMessages.scrollTop = geminiMessages.scrollHeight;
 
-  geminiBusy = true;
-  geminiSendBtn.disabled = true;
-  autoFillSampleBtn.disabled = true;
-  autoFillAllBtn.disabled = true;
 
   try {
-    const document=await validateGeminiDocument(task);
+    const document=await validateGeminiDocument(task,op);
     outcome='error';task.update({message:'Đang trích xuất kết quả…'});
     const slimRows = targetRows.slice(0, 120).map(r => ({
       xid: r.xid,
@@ -3882,17 +3883,7 @@ async function runAutoFill(allGrid) {
       lod: r.lod,
       loq: r.loq
     }));
-    const res = await bridgeFetch('/api/gemini/extract-grid', {
-      method: 'POST',
-      statusTask:task.id,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...document.body,
-        model: geminiModelSelect.value || 'auto',
-        rows: slimRows
-      })
-    }, 250000);
-    const data = await res.json();
+    const data = await op.fetch('/api/gemini/extract-grid',{...document.body,model:geminiModelSelect.value||'auto',rows:slimRows},250000);
     thinking.remove();
     outcomeDetails={...TentamusStatus.resultDetails(data),source:document.input.source};
     if(document.version!==previewVersion){outcome='cancelled';appendGeminiMsg('err','Tài liệu đã thay đổi; không dùng kết quả trích xuất của file cũ.');return;}
@@ -3911,13 +3902,12 @@ async function runAutoFill(allGrid) {
       renderAutoFillCard(data.items, rowMap, meta);
     }
   } catch (e) {
+    if(e.name==='AbortError'||!op.current()){outcome='cancelled';return;}
     thinking.remove();
     outcomeDetails.message=e.message;
     appendGeminiMsg('err', 'Lỗi trích xuất kết quả: ' + e.message);
   } finally {
-    thinking.remove();task.finish(outcome,outcomeDetails);
-    geminiBusy = false;
-    syncGeminiDocumentActions();
+    thinking.remove();op.finish(outcome,outcomeDetails);
   }
 }
 
@@ -4107,6 +4097,7 @@ if (compareAllFilesBtn) {
     const rowsText = buildSampleRowsText();
     const compareCfg = geminiQuickPrompts[1];
     const comparePrompt = (compareCfg && compareCfg.prompt) || (byId('quickPrompt2') && byId('quickPrompt2').dataset.prompt) || '';
+    const op=geminiClient.begin('Đối chiếu file mẫu'),task=op.task;let outcome='error',outcomeDetails={};
     appendGeminiMsg('user', '📚 Đối chiếu TẤT CẢ file của mẫu ' + activeCode + (comparePrompt ? ('\n' + comparePrompt) : ''));
     const thinking = document.createElement('div');
     thinking.className = 'g-msg model';
@@ -4114,39 +4105,25 @@ if (compareAllFilesBtn) {
     geminiMessages.append(thinking);
     geminiMessages.scrollTop = geminiMessages.scrollHeight;
 
-    geminiBusy = true;
-    compareAllFilesBtn.disabled = true;
-    geminiSendBtn.disabled = true;
     try {
-      const res = await bridgeFetch('/api/gemini/compare-sample', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: activeCode,
-          templateFolder: pathInput.value.trim(),
-          all: allChk.checked,
-          model: geminiModelSelect.value || 'auto',
-          prompt: comparePrompt,
-          rowInfoText: rowsText
-        })
-      }, 300000);
-      const data = await res.json();
+      const data = await op.fetch('/api/gemini/compare-sample',{code:activeCode,templateFolder:pathInput.value.trim(),all:allChk.checked,model:geminiModelSelect.value||'auto',prompt:comparePrompt,rowInfoText:rowsText},300000);
       thinking.remove();
+      outcomeDetails=TentamusStatus.resultDetails(data);
       if (!data.ok) {
         appendGeminiMsg('err', data.error || 'Đối chiếu thất bại.');
       } else {
+        outcome='success';
         const meta = (data.model || 'Gemini') + ' · ' + (data.fileCount || 0) + ' file' + (data.cacheHits ? (' (' + data.cacheHits + ' cache)') : '')+(data.elapsedMs?' · '+TentamusStatus.time(data.elapsedMs):'');
         appendGeminiMsg('model', data.text, meta);
         if(data.partial)appendGeminiMsg('err','Đối chiếu một phần: '+(data.fileErrors||[]).map(item=>(item.fileName||'File')+': '+item.error).join('; ')+(data.limitReached?' · Chỉ xử lý '+data.fileLimit+' file đầu trong lượt này.':''));
         refreshCacheBadge();
       }
     } catch (e) {
+    if(e.name==='AbortError'||!op.current()){outcome='cancelled';return;}
       thinking.remove();
       appendGeminiMsg('err', 'Lỗi đối chiếu tất cả file: ' + e.message);
     } finally {
-      geminiBusy = false;
-      compareAllFilesBtn.disabled = false;
-      syncGeminiDocumentActions();
+      thinking.remove();op.finish(outcome,outcomeDetails);
     }
   };
 }
@@ -4170,6 +4147,7 @@ if (batchAuditBtn) {
       return;
     }
 
+    const op=geminiClient.begin('Soát lỗi cả lưới'),task=op.task;let outcome='error',outcomeDetails={};
     appendGeminiMsg('user', '🔍 Soát lỗi hàng loạt cả lưới Arito (' + gridRows.length + ' dòng, tự gom nhóm file dùng chung)…');
     const thinking = document.createElement('div');
     thinking.className = 'g-msg model';
@@ -4177,9 +4155,6 @@ if (batchAuditBtn) {
     geminiMessages.append(thinking);
     geminiMessages.scrollTop = geminiMessages.scrollHeight;
 
-    geminiBusy = true;
-    batchAuditBtn.disabled = true;
-    geminiSendBtn.disabled = true;
 
     try {
       const slim = gridRows.slice(0, 150).map(r => ({
@@ -4193,22 +4168,14 @@ if (batchAuditBtn) {
         loq: r.loq,
         giao_thuc: r.giao_thuc
       }));
-      const res = await bridgeFetch('/api/gemini/batch-audit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          templateFolder: pathInput.value.trim(),
-          all: allChk.checked,
-          model: geminiModelSelect.value || 'auto',
-          rows: slim
-        })
-      }, 300000);
-      const data = await res.json();
+      const data = await op.fetch('/api/gemini/batch-audit',{templateFolder:pathInput.value.trim(),all:allChk.checked,model:geminiModelSelect.value||'auto',rows:slim},300000);
       thinking.remove();
+      outcomeDetails=TentamusStatus.resultDetails(data);
       if (!data.ok) {
         appendGeminiMsg('err', data.error || 'Soát lỗi hàng loạt thất bại.');
         return;
       }
+      outcome='success';
       const findings = Array.isArray(data.findings) ? data.findings : [];
       if(data.partial)appendGeminiMsg('err','Soát lỗi một phần: '+(data.fileErrors||[]).map(item=>(item.fileName||'File')+': '+item.error).join('; ')+((data.missingSamples||[]).length?' · '+data.missingSamples.length+' mẫu không có tài liệu.':'')+(data.limitReached?' · Chỉ xử lý '+data.fileLimit+' file đầu trong lượt này.':''));
       const mismatches = findings.filter(f => /SAI|LỆCH/i.test(String(f.status || '')));
@@ -4279,12 +4246,11 @@ if (batchAuditBtn) {
       geminiMessages.append(box);
       geminiMessages.scrollTop = geminiMessages.scrollHeight;
     } catch (e) {
+    if(e.name==='AbortError'||!op.current()){outcome='cancelled';return;}
       thinking.remove();
       appendGeminiMsg('err', 'Lỗi soát lỗi hàng loạt: ' + e.message);
     } finally {
-      geminiBusy = false;
-      batchAuditBtn.disabled = false;
-      syncGeminiDocumentActions();
+      thinking.remove();op.finish(outcome,outcomeDetails);
     }
   };
 }

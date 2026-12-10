@@ -3,6 +3,7 @@ use parking_lot::Mutex;
 use std::{
     collections::HashMap,
     io::{Read, Write},
+    net::{Shutdown, TcpStream},
     path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -23,6 +24,17 @@ pub struct Cancellation(Arc<State>);
 struct State {
     cancelled: AtomicBool,
     threads: Mutex<HashMap<String, isize>>,
+    sockets: Mutex<HashMap<String, TcpStream>>,
+    ocr: rapidocr_core::OcrCancellationToken,
+}
+pub struct SocketGuard {
+    token: Cancellation,
+    key: String,
+}
+impl Drop for SocketGuard {
+    fn drop(&mut self) {
+        self.token.0.sockets.lock().remove(&self.key);
+    }
 }
 pub struct IoGuard {
     token: Cancellation,
@@ -50,12 +62,37 @@ impl Cancellation {
     }
     pub fn cancel(&self) {
         self.0.cancelled.store(true, Ordering::Release);
+        self.0.ocr.cancel();
+        for (_, socket) in self.0.sockets.lock().drain() {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
         // Held until calls return, so a removed/reused thread handle is never targeted.
         for &raw in self.0.threads.lock().values() {
             unsafe {
                 let _ = CancelSynchronousIo(HANDLE(raw as *mut _));
             }
         }
+    }
+    pub fn ocr_token(&self) -> &rapidocr_core::OcrCancellationToken {
+        &self.0.ocr
+    }
+    #[cfg(test)]
+    pub fn active_sockets(&self) -> usize {
+        self.0.sockets.lock().len()
+    }
+    pub fn socket_guard(&self, stream: &TcpStream) -> std::io::Result<SocketGuard> {
+        let socket = stream.try_clone()?;
+        let key = uuid::Uuid::new_v4().to_string();
+        let mut sockets = self.0.sockets.lock();
+        if self.is_cancelled() {
+            let _ = socket.shutdown(Shutdown::Both);
+        } else {
+            sockets.insert(key.clone(), socket);
+        }
+        Ok(SocketGuard {
+            token: self.clone(),
+            key,
+        })
     }
     pub fn io_guard(&self) -> IoGuard {
         let key = uuid::Uuid::new_v4().to_string();

@@ -560,6 +560,7 @@ fn process_page(
                 ));
                 checkbox_locks.insert(i, marks);
             }
+            token.check()?;
             if let Some(read) = read {
                 save(&paths[&i], &read);
                 values.insert(i, read);
@@ -645,6 +646,7 @@ fn process_page(
             token.check()?;
             if let Some(regions) = response["regions"].as_array() {
                 for &i in &pending {
+                    token.check()?;
                     let matching: Vec<_> = regions
                         .iter()
                         .filter(|v| v["id"].as_u64() == Some(i as u64))
@@ -779,17 +781,19 @@ fn read_with(
         (0..count)
             .into_par_iter()
             .map(|page| {
-                process_page(
-                    path,
-                    &source,
-                    page,
-                    is_pdf,
-                    image.as_ref(),
-                    cache,
-                    force,
-                    cloud,
-                    token,
-                )
+                crate::gemini_jobs::with_token(token, || {
+                    process_page(
+                        path,
+                        &source,
+                        page,
+                        is_pdf,
+                        image.as_ref(),
+                        cache,
+                        force,
+                        cloud,
+                        token,
+                    )
+                })
             })
             .collect()
     });
@@ -1223,6 +1227,42 @@ mod tests {
         token.cancel();
         assert!(read_with(&path, &bytes, &cache, false, &token, &cloud).is_err());
         assert_eq!(cloud.calls.load(Ordering::SeqCst), 0);
+        fs::remove_dir_all(cache).unwrap();
+    }
+    #[test]
+    fn cancelling_a_late_model_reply_cannot_commit_region_cache() {
+        struct Late;
+        impl Cloud for Late {
+            fn identity(&self) -> String {
+                "late-cancel-test".into()
+            }
+            fn transcribe(
+                &self,
+                _: Value,
+                _: Value,
+                token: &Cancellation,
+            ) -> Result<(Value, String), String> {
+                token.cancel();
+                Ok((
+                    json!({"regions":[{"id":0,"text":"26-000123 | 999","uncertain":false}]}),
+                    "test".into(),
+                ))
+            }
+        }
+        let (path, bytes, cache) = fixture(false);
+        assert!(read_with(
+            &path,
+            &bytes,
+            &cache,
+            false,
+            &Cancellation::default(),
+            &Late
+        )
+        .is_err());
+        assert!(!fs::read_dir(&cache)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|p| p.file_name().to_string_lossy().starts_with("doc-region-")));
         fs::remove_dir_all(cache).unwrap();
     }
     #[test]

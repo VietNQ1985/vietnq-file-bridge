@@ -199,6 +199,7 @@ fn offline_snapshot(requested: &str) -> Option<(String,String,String)> {
 }
 
 fn cache_text(requested: &str, actual: &Path, text: &str) {
+    if crate::gemini_jobs::current_token().is_cancelled(){return;}
     if crate::document_ocr::has_unresolved(text) { return; }
     if let Some(path)=get_ocr_cache_path(actual) {
         if crate::storage::atomic_write(&path,text.as_bytes()).is_ok() { remember_snapshot(requested,actual,&path); }
@@ -262,16 +263,16 @@ pub fn mime_for_ext(ext: &str) -> &'static str {
     }
 }
 
-static HTTP_AGENT: OnceLock<ureq::Agent> = OnceLock::new();
-
-fn http_agent() -> &'static ureq::Agent {
-    HTTP_AGENT.get_or_init(|| ureq::AgentBuilder::new().build())
-}
-
 fn http_json(method: &str, url: &str, body: Option<&Value>, timeout_secs: u64) -> Result<Value, String> {
     #[cfg(test)]
     DENY_NETWORK.with(|deny|assert!(!deny.get(),"A document validation test tried to call Gemini"));
-    let agent = http_agent();
+    let token=crate::gemini_jobs::current_token();
+    let (method,url,body)=(method.to_owned(),url.to_owned(),body.cloned());
+    crate::cancellable_http::run(&token,move|token|http_json_blocking(&method,&url,body.as_ref(),timeout_secs,&token))?
+}
+fn http_json_blocking(method:&str,url:&str,body:Option<&Value>,timeout_secs:u64,token:&crate::scan_task::Cancellation)->Result<Value,String> {
+    token.check()?;
+    let agent=crate::cancellable_http::agent(token);
     let req = if method == "POST" {
         agent.post(url)
     } else {
@@ -679,6 +680,7 @@ pub fn ensure_binary_cached(
     actual_path: &Path,
     force_rescan: bool,
 ) -> Result<(String, bool, String), String> {
+    let token=crate::gemini_jobs::current_token();token.check()?;
     let cache_path = get_ocr_cache_path(actual_path);
     if !force_rescan {
         if let Some(cp) = &cache_path {
@@ -687,7 +689,7 @@ pub fn ensure_binary_cached(
     }
 
     // Read from local SSD cache first (massive speedup on VPN mapped drives!)
-    let (local_path, _) = file_cache::get_or_cache(actual_path);
+    let (local_path, _) = file_cache::get_or_cache(actual_path);token.check()?;
     let meta = fs::metadata(&local_path).map_err(|e| format!("Không đọc được file: {}", e))?;
     if meta.len() > 18 * 1024 * 1024 {
         return Err(format!(
@@ -708,6 +710,7 @@ pub fn ensure_binary_cached(
     // Scanned/handwritten PDFs automatically return None and go straight to Gemini Vision.
     if ext == "pdf" {
         if let Some(fast_text) = crate::ocr_opt::try_extract_electronic_pdf_text(&bytes) {
+            token.check()?;
             if let Some(cp) = &cache_path {
                 let _ = fs::write(cp, format!("\u{feff}{}", fast_text));
             }
@@ -721,8 +724,9 @@ pub fn ensure_binary_cached(
 
     // Local OCR keeps printed text. Only uncertain/numerical handwritten regions
     // are sent to Gemini; the old full-document path remains a renderer fallback.
-    let local_read=crate::document_ocr::read(&local_path,&bytes,api_key,requested_model,&ocr_cache_dir(),force_rescan,&crate::scan_task::Cancellation::default());
+    let local_read=crate::document_ocr::read(&local_path,&bytes,api_key,requested_model,&ocr_cache_dir(),force_rescan,&token);
     if get_ocr_cache_path(actual_path)!=cache_path {return Err("File đã thay đổi khi đang OCR; đọc lại tài liệu hiện tại.".into());}
+    token.check()?;
     if let Ok(mut output)=local_read {
         output.text=document_input::nonempty_text(&output.text)?;
         if let Some(cp)=&cache_path {
@@ -777,6 +781,7 @@ pub fn get_document_text(
     use_cache: bool,
     force_rescan: bool,
 ) -> Result<(Option<String>, String, bool), String> {
+    let token=crate::gemini_jobs::current_token();token.check()?;
     if !file_path.trim().is_empty() {
         let actual = win_fs::resolve_actual_path(file_path);
         if !actual.is_file() || document_input::extension(&actual)=="lnk" {
@@ -815,9 +820,10 @@ pub fn get_document_text(
                 }
                 return Ok((None, fname, false));
             }
-            let (local_p, _) = file_cache::get_or_cache(&actual);
+            let (local_p, _) = file_cache::get_or_cache(&actual);token.check()?;
             let bytes=document_input::read_bytes(&local_p)?;
             let text=document_input::read_text(&actual,&bytes)?;
+            token.check()?;
             if use_cache { cache_text(file_path,&actual,&text); }
             return Ok((Some(text),fname,false));
         }
@@ -1094,6 +1100,8 @@ QUY TẮC: Khớp ĐỒNG THỜI `sample_code` VÀ đúng chỉ tiêu; điền s
 /// deduplicates shared PDF/image files by resolved actualPath, reads each unique file ONCE (via cache),
 /// and returns a unified discrepancy list across the entire grid!
 pub fn handle_batch_audit(body: &Value) -> Value {
+    let token=crate::gemini_jobs::current_token();
+    if token.is_cancelled(){return crate::gemini_jobs::cancelled();}
     let api_key = config::read_ini("GeminiApiKey");
     if api_key.trim().is_empty() {
         return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key." });
@@ -1134,6 +1142,7 @@ pub fn handle_batch_audit(body: &Value) -> Value {
     let mut sample_missing_files: Vec<String> = Vec::new();
 
     for (sc, srows) in &by_sample {
+        if token.is_cancelled(){return crate::gemini_jobs::cancelled();}
         let target_dir = if view_all {
             root_dir.join(sc)
         } else {
@@ -1146,6 +1155,7 @@ pub fn handle_batch_audit(body: &Value) -> Value {
         let files = win_fs::list_files_fast(&target_dir, view_all);
         let mut matched_any = false;
         for f in files {
+            if token.is_cancelled(){return crate::gemini_jobs::cancelled();}
             let actual = if f.is_lnk && !f.resolved_path.is_empty() {
                 PathBuf::from(&f.resolved_path)
             } else {
@@ -1270,8 +1280,8 @@ Trả về DUY NHẤT mảng JSON cùng cấu trúc (`sample_code`, `ten_param`,
     };
 
     let outcomes: Vec<AuditFileOutcome> = match &pool {
-        Some(tp) => tp.install(|| unique_files.par_iter().map(process_one).collect()),
-        None => unique_files.iter().map(process_one).collect(),
+        Some(tp) => tp.install(|| unique_files.par_iter().map(|item|crate::gemini_jobs::with_token(&token,||process_one(item))).collect()),
+        None => unique_files.iter().map(|item|crate::gemini_jobs::with_token(&token,||process_one(item))).collect(),
     };
 
     let mut findings: Vec<Value> = Vec::new();
@@ -1323,6 +1333,8 @@ Trả về DUY NHẤT mảng JSON cùng cấu trúc (`sample_code`, `ten_param`,
 
 /// Compare ALL parameters of a single sample_code on Arito against ALL files inside that sample's folder.
 pub fn handle_compare_sample(body: &Value) -> Value {
+    let token=crate::gemini_jobs::current_token();
+    if token.is_cancelled(){return crate::gemini_jobs::cancelled();}
     let api_key = config::read_ini("GeminiApiKey");
     if api_key.trim().is_empty() {
         return json!({ "ok": false, "needKey": true, "error": "Chưa cấu hình Gemini API Key." });
@@ -1361,6 +1373,7 @@ pub fn handle_compare_sample(body: &Value) -> Value {
     let mut seen_paths: HashSet<String> = HashSet::new();
     let mut unique_files: Vec<PathBuf> = Vec::new();
     for f in files {
+        if token.is_cancelled(){return crate::gemini_jobs::cancelled();}
         let actual = if f.is_lnk && !f.resolved_path.is_empty() {
             PathBuf::from(&f.resolved_path)
         } else {
@@ -1412,8 +1425,8 @@ pub fn handle_compare_sample(body: &Value) -> Value {
 
     let pool = rayon::ThreadPoolBuilder::new().num_threads(3).build().ok();
     let outcomes: Vec<CompareFileOutcome> = match &pool {
-        Some(tp) => tp.install(|| unique_files.par_iter().enumerate().map(read_one).collect()),
-        None => unique_files.iter().enumerate().map(read_one).collect(),
+        Some(tp) => tp.install(|| unique_files.par_iter().enumerate().map(|item|crate::gemini_jobs::with_token(&token,||read_one(item))).collect()),
+        None => unique_files.iter().enumerate().map(|item|crate::gemini_jobs::with_token(&token,||read_one(item))).collect(),
     };
 
     let mut combined_docs = String::new();

@@ -74,7 +74,7 @@ pub fn get_or_cache(actual_path: &Path) -> (PathBuf, bool) {
         }
     }
 
-    let tmp = cache_dir().join(format!("{}.{}.tmp", key, std::process::id()));
+    let tmp = cache_dir().join(format!("{}.{}.tmp", key, uuid::Uuid::new_v4()));
     if fs::copy(actual_path, &tmp).is_ok() {
         if fs::rename(&tmp, &dst).is_ok() {
             prune_if_needed();
@@ -83,6 +83,7 @@ pub fn get_or_cache(actual_path: &Path) -> (PathBuf, bool) {
             let _ = fs::remove_file(&tmp);
         }
     }
+    let _ = fs::remove_file(&tmp);
     (actual_path.to_path_buf(), false)
 }
 
