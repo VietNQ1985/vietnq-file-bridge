@@ -23,7 +23,7 @@ pub fn merge(current: &Value, patch: &Value) -> Result<Value, String> {
                     let name = entry.as_str().ok_or("Tên chức năng không hợp lệ.")?;
                     if ![
                         "search", "rawobs", "m1a", "tool", "sign", "merge", "rename", "records",
-                        "micro", "gemini",
+                        "micro", "gemini", "explorer",
                     ]
                     .contains(&name)
                     {
@@ -38,7 +38,7 @@ pub fn merge(current: &Value, patch: &Value) -> Result<Value, String> {
             "lastTab" | "lastPdfTab" | "lastSettingsTab" => {
                 let value = value.as_str().ok_or("Tên màn hình không hợp lệ.")?;
                 let allowed: &[&str] = match key.as_str() {
-                    "lastTab" => &["search", "rawobs", "m1a", "tool", "esign", "settings"],
+                    "lastTab" => &["search", "explorer", "rawobs", "m1a", "tool", "esign", "settings"],
                     "lastPdfTab" => &["sign", "merge", "rename", "records", "micro"],
                     _ => &["gen", "features", "prompts", "ocr", "backup", "ext"],
                 };

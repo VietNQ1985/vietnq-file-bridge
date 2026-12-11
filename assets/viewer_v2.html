@@ -2,8 +2,8 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.20 — © 2026 VietNQ</title>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self'; object-src 'none'; frame-src blob:">
+<title>Tentamus Lab Assistant v4.20.21 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -592,6 +592,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 </style>
 <link rel="stylesheet" href="/assets/records.css">
 <link rel="stylesheet" href="/assets/raw-obs.css">
+<link rel="stylesheet" href="/assets/explorer.css">
 </head>
 <body>
 
@@ -599,7 +600,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.20</b>
+    <b class="tb-ver">v4.20.21</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -636,6 +637,9 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <span class="nav-desc">Tìm Folder · PDF · Gemini AI</span>
         </span>
       </button>
+      <button class="nav-item tab-btn" data-tab="explorer" role="tab" aria-selected="false" title="Explorer (Alt+7)">
+        <span class="nav-ico">🗃</span><span class="nav-text"><span class="nav-title">Explorer</span><span class="nav-desc">Thư mục · File · Xem trước</span></span>
+      </button>
       <button class="nav-item tab-btn" data-tab="rawobs" role="tab" aria-selected="false" title="Xem quan trắc gốc chuẩn ISO/IEC 17025 (Alt+2)">
         <span class="nav-ico">🔬</span>
         <span class="nav-text">
@@ -668,7 +672,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.20</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.21</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -680,7 +684,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.20</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.21</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -828,6 +832,24 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 </section>
 
 <!-- ================= TAB: XEM QUAN TRẮC GỐC (ISO/IEC 17025) ================= -->
+<section id="tab-explorer" class="panel" aria-label="Explorer">
+  <div class="ex-heading"><strong>Explorer <small id="exLocalBadge" hidden>LOCAL TEST</small></strong><div><button class="btn sm" id="exPick" data-ex-glyph="folder">Chọn thư mục</button><button class="btn sm" id="exPreviewToggle" data-ex-glyph="preview" aria-pressed="true">Xem trước</button></div></div>
+  <div class="ex-tabs" id="exTabs" aria-label="Các tab thư mục"></div>
+  <div class="ex-navigation"><button class="btn sm ex-icon-only" id="exTreeToggle" data-ex-glyph="tree" aria-label="Cây thư mục"></button><button class="btn sm ex-icon-only" id="exBack" data-ex-glyph="back" aria-label="Quay lại" title="Quay lại · Alt+←"></button><button class="btn sm ex-icon-only" id="exForward" data-ex-glyph="forward" aria-label="Đi tới" title="Đi tới · Alt+→"></button><button class="btn sm ex-icon-only" id="exUp" data-ex-glyph="up" aria-label="Lên một cấp" title="Lên một cấp · Alt+↑"></button><button class="btn sm ex-icon-only" id="exRefresh" data-ex-glyph="refresh" aria-label="Tải lại" title="Tải lại · F5"></button><form id="exAddressForm"><input id="exAddress" aria-label="Địa chỉ thư mục Explorer" spellcheck="false" placeholder="C:\Lab hoặc \\server\share"></form><input id="exSearch" type="search" aria-label="Tìm trong thư mục hiện tại" placeholder="Tìm trong thư mục…"></div>
+  <nav id="exCrumbs" aria-label="Đường dẫn thư mục Explorer"></nav>
+  <div class="ex-commands">
+    <button class="btn sm" data-ex-action="new" data-ex-glyph="new">Thư mục mới</button><span class="ex-separator"></span>
+    <button class="btn sm" data-ex-action="cut" data-ex-glyph="cut" title="Ctrl+X">Cắt</button><button class="btn sm" data-ex-action="copy" data-ex-glyph="copy" title="Ctrl+C">Copy</button><button class="btn sm" data-ex-action="paste" data-ex-glyph="paste" title="Ctrl+V">Dán</button>
+    <button class="btn sm" data-ex-action="rename" data-ex-glyph="rename" title="F2">Đổi tên</button><button class="btn sm" data-ex-action="trash" data-ex-glyph="trash" title="Chuyển vào Thùng rác">Xoá</button><button class="btn sm" data-ex-action="undo" data-ex-glyph="undo" title="Hoàn tác đổi tên/tạo thư mục · Ctrl+Z">Hoàn tác</button>
+    <button class="btn sm" data-ex-action="link" data-ex-glyph="link">Copy link</button><span class="ex-spacer"></span>
+    <button class="btn sm" id="exCountsToggle" data-ex-glyph="folder" aria-pressed="true" title="Đếm file trực tiếp trong các thư mục con đang hiển thị, ở nền">Số file</button><button class="btn sm" id="exHidden" data-ex-glyph="show" aria-pressed="false">File ẩn</button><span class="ex-separator"></span>
+    <button class="btn sm" id="exDetails" data-ex-glyph="details" aria-pressed="true">Chi tiết</button><button class="btn sm" id="exIcons" data-ex-glyph="icons" aria-pressed="false">Biểu tượng</button>
+  </div>
+  <div class="ex-workspace"><aside id="exTree" aria-label="Cây thư mục Explorer"></aside><div class="ex-files-wrap"><div id="exFolderHeading"></div><div id="exFiles" aria-label="Danh sách thư mục và file"></div></div><div id="exPreviewDivider" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="exPreview" aria-label="Đổi độ rộng khung xem trước" aria-valuemin="220" aria-valuemax="1000" aria-valuenow="310" title="Kéo để đổi độ rộng khung xem trước · Nhấp đúp để khôi phục"></div><aside id="exPreview" aria-label="Xem trước file Explorer"></aside></div>
+  <div id="exMessage" role="status" hidden></div><footer class="ex-status"><span id="exSelection" aria-live="polite"></span><span id="exTiming"></span><button class="btn sm" id="exCancel" hidden>Dừng</button></footer>
+  <div id="exMenu" role="menu" class="ex-context" hidden></div>
+  <dialog id="exDialog"><form id="exDialogForm"><h3 id="exDialogTitle"></h3><p id="exDialogDescription"></p><label id="exDialogField">Tên<input id="exName" autocomplete="off" spellcheck="false"></label><p id="exDialogError" role="alert"></p><div><button type="button" class="btn" id="exDialogCancel">Huỷ</button><button type="submit" class="btn primary" id="exDialogSubmit">Lưu</button></div></form></dialog>
+</section>
 <section id="tab-rawobs" class="panel">
   <div class="ro-topbar">
     <div class="ro-brand">
@@ -1705,7 +1727,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.20"></script>
+<script src="/assets/status-bar.js?v=4.20.21"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
@@ -1713,7 +1735,7 @@ const byId = id => document.getElementById(id);
 const STORAGE_KEY = 'vietnq_filetool_cfg_v2';
 const DB_NAME = 'vietnq_filetool_db_v2';
 const STORE_NAME = 'handles';
-const BRIDGE_URL = 'http://127.0.0.1:47892';
+const BRIDGE_URL = /^https?:$/.test(location.protocol) && ['127.0.0.1','localhost'].includes(location.hostname) ? location.origin : 'http://127.0.0.1:47892';
 
 const folderBtn = byId('folder'), grantBtn = byId('grant'), restorePermBtn = byId('restorePerm');
 const filesTbody = byId('files'), preview = byId('preview'), statusLine = byId('status');
@@ -1758,6 +1780,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     updateToolStructInfo();
     if (targetTab === 'settings' && typeof openSettingsDialog === 'function') openSettingsDialog();
     if (targetTab === 'esign' && typeof window.__esignOnOpen === 'function') window.__esignOnOpen();
+    if (targetTab === 'explorer' && typeof window.__explorerOnOpen === 'function') window.__explorerOnOpen();
   };
 });
 // Sidebar collapse/expand + Alt+1..5 shortcuts
@@ -1775,7 +1798,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   }
   document.addEventListener('keydown', e => {
     if (!e.altKey || e.ctrlKey || e.shiftKey) return;
-    const map = { '1': 'search', '2': 'rawobs', '3': 'm1a', '4': 'tool', '5': 'esign', '6': 'settings' };
+    const map = { '1': 'search', '2': 'rawobs', '3': 'm1a', '4': 'tool', '5': 'esign', '6': 'settings', '7':'explorer' };
     if (map[e.key]) {
       const btn = document.querySelector(`.tab-btn[data-tab="${map[e.key]}"]`);
       if (btn) { e.preventDefault(); btn.click(); }
@@ -5159,6 +5182,7 @@ if (settingsDlg) {
 <script src="/assets/record-templates.js"></script>
 <script src="/assets/raw-obs.js"></script>
 <script src="/assets/help.js"></script>
+<script src="/assets/explorer.js"></script>
 <script src="/assets/workspace.js"></script>
 </body>
 </html>

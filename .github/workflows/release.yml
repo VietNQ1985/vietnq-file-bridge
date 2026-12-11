@@ -57,6 +57,19 @@ jobs:
         shell: pwsh
         run: ./tests/webview2-installer.ps1
 
+      - name: Check Explorer navigation and user layout
+        shell: pwsh
+        run: |
+          $tools=Join-Path $env:RUNNER_TEMP 'explorer-tests'
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+          $dom=Join-Path $tools 'linkedom-worker.mjs'
+          Invoke-WebRequest 'https://unpkg.com/linkedom@0.18.12/worker.js' -OutFile $dom
+          if((Get-FileHash -LiteralPath $dom -Algorithm SHA256).Hash -ne '196EFEB17C260E001979DBC54A3C30E701A881C6E8A3EEDADDC5AD83C99EE5FF'){throw 'Test-only DOM checksum mismatch'}
+          node tests/explorer-layout.mjs $dom
+          if($LASTEXITCODE -ne 0){throw 'Explorer layout checks failed'}
+          node tests/explorer-navigation.mjs $dom (Join-Path $tools 'navigation-results.json')
+          if($LASTEXITCODE -ne 0){throw 'Explorer navigation checks failed'}
+
       - name: Check streaming client and central installer failures
         shell: pwsh
         run: |

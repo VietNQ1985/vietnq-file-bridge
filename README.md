@@ -8,6 +8,35 @@ Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` �
 3. Nạp Extension từ thư mục con `Tentamus_Lab_Assistant_Extension` trong nơi đã chọn một lần trên Chrome/Edge theo hướng dẫn trong ứng dụng.
 4. Mở **`Tentamus Lab Assistant.exe` trên Desktop** hoặc nhấp đúp **logo Tentamus** dưới khay để mở cửa sổ EXE WebView. Vào **Cấu hình & Cập nhật** để sửa Folder mẫu & Gemini API Key.
 
+## Explorer (v4.20.21)
+
+Explorer nằm trong thanh chức năng của bản chính, cổng 47892. Để thử riêng trên
+máy phát triển, build bằng `cargo build --release --bin tentamus-lab-assistant --features local-preview`.
+Bản thử dùng cổng 47893 và thư mục cấu hình riêng.
+Trong bản thử, `assets/explorer.js` và `assets/explorer.css` cạnh EXE có thể thay
+riêng để thử giao diện; bản release bình thường luôn dùng tài nguyên nhúng.
+
+Explorer dùng RustyFiles để đọc một cấp thư mục, icon loại file từ Windows,
+chọn nhiều bằng Ctrl/Shift và kéo mép tiêu đề để đổi độ rộng cột. Số file trong
+sub được đếm ở nền, không đệ quy. F5 bỏ qua cache danh sách ngắn hạn và đếm mới.
+Cây chỉ tự mở nhánh hiện tại; cache, lịch sử và dữ liệu tab không dùng đều có
+giới hạn. Chuyển thư mục huỷ HTTP/I/O cũ; đọc danh sách, cây và bộ đếm dùng các
+nhóm worker riêng có giới hạn. Xem trước không tải lại cùng một tài liệu khi
+đổi bố cục và giải phóng iframe/blob khi đóng hoặc chuyển thư mục.
+Các ổ giữ nguyên thứ tự theo ký tự ổ đĩa. Kéo thanh ngăn bên trái khung xem
+trước để đổi độ rộng; nhấp đúp để về mặc định. Độ rộng, ẩn/hiện, thư mục đang
+mở và độ rộng cột tự lưu theo tài khoản Windows trong
+`%LOCALAPPDATA%\Tentamus Lab Assistant\ui\explorer.json` (bản thử dùng
+`explorer-local.json`), khôi phục khi mở lại. Cấu hình Explorer cũ được chuyển
+sang file riêng trong lần đầu sử dụng; bản thử và bản chính không ghi đè nhau.
+
+Test DOM hồi quy: `node tests/explorer-navigation.mjs <linkedom-worker.mjs> <results.json>`.
+LinkeDOM chỉ dùng trên máy phát triển để test, không nằm trong bản cài.
+Test kiểm tra 180 lượt điều hướng, giới hạn cây/cache/tab, huỷ request và dọn
+xem trước. API `/api/explorer/health` chỉ nhận giao diện local, trả số tác vụ
+đang giữ/chạy để kiểm tra tài nguyên; không trả nội dung tài liệu.
+Test bố cục và lưu/khôi phục: `node tests/explorer-layout.mjs <linkedom-worker.mjs>`.
+
 ## Chức năng theo bộ phận
 
 Vào Cấu hình → Chức năng hiển thị, chọn các chức năng cần sử dụng và bấm Lưu cấu hình. Lựa chọn, màn hình và tab con gần nhất được lưu trong config.ini. Lần mở sau quay lại màn hình đó. Cấu hình và Hướng dẫn luôn có sẵn để bật lại các mục đã ẩn. File xuất cấu hình bao gồm những lựa chọn này.

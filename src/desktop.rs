@@ -45,6 +45,7 @@ pub enum View {
     Sign,
     Merge,
     Records,
+    Explorer,
 }
 impl View {
     pub fn parse(value: &str) -> Result<Self, String> {
@@ -60,6 +61,7 @@ impl View {
             "sign" => Ok(Self::Sign),
             "merge" => Ok(Self::Merge),
             "records" => Ok(Self::Records),
+            "explorer" => Ok(Self::Explorer),
             _ => Err("Màn hình EXE không hợp lệ.".into()),
         }
     }
@@ -76,6 +78,7 @@ impl View {
             Self::Sign,
             Self::Merge,
             Self::Records,
+            Self::Explorer,
         ]
         .get(value)
         .copied()
@@ -87,6 +90,7 @@ impl View {
             Self::Rename => "?tab=rename",
             Self::Records => "?tab=records",
             Self::Search => "?tab=search",
+            Self::Explorer => "?tab=explorer",
             Self::RawObs => "?tab=rawobs",
             Self::Settings => "?tab=settings",
             Self::Extension => "?tab=settings&sub=ext",
@@ -101,6 +105,7 @@ impl View {
             Self::Current => return String::new(),
             Self::Rename | Self::Sign | Self::Merge | Self::Records => "esign",
             Self::Search => "search",
+            Self::Explorer => "explorer",
             Self::RawObs => "rawobs",
             Self::Settings | Self::Extension => "settings",
             Self::M1a => "m1a",
@@ -276,8 +281,8 @@ pub fn show(view: View) {
         };
         RegisterClassW(&wc);
         let title = win_fs::to_wide(&format!(
-            "Tentamus Lab Assistant v{}",
-            config::APP_VERSION
+            "Tentamus Lab Assistant v{}{}",
+            config::APP_VERSION, if config::LOCAL_PREVIEW { " · Explorer Local" } else { "" }
         ));
         let hwnd = match CreateWindowExW(
             WINDOW_EX_STYLE::default(),
@@ -675,7 +680,7 @@ mod tests {
     use super::*;
     #[test]
     fn host_only_navigates_to_local_ui() {
-        assert!(local_url("http://127.0.0.1:47892/?tab=rename"));
+        assert!(local_url(&format!("http://127.0.0.1:{}/?tab=rename",config::PORT)));
         for uri in [
             "http://127.0.0.1:47892.evil.test/",
             "http://127.0.0.1:478920/",

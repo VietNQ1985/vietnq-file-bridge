@@ -1,8 +1,11 @@
 [package]
 name = "vietnq-file-bridge"
-version = "4.20.20"
+version = "4.20.21"
 edition = "2021"
 description = "Tentamus Lab Assistant - Rust WebView, PDF v13, RustyFiles, Chrome/Edge and Arito"
+
+[features]
+local-preview = []
 
 [[bin]]
 name = "tentamus-lab-assistant"

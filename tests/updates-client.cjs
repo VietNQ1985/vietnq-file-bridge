@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-function scenario(kind){
+function scenario(kind,port='47892'){
  const nodes=new Map(),requests=[],notices=[];
  class Node{
   constructor(){this.children=[];this.open=false;this.dataset={};this.disabled=false;this._text='';}
@@ -11,7 +11,7 @@ function scenario(kind){
  }
  const get=id=>{if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id);};
  const result={ok:true,hasUpdate:true,updateKind:kind,assetName:kind==='patch'?'update.json':'App_Lite_Setup.exe',assetSize:kind==='patch'?7*1048576:70*1048576,changedFiles:6,reusedFiles:100,currentVersion:'4.20.19',latestVersion:'99.0.0',reviewId:'verified-release',releaseNotes:'Fix\n<img src=x onerror=alert(1)>',checkedAt:Date.now()};
- const context=vm.createContext({window:{},document:{getElementById:get,createElement:()=>new Node()},setTimeout(){},setInterval(){},console,
+ const context=vm.createContext({window:{},location:{port},document:{getElementById:get,createElement:()=>new Node()},setTimeout(){},setInterval(){},console,
   async bridgeFetch(url,options){requests.push({url,options});return {json:async()=>url.includes('/check')?result:{ok:false,error:'fixture: no real update'}};}});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../assets/updates.js'),'utf8'),context);
  return{get,requests,notices,api:context.window.TentamusUpdates};
@@ -30,5 +30,7 @@ function scenario(kind){
   assert.equal(t.get('vdMessage').textContent,'fixture: no real update');assert.equal(install.disabled,false);
   assert(t.notices.some(n=>n.includes(kind==='patch'?'các file thay đổi':'Setup')));
  }
- console.log('PASS update UI: patch size/reuse, legacy Setup, plain-text changelog, explicit click, review proof and failed update recovery');
+ const local=scenario('patch','47893');await local.api.check(true);local.api.review();local.api.history();
+ assert.equal(local.requests.length,0,'Isolated local trial must not check or install releases');assert.equal(local.get('vcReview').hidden,true);
+ console.log('PASS update UI: patch size/reuse, legacy Setup, plain-text changelog, explicit click, review proof, failed update recovery and isolated local trial');
 })().catch(error=>{console.error(error);process.exitCode=1});

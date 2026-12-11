@@ -6,6 +6,16 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.21] — 2026-12-11
+
+- Tích hợp Explorer vào phần mềm, dùng RustyFiles đọc thư mục và icon loại file của Windows. Có thanh địa chỉ, cây thư mục, nhiều tab, tìm trong thư mục, chế độ chi tiết/biểu tượng và xem trước file.
+- Chọn nhiều bằng Ctrl/Shift, copy/cắt/dán cùng Windows Explorer, tạo thư mục, đổi tên, copy link và chuyển vào Thùng rác qua Windows Shell. Thư mục mạng/ổ tháo rời không dùng nút Thùng rác. Hoàn tác lần đổi tên/tạo thư mục gần nhất trong phiên.
+- Kéo đổi độ rộng cột và khung xem trước; bố cục, trạng thái ẩn/hiện và thư mục đang mở tự lưu riêng theo tài khoản Windows, khôi phục lần sau. Thứ tự ổ đĩa cố định theo ký tự ổ.
+- Hiển thị số file trực tiếp trong thư mục con ở nền, không quét đệ quy. F5 đọc và đếm lại; có nút bật/tắt đếm.
+- Giới hạn cây, cache, lịch sử và dữ liệu tab để tránh tích lũy sau nhiều lượt chuyển thư mục. Hủy yêu cầu cũ, giới hạn số worker; không tải lại PDF khi kéo bố cục và giải phóng xem trước khi đóng/chuyển thư mục.
+- Phát hành gói Patch.exe và manifest cập nhật. Tái dùng tài nguyên OCR/runtime không đổi từ bản trước; giữ cấu hình, API key, rules và extension đã cài.
+- Kiểm thử lưu/khôi phục bố cục và tách tài khoản; 180 lượt điều hướng, thứ tự ổ, giới hạn cache/tab, hủy request và giải phóng xem trước.
+
 ## [v4.20.20] — 2026-12-11
 
 - Bổ sung đủ 4 prompt có cấu hình riêng: Trích xuất KQ, Đối chiếu Arito, Đối chiếu tất cả file mẫu và Tóm tắt file. Giữ prompt tùy chỉnh cũ; prompt đối chiếu nhiều file mới dùng lại hướng dẫn đối chiếu cũ cho đến khi được lưu riêng.

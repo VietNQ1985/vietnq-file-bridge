@@ -1,4 +1,11 @@
 (() => {
+  if(location.port==='47893'){
+    document.getElementById('vcState').textContent='Bản thử Explorer trên máy · Chưa phát hành';
+    document.getElementById('vcReview').hidden=true;
+    const localNotice=()=>{document.getElementById('vcState').textContent='Cập nhật bị tắt trong bản thử local. Bản ổn định đang dùng được giữ riêng.';};
+    for(const id of ['vcRefresh','vcHistory','vcCompact'])document.getElementById(id).onclick=localNotice;
+    window.TentamusUpdates={check:async()=>localNotice(),review:localNotice,history:localNotice};return;
+  }
   const el = id => document.getElementById(id);
   const dlg = el('versionDialog');
   let release = null, checking = null, page = 0, submitting = false;

@@ -55,12 +55,26 @@ struct Registry {
     clients: HashMap<String, (u64, Option<String>)>,
 }
 impl Jobs {
-    pub fn has_active(&self) -> bool { self.0.lock().jobs.values().any(|job| job.state.lock().result.is_none()) }
+    pub fn has_active(&self) -> bool {
+        self.0
+            .lock()
+            .jobs
+            .values()
+            .any(|job| job.state.lock().result.is_none())
+    }
     #[cfg(test)]
     pub fn get(&self, id: &str) -> Option<Arc<Job>> {
         self.0.lock().jobs.get(id).cloned()
     }
     pub fn begin(&self, body: &Value) -> Result<Arc<Job>, String> {
+        self.begin_policy(body, false)
+    }
+    /// Explorer needs only the latest read for a page, including when an old
+    /// start response was aborted before the page received its job ID.
+    pub fn begin_latest(&self, body: &Value) -> Result<Arc<Job>, String> {
+        self.begin_policy(body, true)
+    }
+    fn begin_policy(&self, body: &Value, compact: bool) -> Result<Arc<Job>, String> {
         let client = body["clientId"]
             .as_str()
             .filter(|s| !s.is_empty() && s.len() <= 128)
@@ -68,12 +82,18 @@ impl Jobs {
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let generation = body["generation"].as_u64().unwrap_or(1);
         let mut registry = self.0.lock();
-        if let Some((previous, id)) = registry.clients.get(&client) {
-            if generation <= *previous {
+        if let Some((previous, id)) = registry.clients.get(&client).cloned() {
+            if generation <= previous {
                 return Err("stale".into());
             }
             if let Some(job) = id.as_ref().and_then(|id| registry.jobs.get(id)) {
                 job.token.cancel();
+            }
+            if compact {
+                if let Some(old) = id {
+                    registry.jobs.remove(&old);
+                    registry.order.retain(|id| id != &old);
+                }
             }
         }
         while registry.jobs.len() >= 64 {
@@ -115,6 +135,49 @@ impl Jobs {
             |j| j.snapshot(cursor),
         )
     }
+    /// Acknowledge a drained Explorer listing without retaining all its items.
+    pub fn release(&self, id: &str) {
+        let mut registry = self.0.lock();
+        if let Some(job) = registry.jobs.remove(id) {
+            job.token.cancel();
+        }
+        registry.order.retain(|entry| entry != id);
+        for (_, current) in registry.clients.values_mut() {
+            if current.as_deref() == Some(id) {
+                *current = None;
+            }
+        }
+    }
+    pub fn stats(&self) -> Value {
+        let registry = self.0.lock();
+        json!({"retained":registry.jobs.len(),"active":registry.jobs.values().filter(|job|job.state.lock().result.is_none()).count(),"clients":registry.clients.len()})
+    }
+    pub fn cancel_latest(&self, body: &Value) -> Value {
+        let mut registry = self.0.lock();
+        let id = if let Some(client) = body["clientId"].as_str() {
+            let generation = body["generation"].as_u64().unwrap_or(0);
+            match registry.clients.get(client).cloned() {
+                Some((previous, id)) if generation >= previous => {
+                    registry.clients.insert(client.into(), (generation, None));
+                    id
+                }
+                None => {
+                    registry.clients.insert(client.into(), (generation, None));
+                    None
+                }
+                _ => None,
+            }
+        } else {
+            body["id"].as_str().map(str::to_owned)
+        };
+        if let Some(id) = id {
+            if let Some(job) = registry.jobs.remove(&id) {
+                job.token.cancel();
+            }
+            registry.order.retain(|entry| entry != &id);
+        }
+        json!({"ok":true})
+    }
     pub fn cancel(&self, body: &Value) -> Value {
         let mut registry = self.0.lock();
         if let Some(client) = body["clientId"].as_str().filter(|s| s.len() <= 128) {
@@ -138,6 +201,39 @@ impl Jobs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn latest_reads_discard_abandoned_results_without_losing_generation_guards() {
+        let jobs = Jobs::default();
+        let first = jobs
+            .begin_latest(&json!({"clientId":"explorer","generation":1}))
+            .unwrap();
+        first.event(json!({"items":["old result"]}));
+        let mut latest = first.clone();
+        for generation in 2..=100 {
+            latest = jobs
+                .begin_latest(&json!({"clientId":"explorer","generation":generation}))
+                .unwrap();
+            assert_eq!(jobs.stats()["retained"], 1);
+        }
+        assert!(first.token.is_cancelled());
+        assert!(jobs.get(&first.id).is_none());
+        assert!(jobs
+            .begin_latest(&json!({"clientId":"explorer","generation":99}))
+            .is_err());
+        jobs.cancel_latest(&json!({"clientId":"explorer","generation":99}));
+        assert!(!latest.token.is_cancelled());
+        jobs.cancel_latest(&json!({"clientId":"explorer","generation":100}));
+        assert!(latest.token.is_cancelled());
+        assert_eq!(jobs.stats()["retained"], 0);
+        assert!(jobs
+            .begin_latest(&json!({"clientId":"explorer","generation":100}))
+            .is_err());
+        let next = jobs
+            .begin_latest(&json!({"clientId":"explorer","generation":101}))
+            .unwrap();
+        jobs.release(&next.id);
+        assert_eq!(jobs.stats()["active"], 0);
+    }
     #[test]
     fn generation_order_and_client_isolation() {
         let jobs = Jobs::default();

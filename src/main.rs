@@ -28,6 +28,8 @@ mod updater;
 #[allow(dead_code)]
 mod patch_update;
 mod workspace;
+mod explorer;
+mod explorer_icons;
 mod excel_export;
 mod testing_records;
 mod workbook_snapshot;
@@ -450,6 +452,10 @@ fn handle_request(mut req: Request) {
 
     let (path, q) = parse_query(req.url());
     let method = req.method().clone();
+    if path.starts_with("/api/explorer/") && !local_settings_origin(req.headers()) {
+        respond_json(req,403,json!({"ok":false,"error":"Mở Explorer từ giao diện Tentamus trên máy này."}));
+        return;
+    }
     if (path.starts_with("/api/config/") || path.starts_with("/api/diagnostics") || path.starts_with("/api/update/") || path.starts_with("/api/records/") || path.starts_with("/api/raw-obs/") || path == "/api/document-ai" || path == "/api/workspace" || (method == Method::Post && (path == "/api/settings" || path == "/api/gemini/config"))) && !local_settings_origin(req.headers()) {
         respond_json(req,403,json!({"ok":false,"error":"Mở chức năng cấu hình/chẩn đoán từ giao diện Tentamus trên máy này."}));
         return;
@@ -484,6 +490,8 @@ fn handle_request(mut req: Request) {
                     "folderEngine": "rustyfiles",
                     "installDirectory": config::base_dir().to_string_lossy(),
                     "incrementalListing": true,
+                    "explorer":true,
+                    "localPreview":config::LOCAL_PREVIEW,
                     "pdfScanCancellation": true,
                     "version": config::APP_VERSION,
                     "copyright": config::APP_COPYRIGHT,
@@ -582,6 +590,33 @@ fn handle_request(mut req: Request) {
             let _ = req.respond(resp);
         }
         (Method::Get, "/api/list") => handle_list(req, &q),
+        (Method::Get, "/assets/explorer.js") | (Method::Get, "/assets/explorer.css") => {
+            let css=path.ends_with(".css");
+            let bytes=if css{include_bytes!("../assets/explorer.css").as_slice()}else{include_bytes!("../assets/explorer.js").as_slice()};
+            // Editable UI files are confined to the isolated local trial build.
+            // Normal release builds always serve their embedded assets.
+            let bytes=if config::LOCAL_PREVIEW{fs::read(config::base_dir().join("assets").join(if css{"explorer.css"}else{"explorer.js"})).unwrap_or_else(|_|bytes.to_vec())}else{bytes.to_vec()};
+            let mut response=Response::from_data(bytes);
+            response.add_header(Header::from_bytes("Content-Type",if css{"text/css; charset=utf-8"}else{"application/javascript; charset=utf-8"}).unwrap());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);
+        }
+        (Method::Get, "/api/explorer/roots") => respond_json(req,200,explorer::roots()),
+        (Method::Get, "/api/explorer/health") => respond_json(req,200,explorer::health()),
+        (Method::Get, "/api/explorer/icon") => {
+            match explorer_icons::png(q.get("ext").map(String::as_str).unwrap_or(""),q.get("folder").is_some_and(|s|s=="1")){
+                Ok(bytes)=>{let mut response=Response::from_data(bytes);response.add_header(Header::from_bytes("Content-Type","image/png").unwrap());response.add_header(Header::from_bytes("Cache-Control","private, max-age=3600").unwrap());let _=req.respond(response);},
+                Err(e)=>respond_json(req,404,json!({"ok":false,"error":e}))
+            }
+        }
+        (Method::Post, "/api/explorer/preferences") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::preferences(&body));}
+        (Method::Post, "/api/explorer/list") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::start(body));}
+        (Method::Get, "/api/explorer/job") => respond_json(req,200,explorer::status(q.get("id").map(String::as_str).unwrap_or(""),q.get("cursor").and_then(|s|s.parse().ok()),q.get("operation").is_some_and(|s|s=="1"),q.get("counts").is_some_and(|s|s=="1"))),
+        (Method::Post, "/api/explorer/counts") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::start_counts(body));}
+        (Method::Post, "/api/explorer/cancel") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::cancel(&body));}
+        (Method::Post, "/api/explorer/release") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::release(&body));}
+        (Method::Post, "/api/explorer/operate") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::operation(body));}
+        (Method::Get, "/api/explorer/clipboard") => respond_json(req,200,explorer::clipboard(None)),
+        (Method::Post, "/api/explorer/clipboard") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::clipboard(Some(&body)));}
         (Method::Post, "/api/list/start") => {let body=read_json_body(&mut req);respond_json(req,200,folder_scan::start(body));}
         (Method::Get, "/api/list/job") => respond_json(req,200,folder_scan::status(q.get("id").map(String::as_str).unwrap_or(""),q.get("cursor").and_then(|s|s.parse().ok()))),
         (Method::Post, "/api/list/cancel") => {let body=read_json_body(&mut req);respond_json(req,200,folder_scan::cancel(&body));}
@@ -1099,7 +1134,7 @@ fn main() {
     let background = arguments.iter().any(|arg| arg == "--background");
     let requested_view = arguments.iter().find_map(|arg| arg.strip_prefix("--view=").or_else(|| arg.strip_prefix("--tab=")));
     let initial_view = requested_view.and_then(|view| desktop::View::parse(view).ok()).unwrap_or(desktop::View::Current);
-    let Some(_guard) = win_fs::acquire_single_instance("VietNQFileBridge_47892_SingleInstance") else {
+    let Some(_guard) = win_fs::acquire_single_instance(&format!("VietNQFileBridge_{}_SingleInstance",config::PORT)) else {
         if !background {
             let view = requested_view.unwrap_or("current");
             let result = ureq::post(&format!("http://127.0.0.1:{}/api/desktop/open", config::PORT))
@@ -1155,8 +1190,8 @@ fn main() {
     use super::*;
     #[test] fn secret_export_and_import_only_accept_the_local_application_origin() {
         let origin=|value:&str|vec![Header::from_bytes("Origin",value).unwrap()];
-        assert!(local_settings_origin(&origin("http://127.0.0.1:47892")));
-        assert!(local_settings_origin(&origin("http://localhost:47892")));
+        assert!(local_settings_origin(&origin(&format!("http://127.0.0.1:{}",config::PORT))));
+        assert!(local_settings_origin(&origin(&format!("http://localhost:{}",config::PORT))));
         assert!(local_settings_origin(&[]));
         for untrusted in ["https://evil.example","http://127.0.0.1:47892.evil.example","null","http://127.0.0.1:1234"] {assert!(!local_settings_origin(&origin(untrusted)));}
         assert!(!local_settings_origin(&[Header::from_bytes("Sec-Fetch-Site","cross-site").unwrap()]));
