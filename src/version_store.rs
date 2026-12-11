@@ -14,6 +14,7 @@ use std::{
 
 pub const MAIN: &str = "Tentamus Lab Assistant.exe";
 pub const LAUNCHER: &str = "Tentamus Lab Assistant Launcher.exe";
+pub const UPDATER: &str = "Tentamus Lab Assistant Updater.exe";
 const MAX: u64 = 1024 * 1024 * 1024;
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Entry {
@@ -77,13 +78,15 @@ pub fn owned(s: &str) -> bool {
     path_ok(s)
         && (s == MAIN
             || s == LAUNCHER
+            || s == UPDATER
             || s.starts_with("NOTICES/")
             || s.starts_with("PDFRenamer/licenses/")
             || s.starts_with("PDFRenamer/tesseract-ocr/")
+            || s.starts_with("PDFRenamer/local-ocr/")
             || s == "PDFRenamer/pdfium.dll"
             || s.starts_with("Tentamus_Lab_Assistant_Extension/"))
 }
-fn plain(p: &Path) -> Result<()> {
+pub fn plain(p: &Path) -> Result<()> {
     for a in p.ancestors() {
         match fs::symlink_metadata(a) {
             Ok(m) => ensure!(
@@ -166,6 +169,12 @@ pub fn save(root: &Path, to: &Path) -> Result<Snapshot> {
         ensure!(seen.insert(rel.to_ascii_lowercase()), "Trùng tên file");
         let p = root.join(&rel);
         plain(&p)?;
+        // A patch may be repairing a missing optional runtime/model. Back up
+        // available files; the required executable/launcher/manifest checks below
+        // still prevent an unusable snapshot being published.
+        if !p.try_exists()? {
+            continue;
+        }
         let (n, h) = hash_file(&p).with_context(|| format!("Không đọc được {rel}"))?;
         total += n;
         ensure!(total <= MAX, "Bản lưu vượt 1 GB");

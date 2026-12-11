@@ -9,3 +9,4 @@ for(const name of ['record_templates.js','pdf_picker.js','workspace.js','records
 console.log('PASS embedded UI matches source; inline/preferences/scan client JavaScript syntax');
 require('./file-link.cjs');
 require('./gemini-markdown.cjs');
+require('./gemini-ui.cjs');

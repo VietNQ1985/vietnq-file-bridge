@@ -6,6 +6,18 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.20] — 2026-12-11
+
+- Bổ sung đủ 4 prompt có cấu hình riêng: Trích xuất KQ, Đối chiếu Arito, Đối chiếu tất cả file mẫu và Tóm tắt file. Giữ prompt tùy chỉnh cũ; prompt đối chiếu nhiều file mới dùng lại hướng dẫn đối chiếu cũ cho đến khi được lưu riêng.
+- Nút prompt gọi hướng dẫn ngầm; hội thoại chỉ hiện tên thao tác ngắn, câu hỏi tự nhập vẫn hiện bình thường.
+- Thêm Ẩn/Hiện xem file ở thanh xem file và đầu khung Gemini. Khi ẩn chỉ còn danh sách file và Gemini, nhớ lựa chọn; đóng Gemini sẽ khôi phục khung xem file.
+- Thêm cập nhật bằng bản vá trong app: so sánh SHA-256 từng file, hiển thị dung lượng cần tải và dùng lại các file OCR/runtime còn đúng. Chỉ tải các archive chứa file bị thiếu/thay đổi, không chạy Setup khi đã có bản vá tương thích.
+- Có gói Patch.exe chuyển tiếp cho bản cài hiện có: dùng bộ cập nhật Rust gốc Windows, không yêu cầu PowerShell/Python và không cần tải lại bộ OCR nếu tài nguyên trên máy còn đúng.
+- Sao lưu cả bộ cập nhật và mô hình OCR; kiểm tra gói trước khi đóng app, kiểm tra phiên bản sau khi mở lại và phục hồi bản trước nếu thất bại. Giữ cấu hình, API key, rules riêng và danh tính extension Chrome/Edge.
+- Không ghi lại các file runtime/model không đổi. Bản phát hành cũ chưa có manifest patch vẫn có đường cập nhật bằng Setup.
+- Builder và GitHub Actions tạo archive cập nhật có kiểm tra hash, dùng lại archive cũ; mặc định tạo patch, bộ Setup đầy đủ là lựa chọn riêng cho máy mới.
+- Kiểm thử giao dịch ở thư mục cô lập: chỉ tải App khi OCR không đổi, phục hồi bộ cập nhật/model, file khóa, dữ liệu tải hỏng, file thay đổi trong lúc tải, đường dẫn sai và hiển thị bản vá trong app.
+
 ## [v4.20.19] — 2026-12-11
 
 - Sửa bảng Gemini hiện nguyên chữ `<br>` thay vì xuống dòng. Nhận các dạng `<br>`, `<br/>`, `<br />` và dạng đã mã hóa; áp dụng cả tiêu đề và nội dung ô, giữ nguyên ranh giới hàng/cột.

@@ -112,8 +112,8 @@ fn updates(value: &Value) -> Result<Vec<(String, String)>, String> {
     if let Some(prompts) = prompts {
         let prompts = prompts
             .as_array()
-            .filter(|p| p.len() == 3)
-            .ok_or("Cần đúng 3 prompt nhanh.")?;
+            .filter(|p| p.len() == 3 || p.len() == 4)
+            .ok_or("Cần 4 prompt nhanh hoặc cấu hình 3 prompt của bản cũ.")?;
         for (index, prompt) in prompts.iter().enumerate() {
             let label = text(prompt, "label", 150, false)?.ok_or("Thiếu tên nút prompt.")?;
             let content = text(prompt, "prompt", 30000, true)?.ok_or("Thiếu nội dung prompt.")?;
@@ -278,14 +278,7 @@ pub fn export(body: &Value) -> Result<Value, String> {
             value
         }
     };
-    let mut prompts = config::default_quick_prompts();
-    for (index, prompt) in prompts.iter_mut().enumerate() {
-        prompt.label = read(&format!("Prompt{}Label", index + 1), &prompt.label);
-        prompt.prompt = config::unescape_ini_multiline(&read(
-            &format!("Prompt{}Text", index + 1),
-            &config::escape_ini_multiline(&prompt.prompt),
-        ));
-    }
+    let prompts=config::quick_prompts_from(|key|read(key,""));
     let open_mode = read("OpenMode", "both");
     let open_mode = if ["both", "popup", "monitor2"].contains(&open_mode.as_str()) {
         open_mode
@@ -393,6 +386,17 @@ pub fn import(body: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn four_prompt_settings_accept_legacy_three_without_clearing_the_new_slot() {
+        let all=json!(config::default_quick_prompts());
+        let four=updates(&json!({"quickPrompts":all})).unwrap();
+        assert!(four.iter().any(|(key,_)|key=="Prompt4Text"));
+        let old=all.as_array().unwrap()[..3].to_vec();
+        let legacy=updates(&json!({"quickPrompts":old})).unwrap();
+        assert!(legacy.iter().any(|(key,_)|key=="Prompt3Text"));
+        assert!(!legacy.iter().any(|(key,_)|key.starts_with("Prompt4")));
+        assert!(updates(&json!({"quickPrompts":[]})).is_err());
+    }
     fn bundle(include: bool) -> Value {
         make_export(
             json!({"model":"auto","templateFolder":"D:\\Lab folder","quickPrompts":config::default_quick_prompts()}),

@@ -48,7 +48,7 @@
   async function submit(action,body) {
     if(submitting)return;
     submitting=true;[...dlg.querySelectorAll('button')].forEach(b=>b.disabled=true);
-    notice(action==='install'?'Đang tải và kiểm tra Setup, sau đó lưu bản hiện tại…':'Đang kiểm tra bản lưu và chuẩn bị khôi phục…');
+    notice(action==='install'?(release?.updateKind==='patch'?'Đang tải các file thay đổi và lưu bản hiện tại…':'Đang tải và kiểm tra Setup, sau đó lưu bản hiện tại…'):'Đang kiểm tra bản lưu và chuẩn bị khôi phục…');
     try {const result=await api(action,{...body,confirmed:true});notice(result.message);
       const start=Date.now()-1000,end=Date.now()+150000;
       const poll=async()=>{
@@ -68,7 +68,9 @@
     const r=release;
     screen('Thay đổi trong v'+r.latestVersion,'Đang dùng v'+r.currentVersion+(r.publishedAt?' · Phát hành '+date(r.publishedAt):''));
     paragraph(r.releaseNotes?.trim()||'Tác giả chưa nhập changelog cho bản phát hành này.','vd-notes');
-    if(r.hasUpdate)paragraph(r.assetName?r.assetName+' · '+mb(r.assetSize)+'\nỨng dụng sẽ lưu phiên bản hiện tại và mở lại sau khi cài.':'Release này chưa có Setup.exe tương thích.','vd-notes');
+    if(r.hasUpdate)paragraph(r.updateKind==='patch'
+      ? 'Bản vá · Tải '+mb(r.assetSize)+' · Thay '+r.changedFiles+' file, dùng lại '+r.reusedFiles+' file trên máy.\nỨng dụng sẽ lưu phiên bản hiện tại và mở lại sau khi cập nhật.'
+      : r.assetName?r.assetName+' · '+mb(r.assetSize)+'\nỨng dụng sẽ lưu phiên bản hiện tại và mở lại sau khi cài.':'Release này chưa có gói cập nhật tương thích.','vd-notes');
     button(el('vdActions'),'Phiên bản đã lưu',history);
     if(r.hasUpdate&&r.assetName)button(el('vdActions'),'Lưu bản hiện tại và cập nhật',()=>submit('install',{reviewId:r.reviewId}),true);
   }

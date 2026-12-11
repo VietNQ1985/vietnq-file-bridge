@@ -6,6 +6,10 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
+      include_full_setup:
+        description: Also build a full Setup for new installations
+        type: boolean
+        default: false
       include_webview2:
         description: Bundle the full WebView2 offline installer
         type: boolean
@@ -23,6 +27,17 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version=(Select-String -LiteralPath Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          if($env:GITHUB_REF_NAME -ne "v$version"){throw 'Tag does not match Cargo.toml'}
+
       - name: Build tentamus-lab-assistant.exe (Release)
         run: cargo build --release --locked
 
@@ -34,7 +49,7 @@ jobs:
         run: cargo test --locked
 
       - name: Prepare verified Microsoft WebView2 offline installer
-        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.include_webview2)
+        if: github.event_name == 'workflow_dispatch' && inputs.include_webview2
         shell: pwsh
         run: ./installer/prepare_webview2.ps1
 
@@ -55,6 +70,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Arito Sample Code reconnect checks failed.' }
           node ./tests/m1a-sync.cjs
           if ($LASTEXITCODE -ne 0) { throw 'M1A command polling checks failed.' }
+          node ./tests/updates-client.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Patch update UI checks failed.' }
+          python ./tests/patch-packaging.py
+          if ($LASTEXITCODE -ne 0) { throw 'Patch packaging checks failed.' }
           node ./tests/scan-client.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Scan client tests failed.' }
           ./tests/setup-installer.ps1
@@ -67,20 +86,32 @@ jobs:
         env:
           IS_TAG_REF: ${{ startsWith(github.ref, 'refs/tags/') }}
           INPUT_INCLUDE_WEBVIEW2: ${{ inputs.include_webview2 }}
+          INPUT_INCLUDE_FULL_SETUP: ${{ inputs.include_full_setup }}
         run: |
-          if ($env:IS_TAG_REF -eq 'true') {
-            ./installer/build_setup.ps1
+          if ($env:INPUT_INCLUDE_WEBVIEW2 -eq 'true') {
             ./installer/build_setup.ps1 -IncludeWebView2
+          } elseif ($env:INPUT_INCLUDE_FULL_SETUP -eq 'true') {
+            ./installer/build_setup.ps1
           } else {
-            $includeRuntime = $env:INPUT_INCLUDE_WEBVIEW2 -eq 'true'
-            ./installer/build_setup.ps1 -IncludeWebView2:$includeRuntime
+            ./installer/build_setup.ps1 -StageOnly
           }
 
-      - name: Upload Setup EXE artifacts
+      - name: Build patch updater and changed-file archives
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version=(Select-String -LiteralPath Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          $payload="target/installer/Tentamus_Lab_Assistant_v${version}_Lite"
+          if(-not(Test-Path -LiteralPath $payload)){$payload="target/installer/Tentamus_Lab_Assistant_v${version}_Full"}
+          python installer/build_patch.py --payload $payload --output dist --repo $env:GITHUB_REPOSITORY
+          if($LASTEXITCODE -ne 0){throw 'Patch packaging failed'}
+
+      - name: Upload Setup and patch artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Tentamus-Lab-Assistant-Setup-EXEs
-          path: dist/*_Setup.exe
+          path: dist/*
           if-no-files-found: error
 
       - name: Publish a new tag if a release has not already been prepared
@@ -90,13 +121,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $existing = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" --jq .tag_name 2>&1 | Out-String
-          if ($LASTEXITCODE -eq 0) {
-            Write-Output "Release $tag already exists. Keeping its notes and verified installer."
+          $all=gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0){throw 'Cannot inspect existing releases'}
+          $existing=@($all | Where-Object tag_name -eq $tag)
+          $marker="<!-- tentamus-patch-build:$env:GITHUB_SHA -->"
+          if($existing.Count -gt 1){throw 'Ambiguous release'}
+          if($existing.Count -eq 1 -and (-not $existing[0].draft -or -not ([string]$existing[0].body).Contains($marker))) {
+            Write-Output "Release $tag is already prepared. Keeping its notes and verified assets."
             exit 0
           }
-          if ($existing -notmatch 'HTTP 404') { throw $existing }
-          $setup = @(Get-ChildItem -LiteralPath dist -File -Filter '*_Setup.exe' | Sort-Object Name)
-          if ($setup.Count -lt 1) { throw 'Expected at least one Setup executable.' }
-          gh release create $tag @($setup.FullName) --title "Tentamus Lab Assistant $tag" --verify-tag --generate-notes --repo $env:GITHUB_REPOSITORY
-          exit $LASTEXITCODE
+          $assets=@(Get-ChildItem -LiteralPath dist -File | Where-Object Extension -in '.exe','.json','.zip','.txt' | Sort-Object Name)
+          if($assets.Count -lt 1){throw 'No release artifacts'}
+          if($existing.Count -eq 1) {
+            gh release upload $tag @($assets.FullName) --clobber --repo $env:GITHUB_REPOSITORY
+          } else {
+            $notes=Join-Path $env:RUNNER_TEMP 'tentamus-release-notes.txt'
+            $changelog=[IO.File]::ReadAllText((Join-Path $env:GITHUB_WORKSPACE 'CHANGELOG.md'))
+            $section=[regex]::Match($changelog,'(?ms)^## \['+[regex]::Escape($tag)+'\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)')
+            $body=if($section.Success){$section.Groups[1].Value.Trim()}else{'Cập nhật bằng gói Patch.exe cho máy đã có phần mềm; dùng bộ Setup gần nhất cho máy mới.'}
+            $body+="`n`n$marker"
+            [IO.File]::WriteAllText($notes,$body)
+            gh release create $tag @($assets.FullName) --draft --target $env:GITHUB_SHA --title "Tentamus Lab Assistant $tag" --verify-tag --notes-file $notes --repo $env:GITHUB_REPOSITORY
+          }
+          if($LASTEXITCODE -ne 0){throw 'Draft upload failed; public release was not changed'}
+          $all=gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" | ConvertFrom-Json
+          if($LASTEXITCODE -ne 0){throw 'Cannot inspect draft'}
+          $draft=@($all | Where-Object tag_name -eq $tag)
+          if($draft.Count -ne 1 -or -not $draft[0].draft -or -not ([string]$draft[0].body).Contains($marker)){throw 'Unexpected release state'}
+          foreach($file in $assets) {
+            $remote=@($draft[0].assets | Where-Object name -eq $file.Name)
+            $sha='sha256:'+((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())
+            if($remote.Count -ne 1 -or $remote[0].size -ne $file.Length -or $remote[0].state -ne 'uploaded' -or $remote[0].digest -ne $sha){throw ('Asset verification failed: '+$file.Name)}
+          }
+          gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$($draft[0].id)" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url
+          if($LASTEXITCODE -ne 0){throw 'Publication failed'}

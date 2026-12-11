@@ -72,6 +72,34 @@ Tài liệu giao thức: [Gemini generateContent](https://aistudio.google.com/ap
 [ảnh đầu vào](https://aistudio.google.com/docs/image-understanding),
 [cấu trúc JSON](https://aistudio.google.com/docs/structured-output).
 
+## Cập nhật bản vá từ v4.20.20
+
+Hồ sơ & Kết quả có 4 prompt riêng trong Cấu hình: Trích xuất KQ, Đối chiếu Arito,
+Đối chiếu tất cả file mẫu và Tóm tắt file. Khi bấm nút, hướng dẫn được gửi ngầm;
+hội thoại chỉ hiện tên thao tác. Các prompt tùy chỉnh cũ được giữ lại. Nút
+**Ẩn xem file** giữ danh sách và Gemini; bấm **Hiện xem file** ở đầu khung Gemini
+để khôi phục. App nhớ cách bố trí đã chọn.
+
+- Máy đã có phần mềm: tải `Tentamus_Lab_Assistant_v4.20.20_Patch.exe` ở GitHub
+  Release và chạy một lần để chuyển sang cơ chế cập nhật mới. Gói này dùng lại
+  mô hình OCR trên máy, không mở trình cài Setup. Lưu công việc trước khi xác nhận;
+  phần mềm sẽ tự mở lại.
+- Từ v4.20.20: bấm **Xem thay đổi và cập nhật** trong phần mềm. App hiển thị
+  dung lượng thực tế cần tải, số file thay và số file dùng lại; chỉ tải các gói
+  chứa file bị thiếu/thay đổi. Bộ OCR/runtime giữ nguyên khi nội dung không đổi.
+- App kiểm tra SHA-256, sao lưu bản hiện tại và phục hồi nếu cập nhật không
+  hoàn tất. Cấu hình, API key và quy tắc đặt tên riêng được giữ lại.
+- Giao diện hiện được nhúng trong EXE: bản sửa giao diện vẫn thay EXE và mở lại
+  app, nhưng không tải lại cả bộ OCR hoặc chạy Setup.
+- Máy mới dùng bộ `*_Lite_Setup.exe` gần nhất trong Releases rồi cập nhật từ app.
+  Bản phát hành cũ chưa có danh mục bản vá vẫn dùng cơ chế Setup như trước.
+- Khi phát hành: `installer/build_setup.ps1 -StageOnly` chuẩn bị payload;
+  `python installer/build_patch.py --payload <payload> --output dist` tạo bản vá,
+  danh mục cập nhật và các archive. Builder tái sử dụng archive không đổi từ bản
+  phát hành trước. Python chỉ dùng trên máy build, không cài vào máy người dùng.
+  Workflow mặc định phát hành patch; tùy chọn `include_full_setup` tạo thêm Setup
+  cho máy mới, `include_webview2` tạo Setup kèm runtime offline.
+
 ## EXE Rust WebView (v4.7.0)
 
 EXE mở giao diện v13 trong cửa sổ Windows riêng bằng Microsoft WebView2, mặc định

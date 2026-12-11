@@ -25,6 +25,8 @@ mod rename_rules;
 mod sync;
 mod tray;
 mod updater;
+#[allow(dead_code)]
+mod patch_update;
 mod workspace;
 mod excel_export;
 mod testing_records;

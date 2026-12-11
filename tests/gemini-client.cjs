@@ -41,13 +41,15 @@ const tick=()=>new Promise(r=>setImmediate(r));
  const actor=new Client({request:(route,options)=>new Promise(resolve=>requests.push({route,options,resolve})),cancelRequest:id=>stopped.push(id),status:client.status,onBusy:value=>context.geminiBusy=value});
  context=vm.createContext({geminiClient:actor,geminiBusy:false,bridgeOnline:true,geminiHasKey:true,
   byId:id=>{if(!elements.has(id))elements.set(id,{dataset:{},disabled:false});return elements.get(id);},
-  searchCodeInput:{value:'TEST'},code:'TEST',buildSampleRowsText:()=>'',geminiQuickPrompts:[{}, {prompt:'compare'}],
+  searchCodeInput:{value:'TEST'},code:'TEST',buildSampleRowsText:()=>'',geminiQuickPrompts:[{}, {prompt:'compare-single'}, {}, {prompt:'compare-all-internal',label:'Đối chiếu tất cả file mẫu'}],
   appendGeminiMsg:(role,text)=>messages.push({role,text}),document:{createElement:()=>({remove(){this.removed=true;}})},
   geminiMessages:{append(){},scrollTop:0,scrollHeight:1},pathInput:{value:'test-folder'},allChk:{checked:true},geminiModelSelect:{value:'test'},escapeHtml:s=>s,
   TentamusStatus:{resultDetails:()=>({}),time:()=>''},refreshCacheBadge(){}
  });
  vm.runInContext(block+';globalThis.compareClick=compareAllFilesBtn.onclick;',context);
  const oldClick=context.compareClick();const oldId=actor.active.id;actor.cancel();await tick();
+ assert.equal(JSON.parse(requests[0].options.body).prompt,'compare-all-internal','Bulk comparison must use its own fourth configured prompt');
+ assert(!messages.some(m=>m.role==='user'&&m.text.includes('compare-all-internal')),'The internal prompt must not appear in chat');
  const newClick=context.compareClick();const newId=actor.active.id;
  requests[0].resolve({json:async()=>({ok:true,text:'obsolete comparison'})});await oldClick;
  assert.equal(actor.active.id,newId);assert.equal(context.geminiBusy,true);assert.ok(stopped.includes(oldId));

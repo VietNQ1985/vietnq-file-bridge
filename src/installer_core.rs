@@ -2092,6 +2092,7 @@ pub fn run_restore(root: &Path, payload: &Path) -> Result<()> {
         eq_path(&root_path, Path::new(&receipt.install_directory)),
         "Wrong installation directory."
     );
+    let is_rollback=version_store::version(&manifest.version)<version_store::version(&receipt.version);
 
     let temp_dir = std::env::temp_dir().join(format!("TentamusRestoreJournal-{}", uuid::Uuid::new_v4().simple()));
     fs::create_dir_all(&temp_dir)?;
@@ -2122,6 +2123,11 @@ pub fn run_restore(root: &Path, payload: &Path) -> Result<()> {
             let to = checked_child_path(&root_path, &entry.path)?;
             assert_no_reparse_points(&to)?;
             let from = checked_child_path(&payload_path, &entry.path)?;
+            // Patch payloads also list unchanged runtime/model files. Reuse them
+            // without rewriting or changing their timestamps.
+            if to.is_file() && sha256_file(&to)? == (entry.bytes, entry.sha256.to_ascii_lowercase()) {
+                continue;
+            }
             remember(&to, &mut journal)?;
             if let Some(parent) = to.parent() {
                 fs::create_dir_all(parent)?;
@@ -2159,6 +2165,9 @@ pub fn run_restore(root: &Path, payload: &Path) -> Result<()> {
                 continue;
             }
             if !is_restore_owned_path(&old) {
+                if old.starts_with("PDFRenamer/local-ocr/") && root_path.join(&old).is_file() {
+                    files.push(old);
+                }
                 continue;
             }
             let destinations: Vec<PathBuf> = if let Some(rel_ext) =
@@ -2206,7 +2215,7 @@ pub fn run_restore(root: &Path, payload: &Path) -> Result<()> {
         receipt.version = manifest.version.clone();
         write_json_pretty(&receipt_path, &receipt)?;
         if let Some(tx) = &extension_tx {
-            complete_tentamus_extension_update(tx, true);
+            complete_tentamus_extension_update(tx, is_rollback);
         }
 
         if let Some(loc) = read_reg_string(HKEY_CURRENT_USER, UNINSTALL_REG_KEY, "InstallLocation") {

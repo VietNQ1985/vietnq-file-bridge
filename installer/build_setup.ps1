@@ -1,4 +1,4 @@
-param([string]$OutputDirectory=(Join-Path $PSScriptRoot '../dist'),[string]$CompilerDirectory='',[switch]$CompatibilityZip,[switch]$IncludeWebView2)
+param([string]$OutputDirectory=(Join-Path $PSScriptRoot '../dist'),[string]$CompilerDirectory='',[switch]$CompatibilityZip,[switch]$IncludeWebView2,[switch]$StageOnly)
 $ErrorActionPreference='Stop'
 $repository=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $compressedUi=[IO.File]::OpenRead((Join-Path $repository 'assets/viewer_v2.html.gz'))
@@ -59,6 +59,7 @@ $files=@(Get-ChildItem -LiteralPath $payload -File -Recurse | ForEach-Object {
     [pscustomobject]@{path=$relative;bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash;install=$install}
 })
 @{version=$version;edition=$edition;webView2Mode=$(if($IncludeWebView2){'bundled'}else{'bootstrapper'});files=$files} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $payload 'package-manifest.json') -Encoding UTF8
+if($StageOnly){Write-Output "Verified patch payload: $payload";return}
 if(-not $CompilerDirectory){
     $CompilerDirectory=Join-Path $repository 'target/tools/nsis-3.13'
     if(-not(Test-Path -LiteralPath (Join-Path $CompilerDirectory 'makensis.exe'))){

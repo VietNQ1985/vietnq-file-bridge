@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const PORT: u16 = 47892;
-pub const APP_VERSION: &str = "4.20.19";
+pub const APP_VERSION: &str = "4.20.20";
 pub const APP_COPYRIGHT: &str = "© 2026 VietNQ · Tentamus Vietnam";
 pub const DEFAULT_TEMPLATE_FOLDER: &str = r"Z:\Sample Code 2026\26-000006\SG-LSG-HL";
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
@@ -206,19 +206,28 @@ pub struct QuickPrompt {
     pub is_compare: bool,
 }
 
-const DEFAULT_LABELS: [&str; 3] = ["Trích xuất KQ", "Đối chiếu Arito", "Tóm tắt file"];
-const DEFAULT_PROMPTS: [&str; 3] = [
+// Slot 3 remains Summary so existing Prompt3Label/Text customizations survive.
+const DEFAULT_LABELS: [&str; 4] = ["Trích xuất KQ", "Đối chiếu Arito", "Tóm tắt file", "Đối chiếu tất cả file mẫu"];
+const DEFAULT_PROMPTS: [&str; 4] = [
     "Trích xuất toàn bộ chỉ tiêu, kết quả kiểm nghiệm, Report result, đơn vị, phương pháp và LOD/LOQ trong tài liệu này thành bảng gọn gàng.",
     "Đối chiếu TỪNG CHỈ TIÊU một của mã mẫu trên lưới Arito ERP với đúng chỉ tiêu tương ứng trong tài liệu đang xem.\nBẮT BUỘC đối chiếu đầy đủ cả: KQ ghi nhận với Result trên sổ, VÀ cột Biểu diễn kết quả (bd_ket_qua) trên Arito với cột Report result (hoặc kết quả biểu diễn) trên sổ, cùng LOD/LOQ và Phương pháp.\nTrình bày 1 bảng Markdown gồm các cột: Chỉ tiêu | KQ & Biểu diễn KQ (Arito) | Result & Report result (Sổ) | LOD/LOQ (Arito vs Sổ) | Phương pháp | Trạng thái.\nTrong cột Trạng thái ghi rõ KHỚP, SAI LỆCH (nêu rõ lệch ở KQ, Biểu diễn KQ / Report result, LOD/LOQ hay PP và giá trị đúng theo sổ), hoặc KHÔNG CÓ TRONG FILE.",
     "Tóm tắt ngắn gọn các thông tin chính của tài liệu này (mã mẫu, ngày phân tích, kết quả nổi bật, lưu ý nếu có).",
+    "Đối chiếu TỪNG CHỈ TIÊU của mã mẫu trên lưới Arito ERP với TẤT CẢ file có chữ record trong tên của mẫu. Đối chiếu KQ ghi nhận với Result, Biểu diễn KQ (bd_ket_qua) với Report result, cùng LOD/LOQ và phương pháp.\nTrình bày một bảng Markdown: Chỉ tiêu | KQ & Biểu diễn KQ (Arito) | Result & Report result (Sổ) | LOD/LOQ (Arito vs Sổ) | Phương pháp | File & Trang | Trạng thái. Ghi KHỚP, SAI LỆCH (nêu rõ mục lệch và giá trị đúng theo sổ) hoặc KHÔNG CÓ TRONG FILE. Không suy đoán khi thiếu chứng cứ.",
 ];
 
 pub fn get_quick_prompts() -> Vec<QuickPrompt> {
-    (0..3)
+    quick_prompts_from(read_ini)
+}
+
+pub fn quick_prompts_from(mut read:impl FnMut(&str)->String) -> Vec<QuickPrompt> {
+    (0..4)
         .map(|i| {
             let idx = i + 1;
-            let lbl = read_ini(&format!("Prompt{}Label", idx));
-            let txt = unescape_ini_multiline(&read_ini(&format!("Prompt{}Text", idx)));
+            let lbl = read(&format!("Prompt{}Label", idx));
+            let mut txt = unescape_ini_multiline(&read(&format!("Prompt{}Text", idx)));
+            // Bulk comparison previously shared Prompt2; retain that behavior
+            // until its new independent prompt has been saved.
+            if i==3 && txt.trim().is_empty() {txt=unescape_ini_multiline(&read("Prompt2Text"));}
             QuickPrompt {
                 label: if lbl.trim().is_empty() {
                     DEFAULT_LABELS[i].to_string()
@@ -230,18 +239,34 @@ pub fn get_quick_prompts() -> Vec<QuickPrompt> {
                 } else {
                     txt
                 },
-                is_compare: i == 1,
+                is_compare: i == 1 || i == 3,
             }
         })
         .collect()
 }
 
 pub fn default_quick_prompts() -> Vec<QuickPrompt> {
-    (0..3)
+    (0..4)
         .map(|i| QuickPrompt {
             label: DEFAULT_LABELS[i].to_string(),
             prompt: DEFAULT_PROMPTS[i].to_string(),
-            is_compare: i == 1,
+            is_compare: i == 1 || i == 3,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod quick_prompt_tests {
+    use super::*;
+    #[test]
+    fn four_prompts_preserve_legacy_summary_and_custom_bulk_instructions() {
+        let legacy=std::collections::HashMap::from([("Prompt2Text","CUSTOM COMPARE\\nSECOND LINE"),("Prompt3Label","My summary"),("Prompt3Text","CUSTOM SUMMARY")]);
+        let read=|key:&str|legacy.get(key).copied().unwrap_or("").to_string();
+        let p=quick_prompts_from(read);
+        assert_eq!(p.len(),4);assert_eq!(p[2].label,"My summary");assert_eq!(p[2].prompt,"CUSTOM SUMMARY");
+        assert_eq!(p[3].prompt,"CUSTOM COMPARE\nSECOND LINE");assert!(p[3].is_compare);
+        let p=quick_prompts_from(|key|if key=="Prompt4Text"{"INDEPENDENT BULK".into()}else{read(key)});
+        assert_eq!(p[1].prompt,"CUSTOM COMPARE\nSECOND LINE");assert_eq!(p[3].prompt,"INDEPENDENT BULK");
+        assert_eq!(default_quick_prompts().len(),4);
+    }
 }

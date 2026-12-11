@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.19 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.20 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -256,6 +256,9 @@ table#fileTable td.nowrap{white-space:nowrap;overflow:hidden;text-overflow:ellip
 #geminiSplitter:hover::after,#geminiSplitter.dragging::after{background:var(--brand)}
 #previewBody.gemini-open #geminiPane{display:flex}
 #previewBody.gemini-open #geminiSplitter{display:block}
+#previewBody.preview-hidden #preview,#previewBody.preview-hidden #geminiSplitter{display:none!important}
+#tab-search.preview-hidden #previewPane>.pane-head{display:none}
+#previewBody.preview-hidden #geminiPane{display:flex;flex:1 1 0!important;width:auto!important;max-width:none;min-width:0;border-left:0}
 .gemini-head{padding:8px 10px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0}
 .gemini-title{font-weight:700;color:var(--brand);display:flex;align-items:center;gap:6px;font-size:13px;min-width:0}
 #geminiModelBadge{font-size:10.5px;font-weight:700;background:var(--brand-soft);color:var(--brand);border:1px solid var(--brand-border);padding:2px 7px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:165px}
@@ -596,7 +599,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.19</b>
+    <b class="tb-ver">v4.20.20</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -665,7 +668,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.19</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.20</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -677,7 +680,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.19</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.20</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -755,6 +758,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <div class="pane-head">
       <span id="previewTitle">Xem trước</span>
       <div class="row" style="gap:6px">
+        <button id="togglePreviewBtn" class="btn sm" type="button" aria-pressed="false" title="Ẩn khung xem file, giữ danh sách và Gemini">Ẩn xem file</button>
         <button id="toggleGeminiBtn" class="btn sm gemini-btn" type="button" title="Mở trợ lý Gemini AI đọc &amp; đối chiếu file đang xem">✦ Gemini AI</button>
         <button id="quickSignPdfBtn" class="btn sm" type="button" hidden title="Chuyển nhanh file PDF đang xem sang mục Ký điện tử PDF">✍ Ký PDF</button>
         <button id="openNativeFileBtn" class="btn sm primary" type="button" hidden title="Mở file bằng ứng dụng Windows (Excel/Word/PDF)">Mở app</button>
@@ -773,6 +777,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
             <span id="geminiModelBadge" title="Model đang sử dụng (tự nhận model mới nhất)">Auto</span>
           </div>
           <div class="row" style="gap:4px">
+            <button id="togglePreviewGeminiBtn" class="btn sm" type="button" aria-pressed="false" title="Ẩn khung xem file, giữ danh sách và Gemini">Ẩn xem file</button>
             <button id="geminiSettingsBtn" class="btn sm" type="button" title="Cấu hình API Key &amp; chọn Model">⚙</button>
             <button id="geminiClearBtn" class="btn sm" type="button" title="Xóa lịch sử hội thoại">Xóa</button>
             <button id="geminiCloseBtn" class="btn sm" type="button" title="Đóng khung Gemini">✕</button>
@@ -1457,7 +1462,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="sd-tabs">
     <button class="sd-tab active" type="button" data-sdtab="gen">Cài đặt chung</button>
     <button class="sd-tab" type="button" data-sdtab="features">Chức năng hiển thị</button>
-    <button class="sd-tab" type="button" data-sdtab="prompts">3 Nút Prompt nhanh</button>
+    <button class="sd-tab" type="button" data-sdtab="prompts">4 Nút Prompt nhanh</button>
     <button class="sd-tab" type="button" data-sdtab="ocr">Gemini / OCR</button>
     <button class="sd-tab" type="button" data-sdtab="backup">Sao lưu &amp; Log</button>
     <button class="sd-tab" type="button" data-sdtab="ext">Cài Extension &amp; Cập nhật</button>
@@ -1567,10 +1572,11 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
 
     <div id="sd-prompts" class="sd-pane">
-      <div class="field"><span class="field-label">Nút 1</span><input type="text" id="sdP1Lbl"><textarea id="sdP1Txt" rows="2"></textarea></div>
+      <div class="field"><span class="field-label">Nút 1 · Trích xuất KQ</span><input type="text" id="sdP1Lbl"><textarea id="sdP1Txt" rows="2"></textarea></div>
       <div class="field"><span class="field-label">Nút 2 (Đối chiếu Arito)</span><input type="text" id="sdP2Lbl"><textarea id="sdP2Txt" rows="3"></textarea></div>
-      <div class="field"><span class="field-label">Nút 3</span><input type="text" id="sdP3Lbl"><textarea id="sdP3Txt" rows="2"></textarea></div>
-      <div><button id="sdResetPrompts" class="btn sm" type="button">Khôi phục mặc định 3 prompt</button></div>
+      <div class="field"><span class="field-label">Nút 3 · Đối chiếu tất cả file mẫu</span><input type="text" id="sdP4Lbl"><textarea id="sdP4Txt" rows="3"></textarea></div>
+      <div class="field"><span class="field-label">Nút 4 · Tóm tắt file</span><input type="text" id="sdP3Lbl"><textarea id="sdP3Txt" rows="2"></textarea></div>
+      <div><button id="sdResetPrompts" class="btn sm" type="button">Khôi phục mặc định 4 prompt</button></div>
     </div>
 
     <div id="sd-ext" class="sd-pane">
@@ -1699,7 +1705,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.19"></script>
+<script src="/assets/status-bar.js?v=4.20.20"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
@@ -3480,7 +3486,7 @@ async function openGeminiPane(open) {
   const isOpen = typeof open === 'boolean' ? open : !previewBody.classList.contains('gemini-open');
   previewBody.classList.toggle('gemini-open', isOpen);
   toggleGeminiBtn.classList.toggle('active', isOpen);
-  if (!isOpen) return;
+  if (!isOpen) {if(previewBody.classList.contains('preview-hidden'))setFilePreviewHidden(false);return;}
   updateGeminiContextBar();
   updateGeminiUiState();
   if (bridgeOnline) {
@@ -3495,7 +3501,28 @@ async function openGeminiPane(open) {
   geminiInput.focus();
 }
 
-async function sendGeminiPrompt(customPrompt, customRowInfoText) {
+// ================= FILE PREVIEW VISIBILITY =================
+function setFilePreviewHidden(hidden, persist = true) {
+  previewBody.classList.toggle('preview-hidden',hidden);
+  byId('tab-search').classList.toggle('preview-hidden',hidden);
+  for(const id of ['togglePreviewBtn','togglePreviewGeminiBtn']){
+    const button=byId(id);
+    button.textContent=hidden?'Hiện xem file':(id==='togglePreviewGeminiBtn'?'Ẩn file':'Ẩn xem file');
+    button.setAttribute('aria-pressed',String(hidden));
+    button.title=hidden?'Hiện khung xem file':'Ẩn khung xem file, giữ danh sách và Gemini';
+  }
+  if(hidden){
+    byId('tab-search').classList.remove('preview-full');
+    byId('toggleFullPreview').textContent='Mở rộng';
+    if(persist)void openGeminiPane(true);
+    else {previewBody.classList.add('gemini-open');toggleGeminiBtn.classList.add('active');}
+  }
+  if(persist)try{localStorage.setItem('tentamus_preview_hidden',hidden?'1':'0');}catch(_){}
+}
+for(const id of ['togglePreviewBtn','togglePreviewGeminiBtn'])byId(id).onclick=()=>setFilePreviewHidden(!previewBody.classList.contains('preview-hidden'));
+try{if(localStorage.getItem('tentamus_preview_hidden')==='1')setFilePreviewHidden(true,false);}catch(_){}
+// ================= GEMINI PROMPT EXECUTION =================
+async function sendGeminiPrompt(customPrompt, customRowInfoText, actionLabel) {
   if (geminiBusy) return;
   const prompt = (typeof customPrompt === 'string' ? customPrompt : geminiInput.value).trim();
   if (!prompt) return;
@@ -3520,7 +3547,7 @@ async function sendGeminiPrompt(customPrompt, customRowInfoText) {
     const historyFile=JSON.stringify([document.body.filePath,document.body.fileName,document.version]);
     if(historyFile!==geminiHistoryFile){geminiHistory=[];geminiHistoryFile=historyFile;}
     if(typeof customPrompt !== 'string')geminiInput.value='';
-    appendGeminiMsg('user',prompt);
+    appendGeminiMsg('user',typeof actionLabel==='string'?actionLabel:prompt);
     thinking.innerHTML='<span class="spinner"></span> Đang phân tích tài liệu đã kiểm tra. Thời gian chạy hiển thị ở thanh trạng thái bên dưới…';
     geminiMessages.append(thinking);geminiMessages.scrollTop=geminiMessages.scrollHeight;
     task.update({message:'Gemini đang phân tích…'});
@@ -3958,7 +3985,7 @@ function buildSampleRowsText() {
 }
 
 function applyQuickPromptsFromConfig() {
-  const ids = ['quickPrompt1', 'quickPrompt2', 'quickPrompt3'];
+  const ids = ['quickPrompt1', 'quickPrompt2', 'quickPrompt3', 'compareAllFilesBtn'];
   ids.forEach((id, idx) => {
     const btn = byId(id);
     if (!btn) return;
@@ -3975,8 +4002,8 @@ function applyQuickPromptsFromConfig() {
     const cfg = geminiQuickPrompts[idx];
     const promptText = (cfg && cfg.prompt) || btn.dataset.prompt || btn.textContent;
     const isCompare = (idx === 1) || (cfg && cfg.isCompare);
-    if (isCompare) sendGeminiPrompt(promptText, buildSampleRowsText());
-    else sendGeminiPrompt(promptText);
+    if (isCompare) sendGeminiPrompt(promptText, buildSampleRowsText(), btn.textContent);
+    else sendGeminiPrompt(promptText, undefined, btn.textContent);
   };
 });
 
@@ -4120,10 +4147,10 @@ if (compareAllFilesBtn) {
       return;
     }
     const rowsText = buildSampleRowsText();
-    const compareCfg = geminiQuickPrompts[1];
+    const compareCfg = geminiQuickPrompts[3] || geminiQuickPrompts[1];
     const comparePrompt = (compareCfg && compareCfg.prompt) || (byId('quickPrompt2') && byId('quickPrompt2').dataset.prompt) || '';
     const op=geminiClient.begin('Đối chiếu file mẫu'),task=op.task;let outcome='error',outcomeDetails={};
-    appendGeminiMsg('user', '📚 Đối chiếu các file có chữ record trong tên của mẫu ' + activeCode + (comparePrompt ? ('\n' + comparePrompt) : ''));
+    appendGeminiMsg('user', '📚 ' + ((compareCfg && compareCfg.label) || 'Đối chiếu tất cả file mẫu') + ' · ' + activeCode);
     const thinking = document.createElement('div');
     thinking.className = 'g-msg model';
     thinking.innerHTML = '<span class="spinner"></span> Đang đọc các file có chữ record trong tên của mẫu ' + escapeHtml(activeCode) + ' &amp; đối chiếu từng chỉ tiêu (tự dùng cache nếu đã đọc)…';
@@ -4329,7 +4356,7 @@ async function openSettingsDialog(initialTab) {
     byId('sdCacheStats').textContent = 'Cache File VPN: ' + (d.fileCacheCount || 0) + ' file (' + (d.fileCacheMB || 0) + ' MB) · Cache AI: ' + (d.ocrCacheCount || 0) + ' file · Cache OCR PDF: ' + (d.pdfOcrCacheCount || 0) + ' file · Cache Excel–PDF: ' + (d.recordCacheCount || 0) + ' mục (' + (d.recordCacheMB || 0) + ' MB)';
     byId('sdExtPath').textContent = d.extDir ? ('Thư mục Extension: ' + d.extDir) : '';
     const qp = Array.isArray(d.quickPrompts) ? d.quickPrompts : [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const idx = i + 1;
       byId('sdP' + idx + 'Lbl').value = (qp[i] && qp[i].label) || '';
       byId('sdP' + idx + 'Txt').value = (qp[i] && qp[i].prompt) || '';
@@ -4376,8 +4403,9 @@ if (settingsDlg) {
     try{
     const d = await persistSettings({resetPrompts:true});
     if (d.ok && Array.isArray(d.quickPrompts)) {
+      geminiQuickPrompts=d.quickPrompts;applyQuickPromptsFromConfig();
       d.quickPrompts.forEach((p, i) => { byId('sdP' + (i + 1) + 'Lbl').value = p.label; byId('sdP' + (i + 1) + 'Txt').value = p.prompt; });
-      byId('sdMsg').textContent = 'Đã khôi phục mặc định 3 prompt!';
+      byId('sdMsg').textContent = 'Đã khôi phục mặc định 4 prompt!';
     }
     }catch(error){byId('sdMsg').textContent='Lỗi: '+error.message;}
   };
@@ -4403,7 +4431,7 @@ if (settingsDlg) {
       showAutoFill: byId('sdShowAutoFill').checked,
       autoStart: byId('sdAutoStart').checked,
       githubRepo: byId('sdGhRepo').value.trim(),
-      quickPrompts: [1, 2, 3].map(i => ({ label: byId('sdP' + i + 'Lbl').value.trim(), prompt: byId('sdP' + i + 'Txt').value.trim() })),
+      quickPrompts: [1, 2, 3, 4].map(i => ({ label: byId('sdP' + i + 'Lbl').value.trim(), prompt: byId('sdP' + i + 'Txt').value.trim() })),
       ...(globalThis.TentamusPreferences?.settingsPatch() || {})
     };
     try {

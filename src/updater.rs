@@ -79,6 +79,27 @@ fn release(repo: &str, data: &Value) -> Result<Value> {
         })
         .cloned()
         .unwrap_or(Value::Null);
+    let patch_name = format!("Tentamus_Lab_Assistant_v{latest}_Update.json");
+    let patch = data["assets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|a| {
+            a["name"] == patch_name
+                && a["browser_download_url"]
+                    .as_str()
+                    .is_some_and(|url| url.eq_ignore_ascii_case(&format!("{prefix}{patch_name}")))
+                && a["id"].as_u64().is_some()
+                && a["size"]
+                    .as_u64()
+                    .is_some_and(|n| (1..=2_000_000).contains(&n))
+                && a["digest"].as_str().is_some_and(|d| {
+                    d.strip_prefix("sha256:")
+                        .is_some_and(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+                })
+        })
+        .cloned()
+        .unwrap_or(Value::Null);
     let proof = format!(
         "{:x}",
         Sha256::digest(serde_json::to_vec(&(
@@ -89,12 +110,17 @@ fn release(repo: &str, data: &Value) -> Result<Value> {
             &asset["id"],
             &asset["size"],
             &asset["digest"],
-            &asset["updated_at"]
+            &asset["updated_at"],
+            &patch["id"],
+            &patch["size"],
+            &patch["digest"],
+            &patch["updated_at"],
+            &patch["browser_download_url"]
         ))?)
     );
     let current = history::version(config::APP_VERSION).unwrap();
     Ok(
-        json!({"ok":true,"repo":repo,"currentVersion":config::APP_VERSION,"latestVersion":latest,"tag":tag,"hasUpdate":ver>current,"localAhead":ver<current,"releaseNotes":data["body"],"htmlUrl":format!("https://github.com/{repo}/releases/tag/{tag}"),"publishedAt":data["published_at"],"assetName":asset["name"],"assetSize":asset["size"],"reviewId":proof,"downloadUrl":asset["browser_download_url"],"digest":asset["digest"],"checkedAt":chrono::Utc::now().timestamp_millis()}),
+        json!({"ok":true,"repo":repo,"currentVersion":config::APP_VERSION,"latestVersion":latest,"tag":tag,"hasUpdate":ver>current,"localAhead":ver<current,"releaseNotes":data["body"],"htmlUrl":format!("https://github.com/{repo}/releases/tag/{tag}"),"publishedAt":data["published_at"],"assetName":asset["name"],"assetSize":asset["size"],"reviewId":proof,"downloadUrl":asset["browser_download_url"],"digest":asset["digest"],"patchAsset":patch,"updateKind":"setup","checkedAt":chrono::Utc::now().timestamp_millis()}),
     )
 }
 fn fetch(force: bool) -> Result<Value> {
@@ -121,12 +147,60 @@ fn fetch(force: bool) -> Result<Value> {
         .take(2_000_001)
         .read_to_end(&mut raw)?;
     ensure!(raw.len() <= 2_000_000, "Release quá lớn");
-    let value = release(&repo, &serde_json::from_slice(&raw)?)?;
+    let mut value = release(&repo, &serde_json::from_slice(&raw)?)?;
+    if value["hasUpdate"] == true
+        && !value["patchAsset"].is_null()
+        && config::base_dir().join("installed-files.json").is_file()
+    {
+        let manifest = load_patch(&value)?;
+        let plan = manifest.plan(&config::base_dir())?;
+        let plan_id = plan.fingerprint()?;
+        value["reviewId"] = json!(format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&(&value["reviewId"], &plan_id))?)
+        ));
+        value["patchPlanId"] = json!(plan_id);
+        value["updateKind"] = json!("patch");
+        value["assetName"] = value["patchAsset"]["name"].clone();
+        value["assetSize"] = json!(plan.bytes);
+        value["changedFiles"] = json!(plan.changed_files);
+        value["reusedFiles"] = json!(plan.reused_files);
+    }
     *CACHE.lock() = Some((repo, Instant::now(), value.clone()));
     Ok(value)
 }
 pub fn check_update(force: bool) -> Value {
     reply(fetch(force))
+}
+fn load_patch(r: &Value) -> Result<crate::patch_update::Manifest> {
+    let a = &r["patchAsset"];
+    let n = a["size"]
+        .as_u64()
+        .context("Thiếu kích thước danh mục bản vá")?;
+    ensure!(n <= 2_000_000, "Danh mục bản vá quá lớn");
+    let response = ureq::get(
+        a["browser_download_url"]
+            .as_str()
+            .context("Thiếu URL bản vá")?,
+    )
+    .set("User-Agent", "Tentamus-Lab-Assistant")
+    .timeout(Duration::from_secs(30))
+    .call()?;
+    let mut raw = Vec::new();
+    response.into_reader().take(n + 1).read_to_end(&mut raw)?;
+    ensure!(raw.len() as u64 == n, "Sai kích thước danh mục bản vá");
+    let digest = format!("sha256:{:x}", Sha256::digest(&raw));
+    ensure!(
+        a["digest"]
+            .as_str()
+            .is_some_and(|d| d.eq_ignore_ascii_case(&digest)),
+        "Sai SHA-256 danh mục bản vá"
+    );
+    crate::patch_update::Manifest::parse(
+        &raw,
+        r["repo"].as_str().context("Thiếu kho")?,
+        r["latestVersion"].as_str().context("Thiếu phiên bản")?,
+    )
 }
 pub fn versions() -> Value {
     reply((|| {
@@ -181,10 +255,6 @@ pub fn change(action: &str, body: &Value) -> Value {
         );
         let root = config::base_dir();
         let worker = root.join("Tentamus Lab Assistant Updater.exe");
-        ensure!(
-            worker.is_file(),
-            "Hãy cài bản Setup để dùng quản lý phiên bản"
-        );
         {
             let g = GATE.lock();
             ensure!(
@@ -207,7 +277,22 @@ pub fn change(action: &str, body: &Value) -> Value {
                     "Bản phát hành đã thay đổi. Hãy kiểm tra và xem lại changelog"
                 );
                 plan["version"] = r["latestVersion"].clone();
-                plan["hash"] = json!(download(&r, &dir.join("Setup.exe"))?);
+                if r["updateKind"] == "patch" {
+                    let manifest = load_patch(&r)?;
+                    let stats = manifest.stage_reviewed(
+                        &root,
+                        &dir.join("package"),
+                        r["patchPlanId"].as_str().context("Thiếu kế hoạch bản vá")?,
+                    )?;
+                    crate::patch_update::verify_payload(&dir.join("package"), &manifest.version)?;
+                    plan["action"] = json!("patch");
+                    plan["packageHash"] =
+                        json!(history::hash_file(&dir.join("package/package-manifest.json"))?.1);
+                    plan["downloadedBytes"] = json!(stats.bytes);
+                    plan["reusedFiles"] = json!(stats.reused_files);
+                } else {
+                    plan["hash"] = json!(download(&r, &dir.join("Setup.exe"))?);
+                }
             } else {
                 let id = body["id"].as_str().context("Chưa chọn bản lưu")?;
                 let target = history::load(&root, id)?;
@@ -224,6 +309,15 @@ pub fn change(action: &str, body: &Value) -> Value {
             let before = history::save(&root, &root)?;
             plan["before"] = json!(before.id);
             let copy = dir.join("updater.exe");
+            let worker = if plan["action"] == "patch" {
+                dir.join("package").join(history::UPDATER)
+            } else {
+                worker
+            };
+            ensure!(
+                worker.is_file(),
+                "Không tìm thấy bộ cập nhật. Hãy chạy gói Patch.exe để sửa."
+            );
             fs::copy(worker, &copy)?;
             fs::write(dir.join("plan.json"), serde_json::to_vec(&plan)?)?;
             let mut gate = GATE.lock();
@@ -278,5 +372,29 @@ mod tests {
             "x_Full_Setup.exe"
         );
         assert!(!repo_ok("../evil"));
+    }
+    #[test]
+    fn patch_metadata_is_bound_to_the_review_and_requires_a_github_digest() {
+        let repo = "test/repo";
+        let tag = "v99.0.0";
+        let name = "Tentamus_Lab_Assistant_v99.0.0_Update.json";
+        let mut data = json!({"id":1,"tag_name":tag,"assets":[{"id":2,"name":name,"size":500,"digest":format!("sha256:{}","a".repeat(64)),"browser_download_url":format!("https://github.com/{repo}/releases/download/{tag}/{name}")} ]});
+        let first = release(repo, &data).unwrap();
+        assert_eq!(first["patchAsset"]["name"], name);
+        data["assets"][0]["download_count"] = json!(100);
+        assert_eq!(
+            release(repo, &data).unwrap()["reviewId"],
+            first["reviewId"],
+            "Reading update.json must not invalidate its own review"
+        );
+        data["assets"][0]["digest"] = json!(format!("sha256:{}", "b".repeat(64)));
+        assert_ne!(release(repo, &data).unwrap()["reviewId"], first["reviewId"]);
+        data["assets"][0]["browser_download_url"] = json!("https://foreign.invalid/update.json");
+        assert!(release(repo, &data).unwrap()["patchAsset"].is_null());
+        data["assets"][0]["browser_download_url"] = json!(format!(
+            "https://github.com/{repo}/releases/download/{tag}/{name}"
+        ));
+        data["assets"][0]["digest"] = Value::Null;
+        assert!(release(repo, &data).unwrap()["patchAsset"].is_null());
     }
 }
