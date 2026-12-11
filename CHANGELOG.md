@@ -6,6 +6,12 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.19] — 2026-12-11
+
+- Sửa bảng Gemini hiện nguyên chữ `<br>` thay vì xuống dòng. Nhận các dạng `<br>`, `<br/>`, `<br />` và dạng đã mã hóa; áp dụng cả tiêu đề và nội dung ô, giữ nguyên ranh giới hàng/cột.
+- Giữ nguyên số liệu, dấu so sánh và màu trạng thái đối chiếu; các thẻ HTML khác vẫn được hiển thị dưới dạng chữ. Áp dụng khi hiển thị cả phản hồi mới và phản hồi từ cache, không cần gọi Gemini lại để sửa định dạng.
+- Bổ sung kiểm thử định dạng bảng, dấu < / > / ≤ / ≥, trạng thái KHỚP / SAI LỆCH và việc giữ nguyên xử lý escape HTML.
+
 ## [v4.20.18] — 2026-12-11
 
 - Thu gọn thông báo sau khi copy: chỉ hiện “Đã copy link file.” / “Đã copy đường dẫn file.” / “Đã copy đường dẫn thư mục.”, không nối thêm đường dẫn hay nội dung clipboard. Áp dụng cả khi dùng Clipboard API và cách copy dự phòng.

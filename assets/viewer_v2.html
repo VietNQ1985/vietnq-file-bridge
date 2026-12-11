@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:47892; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.18 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.19 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -596,7 +596,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.18</b>
+    <b class="tb-ver">v4.20.19</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -665,7 +665,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.18</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.19</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -677,7 +677,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.18</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.19</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1699,7 +1699,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.18"></script>
+<script src="/assets/status-bar.js?v=4.20.19"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
@@ -3319,6 +3319,7 @@ function renderSimpleMarkdown(md) {
   let html = '', inUl = false, inTable = false, tableHeadDone = false;
 
   const fmtInline = s => escapeHtml(s)
+    .replace(/&lt;br\s*\/?&gt;|&amp;lt;br\s*\/?&amp;gt;/gi, '<br>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*]+)\*/g, '<em>$1</em>')
@@ -3343,7 +3344,7 @@ function renderSimpleMarkdown(md) {
       const isSep = cells.every(c => /^:?-{2,}:?$/.test(c));
       if (isSep) continue;
       if (!inTable) {
-        html += '<table><thead><tr>' + cells.map(c => '<th>' + escapeHtml(c).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>') + '</th>').join('') + '</tr></thead><tbody>';
+        html += '<table><thead><tr>' + cells.map(c => '<th>' + fmtInline(c) + '</th>').join('') + '</tr></thead><tbody>';
         inTable = true;
         tableHeadDone = true;
       } else {

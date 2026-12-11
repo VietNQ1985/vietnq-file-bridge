@@ -6,7 +6,7 @@ const sample=path.join(out,'micro.xlsx'),expected='LAB-001 LAB-002_TPC_AI.pdf';
 let generation=0;const clientId=crypto.randomUUID();
 async function job(payload){const s=await post('/api/records/start',{...payload,clientId,generation:++generation});assert(s.ok,s.error);for(let i=0;i<1500;i++){const r=await get('/api/records/job?id='+s.jobId+'&cursor=0');if(r.done){assert(r.result?.ok,r.result?.error);return r.result;}await new Promise(r=>setTimeout(r,100));}throw Error('job timeout');}
 (async()=>{
- const ping=await get('/api/ping');assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.20.18');assert.equal(ping.hasGeminiKey,false);
+ const ping=await get('/api/ping');assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.20.19');assert.equal(ping.hasGeminiKey,false);
  if(restart){const data=await get('/api/records/templates'),t=data.settings.templates.find(t=>t.id==='micro');assert(t&&t.enabled);assert(t.prompt.includes('Mã mẫu'));assert.equal((await post('/api/records/workbook',{path:sample})).name,expected);console.log('PASS saved custom template works after EXE restart');return;}
  const browser=await chromium.launch({channel:'chromium',headless:true});try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],saves=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url()===base+'/api/records/templates'&&r.method()==='POST')saves.push(r.postDataJSON());});
