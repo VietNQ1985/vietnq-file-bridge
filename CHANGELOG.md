@@ -6,6 +6,11 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.18] — 2026-12-11
+
+- Thu gọn thông báo sau khi copy: chỉ hiện “Đã copy link file.” / “Đã copy đường dẫn file.” / “Đã copy đường dẫn thư mục.”, không nối thêm đường dẫn hay nội dung clipboard. Áp dụng cả khi dùng Clipboard API và cách copy dự phòng.
+- Giữ nguyên nội dung được copy và cách chọn/xem file.
+
 ## [v4.20.17] — 2026-12-10
 
 - Ngừng gọi API lệnh M1A/ĐKKN trên trang Nhập kết quả và các tab không liên quan; vẫn kiểm tra lệnh Dừng khi tác vụ OCR còn chạy.
