@@ -461,8 +461,11 @@ pub(crate) fn process_rename_file(
             .join("\n");
         let is_scanned = raw_text.trim().is_empty();
         let mut effective_text = raw_text;
-        let mut plan =
-            build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
+        let mut plan = if is_scanned {
+            None
+        } else {
+            build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?
+        };
         let mut date_png = None;
         let mut read_date = None;
         let mut ocr_info = None;
@@ -470,7 +473,15 @@ pub(crate) fn process_rename_file(
         let mut ocr_error = None;
         if plan.as_ref().is_none_or(|p| p.name.is_empty()) {
             used_ocr = true;
-            match crate::local_ocr::text_page_refresh(path, body["forceRefresh"] == true, token) {
+            // Custom templates may depend on sample codes in the body of the page.
+            let header_template = match effective_templates.templates.as_slice() {
+                [t] if t.id == "micro_iso" && t.filename_template == "{mode}-{analyte}-{unit}-{method}-{date}.pdf"
+                    && is_scanned && body["forceRefresh"] != true => t.pdf.as_ref(),
+                _ => None,
+            };
+            match crate::local_ocr::text_page_refresh(
+                path, &source_fingerprint, body["forceRefresh"] == true, header_template, token
+            ) {
                 Ok(page) => {
                     effective_text = if effective_text.trim().is_empty() {
                         page.text
@@ -479,7 +490,7 @@ pub(crate) fn process_rename_file(
                     };
                     date_png = page.date_png;
                     read_date = page.date;
-                    ocr_info = Some(json!({"engine":"RapidOCR", "cacheHit":page.cache_hit}));
+                    ocr_info = Some(json!({"engine":"RapidOCR", "cacheHit":page.cache_hit, "headerOnly":page.header_only}));
                 }
                 Err(_) => {
                     token.check().map_err(anyhow::Error::msg)?;
@@ -499,6 +510,7 @@ pub(crate) fn process_rename_file(
                     ocr_info = Some(json!({"engine":"Tesseract", "cacheHit":false}));
                 }
             }
+            effective_text = crate::local_ocr::micro_header(&effective_text);
             plan =
                 build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
             if let Some(plan) = &mut plan {
@@ -1031,6 +1043,7 @@ mod tests {
             let mut item = process_rename_file(
                 path, &json!({"microOnly":true,"useGemini":false}), &templates, true, &Default::default()
             ).unwrap();
+            println!("headerOnly={}",item["ocrInfo"]["headerOnly"]);
             assert_eq!(item["nameSource"], "local-ocr", "{item}");
             assert_eq!(item["name"], case["expected"], "Automatic date and printed fields: {item}");
             assert!(!item["fields"]["date"].as_str().unwrap_or("").is_empty());

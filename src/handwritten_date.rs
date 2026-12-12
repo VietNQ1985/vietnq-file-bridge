@@ -95,7 +95,7 @@ fn components(mask: &Mask) -> Vec<Blob> {
     blobs
 }
 
-fn pen_mask(image: &RgbImage) -> Option<(Mask, bool)> {
+fn pen_mask(image: &RgbImage, blue_delta: i16) -> Option<(Mask, bool)> {
     let (w, h) = (image.width() as usize, image.height() as usize);
     if w == 0 || h == 0 || w * h > 4_000_000 {
         return None;
@@ -104,7 +104,7 @@ fn pen_mask(image: &RgbImage) -> Option<(Mask, bool)> {
         .pixels()
         .map(|p| {
             let [r, g, b] = p.0;
-            if b as i16 - r as i16 > 12 && b as i16 - g as i16 > 3 && r < 245 {
+            if b as i16 - r as i16 > blue_delta && b as i16 - g as i16 > 3 && r < 245 {
                 255
             } else {
                 0
@@ -396,11 +396,14 @@ fn decode(
     } else {
         return Ok(None);
     };
+    // A year written as dd/mm/yy is a suggestion only. Never infer a
+    // shortened year from six undelimited digits or from a partial segment.
+    let short_year = separators.len() >= 2 && groups[2].len() == 2;
     let mut reads = Vec::new();
     for (i, group) in groups.iter().enumerate() {
         let masks: Vec<_> = group.iter().map(|b| b.mask.clone()).collect();
         let counts = if i == 2 {
-            vec![4]
+            vec![if short_year { 2 } else { 4 }]
         } else if masks.len() == 1 {
             vec![1, 2]
         } else {
@@ -423,8 +426,12 @@ fn decode(
         for (parts, penalty) in &options {
             let p = &probabilities[offset..offset + parts.len()];
             offset += parts.len();
-            let (low, high) = [(1, 31), (1, 12), (1900, 2199)][i];
-            for read in values(p, low, high, *penalty) {
+            let year_range = if short_year { (0, 99) } else { (1900, 2199) };
+            let (low, high) = [(1, 31), (1, 12), year_range][i];
+            for mut read in values(p, low, high, *penalty) {
+                if i == 2 && short_year {
+                    read.number += 2000;
+                }
                 if best
                     .get(&read.number)
                     .is_none_or(|old| read.score > old.score)
@@ -464,7 +471,7 @@ fn decode(
                     DateRead {
                         date: format!("{:02}{:02}{:04}", d.number, m.number, y.number),
                         confidence,
-                        requires_review: !is_blue || confidence < 0.85 || min < 0.4,
+                        requires_review: short_year || !is_blue || confidence < 0.85 || min < 0.4,
                     },
                 ));
             }
@@ -480,14 +487,58 @@ fn decode(
         .map(|(score, _, date)| (score, date)))
 }
 
+fn consensus(primary: Option<DateRead>, alternatives: Vec<DateRead>) -> Option<DateRead> {
+    let first = primary.as_ref().or(alternatives.first())?;
+    if alternatives.len() < 2 || alternatives.iter().any(|v| v.date != first.date) {
+        return primary;
+    }
+    if primary.is_some() {
+        // Short years and ambiguous splits never pass the regular decoder's checks.
+        return alternatives
+            .into_iter()
+            .filter(|v| !v.requires_review)
+            .max_by(|a, b| a.confidence.total_cmp(&b.confidence))
+            .or(primary);
+    }
+    let mut fallback = alternatives
+        .into_iter()
+        .min_by(|a, b| a.confidence.total_cmp(&b.confidence))?;
+    fallback.requires_review = true;
+    Some(fallback)
+}
+
 pub fn read(image: &RgbImage, token: &Cancellation) -> Result<Option<DateRead>, String> {
     token.check()?;
-    let Some((mask, is_blue)) = pen_mask(image) else {
+    let Some((mask, is_blue)) = pen_mask(image, 12) else {
         return Ok(None);
     };
     let blobs = components(&mask);
     if is_blue {
-        return decode(&blobs, true, token).map(|r| r.map(|(_, d)| d));
+        let primary = decode(&blobs, true, token)?.map(|(_, value)| value);
+        if primary.as_ref().is_some_and(|d| !d.requires_review)
+            || image.width() > 1400
+            || image.height() > 240
+        {
+            return Ok(primary);
+        }
+        // Only retry a small uncertain crop. A stronger reading must pass
+        // the original per-digit checks and agree with all other readings.
+        let mut alternatives = Vec::new();
+        let levels = if primary.is_some() {
+            &[10, 11, 13, 14][..]
+        } else {
+            &[14, 16, 20][..]
+        };
+        for &delta in levels {
+            token.check()?;
+            let Some((retry, true)) = pen_mask(image, delta) else {
+                continue;
+            };
+            if let Some((_, value)) = decode(&components(&retry), true, token)? {
+                alternatives.push(value);
+            }
+        }
+        return Ok(consensus(primary, alternatives));
     }
     // With black ink, printed labels can precede the date. Evaluate suffixes;
     // uncertain readings remain visible for review, never silently corrected.
@@ -507,6 +558,45 @@ pub fn read(image: &RgbImage, token: &Cancellation) -> Result<Option<DateRead>, 
 mod tests {
     use super::*;
     #[test]
+    fn uncertain_date_needs_concordant_ink_and_a_strong_read() {
+        let weak = DateRead {
+            date: "01022026".into(),
+            confidence: 0.8,
+            requires_review: true,
+        };
+        let strong = DateRead {
+            confidence: 0.92,
+            requires_review: false,
+            ..weak.clone()
+        };
+        let other = DateRead {
+            date: "07022026".into(),
+            ..strong.clone()
+        };
+        assert!(
+            !consensus(Some(weak.clone()), vec![weak.clone(), strong.clone()])
+                .unwrap()
+                .requires_review
+        );
+        assert!(
+            consensus(Some(weak.clone()), vec![strong.clone(), other.clone()])
+                .unwrap()
+                .requires_review
+        );
+        assert!(
+            consensus(Some(weak.clone()), vec![weak.clone(), weak.clone()])
+                .unwrap()
+                .requires_review
+        );
+        assert!(
+            consensus(None, vec![strong.clone(), strong.clone()])
+                .unwrap()
+                .requires_review
+        );
+        assert!(consensus(None, vec![strong, other]).is_none());
+    }
+
+    #[test]
     fn empty_and_cancelled_date_images_never_load_the_model() {
         let image = RgbImage::from_pixel(100, 40, image::Rgb([255, 255, 255]));
         assert!(read(&image, &Cancellation::default()).unwrap().is_none());
@@ -514,6 +604,32 @@ mod tests {
         token.cancel();
         assert!(read(&image, &token).is_err());
     }
+    #[test]
+    #[ignore = "Requires TENTAMUS_DATE_DIR with extracted test date crops"]
+    fn short_year_on_handwriting_requires_review() {
+        let dir = std::path::PathBuf::from(std::env::var("TENTAMUS_DATE_DIR").unwrap());
+        for index in [0, 3] {
+            let img = image::open(dir.join(format!("native-date-{index}.png")))
+                .unwrap()
+                .to_rgb8();
+            let (mask, blue) = pen_mask(&img, 12).unwrap();
+            let mut blobs = components(&mask);
+            let original = decode(&blobs, blue, &Default::default())
+                .unwrap()
+                .unwrap()
+                .1;
+            assert_eq!(blobs.len(), 10);
+            // Remove the two century digits while retaining both separators.
+            blobs.drain(6..8);
+            let short = decode(&blobs, blue, &Default::default())
+                .unwrap()
+                .unwrap()
+                .1;
+            assert_eq!(short.date, original.date);
+            assert!(short.requires_review);
+        }
+    }
+
     #[test]
     fn date_years_are_read_from_digits_without_a_fixed_sample_year() {
         for year in [1998, 2001, 2026, 2037, 2112] {

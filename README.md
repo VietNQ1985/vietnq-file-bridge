@@ -3,16 +3,20 @@
 Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` ↔ `Y:\`), xem trước nhanh với Local SSD Cache, tích hợp **Gemini AI** (tự nhận model mới, đối chiếu từng chỉ tiêu, đối chiếu tất cả file của mã mẫu, soát lỗi hàng loạt cả lưới, tự điền kết quả an toàn), đồng bộ **2 màn hình hai chiều** với Arito ERP (không cần sửa XML trên server) và **tự động cập nhật qua GitHub Releases**.
 
 ## Cài đặt nhanh cho người dùng cuối
-1. Tải **`Tentamus_Lab_Assistant_v4.12.1_Lite_Setup.exe`**: chứa ứng dụng, PDF/OCR và extension. Bản Lite không gộp Runtime: máy đã có WebView2 thì dùng ngay; nếu thiếu, tự tải và cài từ Microsoft (cần Internet).
-2. Chạy Setup bằng tài khoản Windows đang sử dụng và **chọn thư mục cài đặt** (mặc định `C:\Tentamus Lab Assistant`). Giữ config/rules cũ, kể cả khi đổi thư mục.
+Máy đã cài v4.20.20 trở lên có thể dùng **Cấu hình & Cập nhật** hoặc chạy [Patch v4.20.27](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.27/Tentamus_Lab_Assistant_v4.20.27_Patch.exe).
+
+1. Với máy mới, tải [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe). Bộ cài chứa ứng dụng, PDF/OCR và extension. Bản Lite không gộp Runtime: máy đã có WebView2 thì dùng ngay; nếu thiếu, tự tải và cài từ Microsoft (cần Internet).
+2. Chạy Setup bằng tài khoản Windows đang sử dụng và **chọn thư mục cài đặt** (mặc định `C:\Tentamus Lab Assistant`). Chạy bản vá ở trên sau khi cài xong.
 3. Nạp Extension từ thư mục con `Tentamus_Lab_Assistant_Extension` trong nơi đã chọn một lần trên Chrome/Edge theo hướng dẫn trong ứng dụng.
 4. Mở **`Tentamus Lab Assistant.exe` trên Desktop** hoặc nhấp đúp **logo Tentamus** dưới khay để mở cửa sổ EXE WebView. Vào **Cấu hình & Cập nhật** để sửa Folder mẫu & Gemini API Key.
 
-## Hồ sơ & Kết quả và Explorer (v4.20.26)
+## Hồ sơ & Kết quả và Explorer (v4.20.27)
 
 Trong **Hồ sơ & Kết quả**, kéo mép phải tiêu đề từng cột để chỉnh độ rộng. Nhấp đúp để đặt lại cả 7 cột. Ứng dụng lưu độ rộng theo tài khoản Windows, tách biệt với bố cục Explorer.
 
-Trong **Explorer**, bấm **Đổi tên** ở danh sách file bên phải hoặc dưới bản xem trước. Với PDF, chọn nhóm quy tắc rồi bấm **Gợi ý tên** để đọc trên máy. Kiểm tra và bấm **Lưu tên**. Với shortcut, chỉ tên shortcut thay đổi.
+Trong **Explorer**, cuộn hoặc tìm trong các mục đã tải ngay khi panel 2 đang đọc thư mục. Thư mục Sample Code theo năm vẫn được đọc trong lúc anh chị mở thư mục con. Explorer lưu tạm một danh sách lớn đã đọc xong trong tối đa 2 phút. Nhấn **F5** để lấy thay đổi mới từ ổ mạng.
+
+Bấm **Đổi tên** ở danh sách file bên phải hoặc dưới bản xem trước để mở công cụ đổi tên PDF theo bộ phận. Kiểm tra ngày viết tay, chỉ tiêu và phương pháp trước khi lưu. Với shortcut, chỉ tên shortcut thay đổi.
 
 Explorer nằm trong thanh chức năng của bản chính, cổng 47892. Để thử riêng trên
 máy phát triển, build bằng `cargo build --release --bin tentamus-lab-assistant --features local-preview`.

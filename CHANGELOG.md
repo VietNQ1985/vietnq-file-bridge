@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.27] — 2026-12-12
+
+- **Explorer** cho phép cuộn và tìm trong các mục đã tải ở panel 2 ngay khi ổ mạng còn trả dữ liệu. Khi mở thư mục con rồi quay lại thư mục **Sample Code 2026**, phần mềm tiếp tục lượt đọc đang chạy. Danh sách lớn đã đọc xong được lưu tạm trong bộ nhớ tối đa 2 phút. Nhấn **F5** để cập nhật ngay nếu có thay đổi từ máy khác.
+- **Đổi tên PDF từ Explorer** mở file đã chọn trong công cụ Vi sinh, Hồ sơ thử nghiệm hoặc BCKQ theo quy tắc bộ phận. Kiểm tra tên đề xuất trước khi lưu.
+- **OCR Vi sinh trên máy** ưu tiên đọc phần đầu phiếu khi dùng mẫu mặc định, cải thiện nhận dạng chỉ tiêu và phương pháp. Phần mềm kiểm tra chéo ngày viết tay và đánh dấu trường hợp chưa chắc chắn để người dùng xem lại.
+- Máy đã cài v4.20.20 trở lên dùng **Cấu hình & Cập nhật** hoặc chạy **Tentamus_Lab_Assistant_v4.20.27_Patch.exe**. Máy mới cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.26] — 2026-12-12
 
 - **Hồ sơ & Kết quả** cho phép kéo mép phải của cả 7 cột. Tên file dài tự xuống dòng. Độ rộng được lưu riêng cho từng tài khoản Windows, độc lập với Explorer. Nhấp đúp mép cột để khôi phục mặc định.

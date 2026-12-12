@@ -27,7 +27,13 @@ const jobs=new Map();
 const root='C:\\';
 const makeFolder=(path,name)=>({path,name,isDir:true,size:0,modifiedMs:1,reparse:false});
 const makeFile=(path,name)=>({path,name,isDir:false,size:100,modifiedMs:1,reparse:false});
+const samples='C:\\Sample Code 2026';
+let sampleStarts=0,continueScan,firstBatch;
 function listing(path){
+  if(path===samples)return Array.from({length:100003},(_,i)=>{
+    const name='26-'+String(i).padStart(6,'0');
+    return makeFolder(path+'\\'+name,name);
+  });
   if(path.includes('Large'))return Array.from({length:5000},(_,i)=>makeFile(path+'\\Record'+i+'.txt','Record'+i+'.txt'));
   if(path.includes('Preview'))return [makeFile(path+'\\record.pdf','record.pdf')];
   if(path===root)return [makeFolder('C:\\Lab','Lab')];
@@ -45,8 +51,17 @@ async function fetchMock(url,options={}){
     if(route==='file'){previewRequests++;return {ok:true,blob:async()=>new Blob(['%PDF-test'],{type:'application/pdf'})};}
     let data={ok:true};
     if(route==='roots')data={ok:true,roots:['Z','C','Y','D'].map(letter=>({path:letter+':\\',name:'Ổ '+letter+':',group:'drive'})),home:root,preferences:{path:root,preview:false,counts:false}};
-    if(route==='list'){const id=String(++serial);jobs.set(id,{path:body.path,items:listing(body.path)});data={ok:true,jobId:id};}
-    if(route==='job'){const j=jobs.get(u.searchParams.get('id'));data={ok:true,done:true,cursor:1,hasMore:false,events:[{items:j.items}],result:{ok:true,path:j.path,count:j.items.length,elapsedMs:1}};}
+    if(route==='list'){if(body.path===samples)sampleStarts++;const id=String(++serial);jobs.set(id,{path:body.path,items:listing(body.path)});data={ok:true,jobId:id};}
+    if(route==='job'){
+      const j=jobs.get(u.searchParams.get('id'));
+      let items=j.items;
+      if(j.path===samples&&sampleStarts===1){
+        if(u.searchParams.get('cursor')==='0')return {ok:true,json:async()=>({cursor:1,hasMore:true,events:[{items:items.slice(0,1000)}]})};
+        await new Promise(resolve=>{continueScan=resolve;firstBatch();});
+        items=items.slice(1000);
+      }
+      data={ok:true,done:true,cursor:2,hasMore:false,events:[{items}],result:{ok:true,path:j.path,count:j.items.length,elapsedMs:1}};
+    }
     if(route==='release')jobs.delete(body.id);
     return {ok:true,json:async()=>data};
   }finally{liveRequests--;}
@@ -59,7 +74,7 @@ const instrumented=source.replace('window.TentamusExplorer={',`window.__navigati
   stats:()=>({treeNodes:document.getElementById('exTree').querySelectorAll('.ex-tree-node').length,treeCache:treeCache.size,expanded:expanded.size,
     treeEntries:[...treeCache.values()].reduce((n,v)=>n+(Array.isArray(v)?v.length:v.items?.length||0),0),tabRows:tabs.reduce((n,t)=>n+t.items.length,0),
     listCache:typeof listCache==='undefined'?0:listCache.size,history:Math.max(...tabs.map(t=>t.history.length)),rows:document.getElementById('exFiles').querySelectorAll('[data-ex-path]').length}),
-  preview:()=>renderPreview(),controls:()=>controls(),expand:path=>expandTree(path)
+  refresh:()=>load(tab().path,false,true),preview:()=>renderPreview(),controls:()=>controls(),expand:path=>expandTree(path)
 };window.TentamusExplorer={`);
 vm.runInNewContext(instrumented,context,{filename:'explorer.js'});
 const snapshots=[];
@@ -73,6 +88,28 @@ try{
   const navigationFinal=window.__navigationTest.stats();
   let extraChecks=[];
   if(!before){
+    const ex=window.TentamusExplorer;
+    const ready=new Promise(resolve=>{firstBatch=resolve;});
+    const pending=ex.open(samples);
+    await ready;
+    const search=document.getElementById('exSearch');
+    search.oninput({target:{value:'26-000950'}});
+    assert(box.textContent.includes('26-000950'),'Already received items beyond 300 must be searchable');
+    await ex.open(samples+'\\26-000950');
+    assert(!box.textContent.includes('26-000950'),'Child should have independent rows');
+    const returning=ex.open(samples);
+    await new Promise(resolve=>later(resolve,5));
+    assert.equal(window.__navigationTest.stats().tabRows,1000);
+    search.oninput({target:{value:'26-086402'}});
+    continueScan();await Promise.all([returning,pending]);
+    assert(box.textContent.includes('26-086402'),'Search must include later batches');
+    assert.equal(sampleStarts,1);
+    await ex.open(samples+'\\26-000950');await ex.open(samples);
+    assert.equal(sampleStarts,1);
+    assert.equal(window.__navigationTest.stats().tabRows,100003);
+    assert(window.__navigationTest.stats().rows<=40);
+    await window.__navigationTest.refresh();assert.equal(sampleStarts,2);
+    extraChecks.push('stream-and-filter-100003','return-during-scan','large-cache-and-refresh');
     const storm=Array.from({length:30},(_,i)=>window.TentamusExplorer.open('C:\\SlowStart'+i));await Promise.all(storm);
     assert(abortedRequests>=29,'Old listing HTTP requests stayed alive');
     const old=window.TentamusExplorer.open('C:\\SlowJob');await new Promise(r=>later(r,5));await window.TentamusExplorer.open('C:\\Fast');await old;

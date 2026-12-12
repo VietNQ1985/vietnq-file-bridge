@@ -223,6 +223,7 @@
     let count=0;const errors=[],pdfs=list.filter(r=>r.pdf);
     if(pdfs.length){
       const d=await api('/api/pdf/rename/apply',{items:pdfs.map(r=>({path:r.path,newName:r.name}))},45000,true);
+      window.TentamusExplorer?.renamed?.(d.results);
       for(const change of d.results||[]){const r=pdfs.find(r=>key(r.path)===key(change.path));if(r){r.renameOriginalPath??=r.path;r.path=change.newPath;r.savedPath=change.newPath;r.saved=true;r.checked=false;count++;}}
       for(const r of pdfs.filter(r=>!r.saved&&base(r.path)===r.name)){r.saved=true;r.checked=false;count++;}
       for(const error of d.errors||[]){const r=pdfs.find(r=>key(r.path)===key(error.path));if(r)r.error=error.error;errors.push(error.error);}
@@ -236,6 +237,7 @@
   });
   el('recordUndo').onclick=()=>work('undo',async()=>{
     const d=await api('/api/pdf/rename/undo',{},45000,true);
+    window.TentamusExplorer?.renamed?.(d.results);
     for(const result of d.results||[]){const r=rows.find(r=>r.pdf&&key(r.path)===key(result.path));if(r){r.path=result.newPath;r.oldName=base(r.path);delete r.renameOriginalPath;r.savedPath=null;r.saved=false;r.checked=true;}}
     canUndo=!!d.canUndo;renderList();renderEditor();await preview();if(!d.ok)throw Error(d.error||d.errors?.map(e=>e.error).join(' · ')||'Chưa hoàn tác được.');message('Đã hoàn tác '+d.restored+' PDF. PDF xuất từ Excel được giữ nguyên.','success');
   });
@@ -247,5 +249,12 @@
   el('recordSendToSign').onclick=()=>{const paths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);if(paths.length)window.__esignAddFilesAndOpen?.(paths);};
   el('recordSendToMerge').onclick=()=>{const paths=rows.filter(r=>r.savedPath).map(r=>r.savedPath);if(paths.length>=2)window.__mergeAddFilesAndOpen?.(paths);};
   if(el('recordLearnFromCurrent'))el('recordLearnFromCurrent').onclick=()=>globalThis.TentamusRecordTemplates?.openQuick(current()?.path||'');
-  window.TentamusRecords={addExcel,addPdf,current:()=>current(),rows:()=>rows,select:index=>select(rows[index]?.uid)};window.addEventListener("tentamus-record-templates-changed",e=>{const tpl=e?.detail?.templateName;message(tpl?`Đã lưu mẫu "${tpl}". Đang áp dụng vào file hiện tại…`:"Đã lưu mẫu. Thêm file mới hoặc bấm Đọc lại để dùng config mới.");if(e?.detail?.autoReanalyze&&current()&&!operation)el('recordAnalyze').click();});renderList();undoState();
+  async function openFile(path) {
+    if(operation){message('Đang xử lý hồ sơ. Vui lòng thử lại khi hoàn tất.');return;}
+    const find=()=>rows.find(row=>key(row.path)===key(path));
+    if(!find())await (/\.pdf$/i.test(path)?addPdf:addExcel)([path]);
+    const row=find();
+    if(row && row.uid!==activeId && !operation)await select(row.uid);
+  }
+  window.TentamusRecords={openFile,addExcel,addPdf,current:()=>current(),rows:()=>rows,select:index=>select(rows[index]?.uid)};window.addEventListener("tentamus-record-templates-changed",e=>{const tpl=e?.detail?.templateName;message(tpl?`Đã lưu mẫu "${tpl}". Đang áp dụng vào file hiện tại…`:"Đã lưu mẫu. Thêm file mới hoặc bấm Đọc lại để dùng config mới.");if(e?.detail?.autoReanalyze&&current()&&!operation)el('recordAnalyze').click();});renderList();undoState();
 })();

@@ -67,7 +67,7 @@ const context = {
     async run(payload) {
       assert.equal('useLocalVision' in payload, false);
       payloads.push(payload);
-      return { ok: true, items: [structuredClone(candidate)] };
+      return { ok: true, items: [{...structuredClone(candidate),path:payload.files[0]}] };
     }
     cancel() {}
   },
@@ -121,7 +121,22 @@ vm.runInContext(
   assert.equal(row.checked, true);
   assert(row.name.endsWith('02122026.pdf'));
   assert.equal(element('microSave').disabled, false);
-  console.log('PASS embedded OCR, automatic date, review selection without typing, and invalid date blocked');
+  const tool=context.TentamusMicroRecords;
+  const editedName=row.name;
+  await tool.openFile('C:\\SECOND.pdf');
+  assert.equal(tool.current().path,'C:/second.pdf');
+  assert.equal(payloads.length,2);
+  await tool.openFile('C:\\Lab\\CT-LCT-VS\\third.pdf');
+  assert.equal(tool.current().path,'C:\\Lab\\CT-LCT-VS\\third.pdf');
+  assert.equal(payloads.length,3);
+  assert.equal(payloads[2].microOnly,true);
+  assert.equal(payloads[2].useGemini,false);
+  assert.equal(tool.current().checked,false);
+  await tool.openFile(candidate.path);
+  assert.equal(tool.current().name,editedName);
+  assert.equal(tool.rows().length,3);
+  assert.equal(payloads.length,3);
+  console.log('PASS local OCR, review, date validation and Explorer handoff without losing edits or rescanning');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

@@ -748,6 +748,7 @@
     const d = await api('/api/pdf/rename/apply', {
       items: list.map(r => ({ path: r.path, newName: r.name }))
     }, 45000, true);
+    window.TentamusExplorer?.renamed?.(d.results);
     for (const change of d.results || []) {
       const r = list.find(item => key(item.path) === key(change.path));
       if (r) {
@@ -779,6 +780,7 @@
 
   el('microUndo').onclick = () => work('undo', async () => {
     const d = await api('/api/pdf/rename/undo', {}, 45000, true);
+    window.TentamusExplorer?.renamed?.(d.results);
     for (const result of d.results || []) {
       const r = rows.find(item => key(item.path) === key(result.path));
       if (r) {
@@ -816,7 +818,14 @@
     }
   });
 
-  window.TentamusMicroRecords = { addPdf, scanFolder, current: () => current(), rows: () => rows };
+  async function openFile(path) {
+    if (operation) { message('Đang xử lý phiếu Vi sinh. Vui lòng thử lại khi hoàn tất.'); return; }
+    const find = () => rows.find(row => key(row.path) === key(path));
+    if (!find()) await addPdf([path]);
+    const row = find();
+    if (row && row.uid !== activeId && !operation) await select(row.uid);
+  }
+  window.TentamusMicroRecords = { openFile, addPdf, scanFolder, current: () => current(), rows: () => rows };
   renderList();
   undoState();
 })();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.26 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.27 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -600,7 +600,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.26</b>
+    <b class="tb-ver">v4.20.27</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -672,7 +672,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.26</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.27</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -684,7 +684,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.26</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.27</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1727,7 +1727,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.26"></script>
+<script src="/assets/status-bar.js?v=4.20.27"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
@@ -5118,7 +5118,12 @@ if (settingsDlg) {
         }
       }updateActions();
     }
+    let importingReport=false;
     function cancelScan(){
+      if(importingReport){
+        importingReport=false;renScanner.cancel();++scanVersion;scanning=false;
+        clearInterval(timer);timer=null;setBusy(false);status('Đã dừng đọc file từ Explorer.');return;
+      }
       if(!scanning)return;renScanner.cancel();++scanVersion;scanning=false;scanComplete=false;
       clearInterval(timer);timer=null;items.forEach(item=>item.selected=false);setBusy(false);renderTable();status('Đã dừng quét. Quét lại trước khi đổi tên file.');
     }
@@ -5141,6 +5146,29 @@ if (settingsDlg) {
     $('PreviewPrev').onclick=()=>{previewPage=Math.max(0,previewPage-1);renderPreview();};$('PreviewNext').onclick=()=>{previewPage=Math.min(previewCount-1,previewPage+1);renderPreview();};$('PreviewZoom').onchange=renderPreview;$('PreviewReload').onclick=renderPreview;
     function progress(done,total){$('Progress').max=Math.max(total,1);$('Progress').value=done;$('ProgressText').textContent=`Progress: ${done}/${total}`;}
     function startTimer(){started=Date.now();$('Elapsed').textContent='Elapsed: 00:00';timer=setInterval(()=>{const sec=Math.floor((Date.now()-started)/1000);$('Elapsed').textContent='Elapsed: '+String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');},1000);}
+    // Import a single Explorer file without replacing a list already being edited.
+    window.TentamusReports={openFile:async path=>{
+      if(busy){status('Đang xử lý báo cáo. Vui lòng thử lại khi hoàn tất.');return;}
+      const index=items.findIndex(item=>keyPath(item.path)===keyPath(path));
+      if(index>=0){loadEditor(index);return;}
+      if(!scanComplete){status('Hoàn tất lượt quét trước khi thêm file từ Explorer.');return;}
+      const version=++scanVersion;
+      importingReport=true;scanning=true;setBusy(true);status('Đang đọc báo cáo từ Explorer…');startTimer();
+      try{
+        const result=await renScanner.run({...options(),files:[path],folder:'',recursive:false},page=>{
+          if(version===scanVersion&&page.progress)status(page.progress.label);
+        });
+        if(version!==scanVersion||!result)return;
+        if(!result.ok||!result.items?.length)throw Error(result.error||'Không đọc được PDF.');
+        const item=result.items[0];
+        if(!files.length)files=items.map(row=>row.path);
+        if(!files.some(file=>keyPath(file)===keyPath(path)))files.push(path);
+        items.push({...item,selected:item.status==='ready'});
+        showInput();renderTable();loadEditor(items.length-1);progress(1,1);
+        status('Đã thêm báo cáo. Kiểm tra tên trước khi đổi.');
+      }catch(error){if(version===scanVersion)status(error.message);}
+      finally{if(version===scanVersion){scanning=false;clearInterval(timer);setBusy(false);}}
+    }};
     $('ScanBtn').onclick=async()=>{
       if(scanning){cancelScan();return;}
       if(!files.length&&!$('Folder').value.trim()){status('Chọn thư mục hoặc file PDF trước.');return;}
@@ -5160,6 +5188,7 @@ if (settingsDlg) {
       const selected=items.filter(item=>item.selected&&item.newName!==item.oldName&&item.newName.trim());if(!selected.length)return;
       setBusy(true);startTimer();progress(0,selected.length);status('Renaming…');
       try{const d=await api('apply',{items:selected.map(item=>({path:item.path,newName:item.newName}))});
+        window.TentamusExplorer?.renamed?.(d.results);
         if(d.renamed){undoFiles=d.results||[];files=files.map(p=>undoFiles.find(r=>keyPath(r.path)===keyPath(p))?.newPath||p);showInput();}
         for(const result of d.results||[]){const item=items.find(i=>keyPath(i.path)===keyPath(result.path));if(item){item.path=result.newPath;item.oldName=result.newPath.split(/[\\/]/).pop();item.newName=item.oldName;item.status='unchanged';item.selected=false;item.note='Đã đổi tên';}}
         progress(d.renamed,selected.length);renderTable();if(active>=0)loadEditor(active);status(`Đã đổi tên ${d.renamed||0} file.`+(d.errors?.length?' '+d.errors.map(e=>e.error).join('; '):''));
@@ -5167,6 +5196,7 @@ if (settingsDlg) {
     };
     $('UndoBtn').onclick=async()=>{setBusy(true);try{
       const r=await bridgeFetch('/api/pdf/rename/undo',{method:'POST'},60000);const d=await r.json();
+      window.TentamusExplorer?.renamed?.(d.results);
       if(d.ok){files=files.map(p=>undoFiles.find(r=>keyPath(r.newPath)===keyPath(p))?.path||p);undoFiles=[];showInput();}
       clearResults();status(`Đã hoàn tác ${d.restored||0} file.`+(d.error||'')+(d.errors?.length?' '+d.errors.map(e=>e.error).join('; '):''));
     }catch(e){status(e.message);}finally{setBusy(false);}};

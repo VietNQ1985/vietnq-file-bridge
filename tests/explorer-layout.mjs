@@ -149,6 +149,30 @@ try{
   preview.querySelector('.ex-preview-title button').click();
   assert.equal(side.querySelectorAll('.ex-sub-name')[1].textContent,'Preview.pdf');
   assert.equal(a.reads.length,12);
+  // The visible buttons should hand the actual file to a module, while F2
+  // remains available as the in-place rename shortcut.
+  const routed=[];
+  for(const [mode,api] of [['micro','TentamusMicroRecords'],['records','TentamusRecords'],['rename','TentamusReports']]){
+    a.window[api]={openFile:async path=>routed.push([mode,path])};
+    a.document.querySelector('.pdf-sub-btn[data-pdfsub="'+mode+'"]').onclick=()=>routed.push(mode);
+  }
+  a.document.querySelector('.tab-btn[data-tab="esign"]').onclick=()=>routed.push('esign');
+  const nested='C:\\Lab\\A\\Nested\\Preview.pdf';
+  edit();assert.deepEqual(routed.splice(0),['esign','records',['records',nested]]);
+  a.storage.clear();
+  side.querySelectorAll('.ex-sub-name')[1].click();
+  preview.querySelector('.ex-preview-rename').click();
+  assert.deepEqual(routed.splice(0),['esign','micro',['micro',nested]]);
+  a.pane.querySelector('[data-ex-action="rename"]').click();
+  assert.deepEqual(routed.splice(0),['esign','micro',['micro',nested]]);
+  assert.equal(dialog.open,false);
+  a.send(preview.querySelector('.ex-preview-rename'),'keydown',{key:'F2'});
+  assert.ok(dialog.open);assert.equal(name.value,'Preview.pdf');dialog.close();
+  a.window.TentamusExplorer.renamed([{path:nested,newPath:'C:\\Lab\\A\\Nested\\AR_report.pdf'}]);
+  preview.querySelector('.ex-preview-rename').click();
+  assert.deepEqual(routed.splice(0),['esign','rename',['rename','C:\\Lab\\A\\Nested\\AR_report.pdf']]);
+  assert.equal(a.scans.length,3);assert.equal(a.reads.length,12);
+  for(const api of ['TentamusMicroRecords','TentamusRecords','TentamusReports'])delete a.window[api];
   a.close();
   const restored=await boot(userA);assert.equal(restored.width(),'540px');assert.equal(restored.byId('exPreview').hidden,true);assert.equal(restored.byId('exPreviewDivider').hidden,false);assert.equal(restored.byId('exAddress').value,'C:\\Lab');
   select(restored,'root.pdf');assert.equal(restored.byId('exPreview').hidden,false);

@@ -264,6 +264,24 @@ pub fn render_page_cancelled(
     top_ratio: f64,
     token: &Cancellation,
 ) -> Result<RenderedPage, String> {
+    let (image, page, count) = render_rgb(path, index, zoom, fit_width, top_ratio, token)?;
+    token.check()?;
+    let mut output = Cursor::new(Vec::new());
+    DynamicImage::ImageRgb8(image)
+        .write_to(&mut output, ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(RenderedPage { png: output.into_inner(), page, count })
+}
+
+// Keep OCR in RGB, and encode previews after releasing the PDFium lock.
+pub(crate) fn render_rgb(
+    path: &Path,
+    index: usize,
+    zoom: f64,
+    fit_width: f64,
+    top_ratio: f64,
+    token: &Cancellation,
+) -> Result<(RgbImage, usize, usize), String> {
     with_document(path, token, |api, document, count| unsafe {
         let index = index.min(count - 1);
         let page = (api.page)(document, index as c_int);
@@ -324,15 +342,7 @@ pub fn render_page_cancelled(
             (api.close_bitmap)(bitmap);
             let image = RgbImage::from_raw(width as u32, height as u32, pixels)
                 .ok_or("Không tạo được ảnh PDF.")?;
-            let mut output = Cursor::new(Vec::new());
-            DynamicImage::ImageRgb8(image)
-                .write_to(&mut output, ImageFormat::Png)
-                .map_err(|e| e.to_string())?;
-            Ok(RenderedPage {
-                png: output.into_inner(),
-                page: index,
-                count,
-            })
+            Ok((image, index, count))
         })();
         (api.close_page)(page);
         result
