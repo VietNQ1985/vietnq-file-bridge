@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 pub const LOCAL_PREVIEW: bool = cfg!(feature = "local-preview");
 pub const PORT: u16 = if LOCAL_PREVIEW { 47893 } else { 47892 };
-pub const APP_VERSION: &str = "4.20.27";
+pub const APP_VERSION: &str = "4.20.28";
 pub const APP_COPYRIGHT: &str = "© 2026 VietNQ · Tentamus Vietnam";
 pub const DEFAULT_TEMPLATE_FOLDER: &str = r"Z:\Sample Code 2026\26-000006\SG-LSG-HL";
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";

@@ -20,7 +20,7 @@ async function boot(prefs){
   Object.defineProperty(workspace,'clientWidth',{get:()=>availableWidth});Object.defineProperty(byId('exTree'),'clientWidth',{value:210});
   byId('exPreviewDivider').setPointerCapture=()=>{};
   const observers=[];class MutationObserver{observe(){}disconnect(){}}class ResizeObserver{constructor(fn){this.fn=fn;observers.push(this);}observe(target){this.target=target;}disconnect(){}}
-  let serial=0,previewRequests=0;const jobs=new Map(),writes=[],reads=[],opened=[];
+  let serial=0,previewRequests=0,activeChildren=0,maxChildren=0;const jobs=new Map(),writes=[],reads=[],opened=[];
   class TestURL extends URL{static createObjectURL(){return 'blob:layout-test';}static revokeObjectURL(){}}
   const operations=[],scans=[],storage=new Map();
   const localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
@@ -49,10 +49,18 @@ async function boot(prefs){
       data={ok:true,done:true,result:operations.at(-1).name==='exists.pdf'?{ok:false,error:'Conflict'}:{ok:true,undoable:true}};
     }else if(route==='job'){
       const path=jobs.get(parsed.searchParams.get('id'));
-      if(path.endsWith('\\B'))await new Promise(resolve=>setTimeout(resolve,350));
+      if(path==='C:\\Lab\\B')await new Promise(resolve=>setTimeout(resolve,350));
       const dir=name=>({name,path:path+'\\'+name,isDir:true});
       const file=name=>({name,path:path+'\\'+name,isDir:false,size:12,createdMs:Date.UTC(2025,0,15,12),modifiedMs:1});
-      const items=path==='C:\\Lab'?[dir('A'),dir('B'),dir('Empty'),dir('Denied'),{...dir('Link'),reparse:true},file('root.pdf')]:
+      if(/^C:\\Perf\\Parallel\\[A-D]$/.test(path)){
+        maxChildren=Math.max(maxChildren,++activeChildren);
+        await new Promise(r=>setTimeout(r,path.endsWith('A')?90:15));
+        activeChildren--;
+      }
+      const items=path==='C:\\Perf'?[dir('Parallel')]:
+        path==='C:\\Perf\\Parallel'?[dir('C'),dir('A'),dir('D'),dir('B')]:
+        /^C:\\Perf\\Parallel\\[A-D]$/.test(path)?[file(path.at(-1)+'.pdf')]:
+        path==='C:\\Lab'?[dir('A'),dir('B'),dir('Empty'),dir('Denied'),{...dir('Link'),reparse:true},file('root.pdf')]:
         path.endsWith('\\A')?[file('record.pdf.lnk'),dir('Nested'),dir('Denied'),{...dir('Junction'),reparse:true}]:path.endsWith('\\Nested')?[file('child.pdf'),dir('Deeper')]:path.endsWith('\\B')?[file('second.pdf')]:[];
       data={ok:true,done:true,cursor:1,events:[{items}],result:{ok:!path.endsWith('\\Denied'),path,count:items.length}};
     }
@@ -62,7 +70,7 @@ async function boot(prefs){
   }
   document.querySelector('.tab-btn[data-tab="explorer"]').onclick=()=>window.__explorerOnOpen();
   vm.runInNewContext(source,{window,document,BridgeScanClient,localStorage,fetch:fetchMock,BRIDGE_URL:'http://127.0.0.1:47893',location:{port:'47893'},crypto:webcrypto,performance,Intl,URL:TestURL,Blob,AbortController,DOMException,MutationObserver,ResizeObserver,CustomEvent:window.CustomEvent,Event:window.Event,setTimeout:later,clearTimeout:stop,requestAnimationFrame:fn=>later(()=>fn(performance.now()),0),cancelAnimationFrame:stop,console});
-  const run={window,document,byId,pane,writes,reads,opened,previewRequests:()=>previewRequests,width:()=>pane.style.getPropertyValue('--ex-preview-width'),resize:width=>{availableWidth=width;observers.find(o=>o.target===workspace).fn();},
+  const run={maxChildren:()=>maxChildren,window,document,byId,pane,writes,reads,opened,previewRequests:()=>previewRequests,width:()=>pane.style.getPropertyValue('--ex-preview-width'),resize:width=>{availableWidth=width;observers.find(o=>o.target===workspace).fn();},
     send:(target,type,props={})=>{const event=new window.Event(type,{bubbles:true,cancelable:true});Object.assign(event,props);target.dispatchEvent(event);},
     close:()=>{for(const id of timers)clearTimeout(id);timers.clear();}};
   Object.assign(run,{scans,storage,operations});runs.push(run);await window.TentamusExplorer.open();return run;
@@ -189,5 +197,16 @@ try{
   const c=await boot({...userA});select(c,'A');await c.window.TentamusExplorer.open('D:\\');
   await new Promise(resolve=>setTimeout(resolve,300));assert.equal(c.reads.length,2);
   assert.equal(c.byId('exSubFiles').querySelectorAll('.ex-sub-row').length,0);
-  console.log(JSON.stringify({ok:true,checks:['shortcut-pdf','four-columns-and-side-total','cache-retry-and-refresh','selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
+  const perf=await boot({...userA,path:'C:\\Perf'});
+  select(perf,'Parallel');
+  const groups=perf.byId('exSubFiles');
+  await waitFor(()=>groups.textContent.includes('4/4 thư mục con'));
+  assert.equal(perf.maxChildren(),3);
+  assert.deepEqual([...groups.querySelectorAll('.ex-sub-name')].map(b=>b.textContent),['A.pdf','B.pdf','C.pdf','D.pdf']);
+  const requests=perf.reads.length;
+  await perf.window.TentamusExplorer.open('C:\\Perf\\Parallel');
+  await perf.window.TentamusExplorer.open('C:\\Perf\\Parallel\\A');
+  assert.equal(perf.reads.length,requests,'Opening a recently listed subfolder should reuse its entries');
+  assert(perf.byId('exFiles').textContent.includes('A.pdf'));
+  console.log(JSON.stringify({ok:true,checks:['bounded-parallel-order','shared-shallow-cache','shortcut-pdf','four-columns-and-side-total','cache-retry-and-refresh','selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
 }finally{for(const run of runs)run.close();}

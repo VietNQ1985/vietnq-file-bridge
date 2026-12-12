@@ -28,7 +28,7 @@ const root='C:\\';
 const makeFolder=(path,name)=>({path,name,isDir:true,size:0,modifiedMs:1,reparse:false});
 const makeFile=(path,name)=>({path,name,isDir:false,size:100,modifiedMs:1,reparse:false});
 const samples='C:\\Sample Code 2026';
-let sampleStarts=0,continueScan,firstBatch;
+let sampleLookups=0,sampleStarts=0,continueScan,firstBatch;
 function listing(path){
   if(path===samples)return Array.from({length:100003},(_,i)=>{
     const name='26-'+String(i).padStart(6,'0');
@@ -51,9 +51,25 @@ async function fetchMock(url,options={}){
     if(route==='file'){previewRequests++;return {ok:true,blob:async()=>new Blob(['%PDF-test'],{type:'application/pdf'})};}
     let data={ok:true};
     if(route==='roots')data={ok:true,roots:['Z','C','Y','D'].map(letter=>({path:letter+':\\',name:'Ổ '+letter+':',group:'drive'})),home:root,preferences:{path:root,preview:false,counts:false}};
-    if(route==='list'){if(body.path===samples)sampleStarts++;const id=String(++serial);jobs.set(id,{path:body.path,items:listing(body.path)});data={ok:true,jobId:id};}
+    if(route==='list'){
+      const id=String(++serial);
+      if(body.sampleCode){
+        sampleLookups++;
+        jobs.set(id,{path:body.path,lookup:body.sampleCode});
+      }else{
+        if(body.path===samples)sampleStarts++;
+        const items=listing(body.path);
+        jobs.set(id,{path:body.path,items:body.compactFolders?items.map(n=>[n.name,1,1]):items});
+      }
+      data={ok:true,jobId:id,folderBase:body.compactFolders?body.path:undefined};
+    }
     if(route==='job'){
       const j=jobs.get(u.searchParams.get('id'));
+      if(j.lookup){
+        if(j.lookup==='26-099999')await new Promise(r=>later(r,140));
+        const item=makeFolder(j.path+'\\'+j.lookup,j.lookup);
+        return {ok:true,json:async()=>({done:true,result:{ok:true,item}})};
+      }
       let items=j.items;
       if(j.path===samples&&sampleStarts===1){
         if(u.searchParams.get('cursor')==='0')return {ok:true,json:async()=>({cursor:1,hasMore:true,events:[{items:items.slice(0,1000)}]})};
@@ -100,8 +116,16 @@ try{
     const returning=ex.open(samples);
     await new Promise(resolve=>later(resolve,5));
     assert.equal(window.__navigationTest.stats().tabRows,1000);
+    search.oninput({target:{value:'26-099999'}});
+    await new Promise(r=>later(r,95));
     search.oninput({target:{value:'26-086402'}});
+    await new Promise(r=>later(r,175));
+    assert.equal(sampleLookups,2);
+    assert.equal(box.querySelector('[data-ex-path]').dataset.exPath,samples+'\\26-086402');
+    assert(!box.textContent.includes('26-099999'),'Stale lookup replaced a newer code');
     continueScan();await Promise.all([returning,pending]);
+    assert.equal(box.querySelectorAll('[data-ex-path]').length,1,'Direct result duplicated after enumeration');
+    extraChecks.push('compact-folders-and-exact-lookup');
     assert(box.textContent.includes('26-086402'),'Search must include later batches');
     assert.equal(sampleStarts,1);
     await ex.open(samples+'\\26-000950');await ex.open(samples);
@@ -115,6 +139,15 @@ try{
     const old=window.TentamusExplorer.open('C:\\SlowJob');await new Promise(r=>later(r,5));await window.TentamusExplorer.open('C:\\Fast');await old;
     assert(document.getElementById('exAddress').value==='C:\\Fast','Late folder replaced current folder');
     extraChecks.push('rapid-start-and-poll-abort');
+    const hidden=ex.open('C:\\SlowJobHidden');
+    await new Promise(r=>later(r,10));
+    const observer=observers.find(o=>o.target===pane);
+    pane.classList.remove('active');observer.fn();
+    await hidden;
+    pane.classList.add('active');observer.fn();
+    for(let i=0;i<100&&!box.querySelector('[data-ex-path]');i++)await new Promise(r=>later(r,10));
+    assert(box.textContent.includes('Record0.txt'),'Partial list did not reload after returning to Explorer');
+    extraChecks.push('resume-after-tab-change');
     for(let i=0;i<20;i++)await window.__navigationTest.expand('C:\\Manual'+i);
     assert(window.__navigationTest.stats().expanded<=12);extraChecks.push('manual-tree-branches-bounded');
     await window.TentamusExplorer.open('C:\\Preview');document.querySelector('[data-ex-open]').click();

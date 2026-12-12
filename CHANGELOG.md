@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.28] — 2026-12-12
+
+- **Explorer · Tìm mã mẫu** Khi thư mục Sample Code theo năm đang tải, nhập đủ mã dạng `26-123456` vào ô tìm kiếm. Explorer kiểm tra trực tiếp thư mục đó để anh chị có thể mở mẫu sớm. Tìm một phần tên vẫn sử dụng các mục đã tải.
+- **Danh sách thư mục** Giảm dữ liệu truyền từ ứng dụng sang giao diện khi đọc thư mục năm. Nếu chuyển tab giữa lúc tải, Explorer đọc lại danh sách bị gián đoạn khi quay về.
+- **File trong thư mục con** Khi chọn mẫu ở khung giữa, Explorer đọc song song tối đa 3 thư mục con và giữ thứ tự tên. Mở thư mục vừa xem sẽ dùng lại danh sách trong 8 giây. Nhấn **F5** để lấy thay đổi mới từ ổ mạng.
+- Máy đã cài v4.20.20 trở lên dùng **Cấu hình & Cập nhật** hoặc chạy **Tentamus_Lab_Assistant_v4.20.28_Patch.exe**. Máy mới cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.27] — 2026-12-12
 
 - **Explorer** cho phép cuộn và tìm trong các mục đã tải ở panel 2 ngay khi ổ mạng còn trả dữ liệu. Khi mở thư mục con rồi quay lại thư mục **Sample Code 2026**, phần mềm tiếp tục lượt đọc đang chạy. Danh sách lớn đã đọc xong được lưu tạm trong bộ nhớ tối đa 2 phút. Nhấn **F5** để cập nhật ngay nếu có thay đổi từ máy khác.

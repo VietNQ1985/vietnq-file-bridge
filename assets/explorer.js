@@ -30,11 +30,12 @@
   let previewGeneration=0,previewController=null,previewUrl='',previewTimer=0,saveTimer=0,saveTail=Promise.resolve();
   let dialogAction='',treeCache=new Map(),expanded=new Set(),clipboardMode='copy';
   const metrics=[];
-  const LIMITS={treeFolders:32,treeChildren:80,treeNodes:360,manualBranches:12,listFolders:12,listEntries:6000,history:100,inactiveEntries:12000};
+  const LIMITS={treeFolders:32,treeChildren:80,treeNodes:360,manualBranches:12,listFolders:96,listEntries:6000,history:100,inactiveEntries:12000};
   const listCache=new Map(),searchNames=new WeakMap();
   let autoExpanded=new Set(),collapsed=new Set(),lastTreeSignature='',treeVersion=0,activeRead=null,sampleRead=null,treeAbort=null,previewSignature='';
   const normalizedName=n=>{if(/^[0-9-]+$/.test(n.name))return n.name;let value=searchNames.get(n);if(value===undefined){value=normalize(n.name);searchNames.set(n,value);}return value;};
-  const itemAt=path=>tab()?.itemMap?.get(path);
+  let directSample=null,lookup=null,lookupGeneration=0;
+  const itemAt=path=>tab()?.itemMap?.get(path)||(directSample?.path===path?directSample:null);
   const touch=(map,k,value,limit)=>{map.delete(k);map.set(k,value);while(map.size>limit)map.delete(map.keys().next().value);};
   function storeTree(path,dirs,total=dirs.length){touch(treeCache,key(path),{items:dirs.slice(0,LIMITS.treeChildren).map(n=>({path:n.path,name:n.name,isDir:true,reparse:n.reparse})),total,at:Date.now()},LIMITS.treeFolders);treeVersion++;}
   function setTreePath(path){autoExpanded=new Set(pathParts(path).map(key));collapsed.clear();lastTreeSignature='';}
@@ -108,19 +109,13 @@
   $('exPreviewDivider').title='Kéo để đổi độ rộng · Nhấp đúp để khôi phục';
   let sideVisible=true,sideSession=null,sideGeneration=0,sideItem=null;
   const sideClient=clientId+'-sub';
-  // Cache metadata only, never preview bytes or errors. F5 invalidates the whole sample.
-  const sideCache=new Map(),refreshSideRow=new WeakMap();
-  function rememberSide(path,entries){
-    if(entries.length>1000)return;
-    touch(sideCache,path,{entries,at:Date.now()},96);
-    let size=0;for(const entry of sideCache.values())size+=entry.entries.length;
-    while(size>4000){const first=sideCache.keys().next().value;size-=sideCache.get(first).entries.length;sideCache.delete(first);}
-  }
+  // Both panes reuse complete shallow listings. Never cache errors or preview bytes.
+  const refreshSideRow=new WeakMap();
   function stopSide(){
     const old=sideSession;sideSession=null;
     if(!old)return;
     clearTimeout(old.timer);old.controller.abort();
-    if(old.reading)api('cancel',{clientId:sideClient,generation:old.reading}).catch(()=>{});
+    for(const [clientId,generation] of old.reading)api('cancel',{clientId,generation}).catch(()=>{});
     side.replaceChildren();
   }
   function sideButton(label,action,icon){
@@ -130,7 +125,7 @@
     return b;
   }
   const createdDate=new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'});
-  function addGroup(box,dir,files,total,error){
+  function addGroup(box,dir,files,total,rank,error){
     if(!total&&!error)return;
     const group=document.createElement('section');
     const head=sideButton(dir.name,()=>load(dir.path));head.className='ex-sub-head';
@@ -175,19 +170,24 @@
     if(shown<files.length){
       const more=sideButton('Xem thêm file',()=>{more.remove();showRows();});group.append(more);
     }
-    };showRows();box.append(group);
+    };
+    showRows();
+    group.dataset.rank=String(rank);
+    const next=[...box.children].find(el=>Number(el.dataset.rank)>rank);
+    box.insertBefore(group,next||null);
   }
-  // Read the selected folder and one level below it. One job at a time
-  // keeps network I/O bounded and lets the next selection cancel the active job.
-  async function readSideGroup(s,dir,collectChildren){
-    const cacheKey=(showHidden?'1:':'0:')+dir.path,cached=sideCache.get(cacheKey);
+  // Each lane has its own cancellation generation. The bridge runs at most
+  // three list workers. Keep one free during a large parent scan.
+  async function readSideGroup(s,dir,collectChildren,lane=0,rank=0){
+    const clientId=sideClient+'-'+lane;
+    const cached=cachedListing(dir.path,false);
     const signal=s.controller.signal,files=[];
     try{
-      let entries=cached?.entries;
-      if(!cached||Date.now()-cached.at>=8000){
+      let entries=cached?.items;
+      if(!cached){
         const seq=++sideGeneration;
-        s.reading=seq;entries=[];
-        const start=await api('list',{path:dir.path,showHidden,clientId:sideClient,generation:seq,purpose:'sub'},signal);
+        s.reading.set(clientId,seq);entries=[];
+        const start=await api('list',{path:dir.path,showHidden,clientId,generation:seq,purpose:'sub'},signal);
         if(sideSession!==s){if(start.jobId)api('release',{id:start.jobId}).catch(()=>{});return;}
         if(start.stale)throw Error('Yêu cầu đã hết hạn');
         const result=await job(start.jobId,items=>{
@@ -195,32 +195,38 @@
         },()=>sideSession===s,false,false,signal);
         if(sideSession!==s)return;
         if(result.cancelled)throw Error('Đã dừng đọc');
-        rememberSide(cacheKey,entries);
+        if(entries.length<=1000)storeListing({path:dir.path,parent:parent(dir.path),items:entries});
       }
       for(const n of entries){
         if(!n.isDir)files.push(n);
         else if(collectChildren&&!n.reparse)s.children.push(n);
       }
       s.total+=files.length;
-      addGroup(s.list,dir,files,files.length);
+      addGroup(s.list,dir,files,files.length,rank);
     }catch(e){
       if(sideSession!==s)return;
       if(collectChildren)s.children.length=0;
       s.errors++;
-      addGroup(s.list,dir,[],0,e.message);
-    }finally{s.reading=0;}
+      addGroup(s.list,dir,[],0,rank,e.message);
+    }finally{s.reading.delete(clientId);}
   }
   async function readChildren(s){
     if(sideSession!==s)return;
     s.done=false;s.more.hidden=true;
     const end=Math.min(s.index+24,s.children.length);
-    while(s.index<end){
-      const child=s.children[s.index];
-      s.status.textContent=s.dir.name+' · '+s.total+' file · Đang đọc '+child.name+'…';
-      await readSideGroup(s,child,false);
-      if(sideSession!==s)return;
-      s.index++;
-    }
+    let next=s.index;
+    const worker=async lane=>{
+      while(sideSession===s&&next<end){
+        const rank=next++;
+        await readSideGroup(s,s.children[rank],false,lane,rank+1);
+        if(sideSession!==s)return;
+        s.index++;
+        s.status.textContent=s.dir.name+' · '+s.total+' file · Đang đọc '+s.index+'/'+s.children.length+'…';
+      }
+    };
+    const lanes=Math.min(sampleRead?2:3,end-next);
+    await Promise.all(Array.from({length:lanes},(_,lane)=>worker(lane)));
+    if(sideSession!==s)return;
     s.done=true;s.more.hidden=s.index===s.children.length;
     const progress=s.children.length?' · '+s.index+'/'+s.children.length+' thư mục con':'';
     const count=s.total||s.errors||!s.more.hidden?s.total.toLocaleString('vi-VN')+' file':'Không có file';
@@ -246,9 +252,9 @@
     if(!dir?.isDir){status.textContent='Chọn một thư mục ở giữa để xem file trong đó và các thư mục con liền kề.';return;}
     if(dir.reparse){status.textContent='Không tự đọc thư mục liên kết.';return;}
     status.textContent='Đang đọc '+dir.name+'…';
-    const s=sideSession={tab:t,dir,status,list,controller:new AbortController(),children:[],index:0,total:0,errors:0};
+    const s=sideSession={tab:t,dir,status,list,controller:new AbortController(),children:[],index:0,total:0,errors:0,reading:new Map()};
     s.more=sideButton('Xem thêm thư mục con',()=>readChildren(s));s.more.hidden=true;side.append(s.more);
-    s.timer=setTimeout(()=>readSelectedFolder(s),150);
+    s.timer=setTimeout(()=>readSelectedFolder(s),cachedListing(dir.path,false)?0:65);
   }
   function cancelTree(){const controller=treeAbort;treeAbort=null;const old=treeGeneration++;if(controller){controller.abort();api('cancel',{clientId:treeClient,generation:old}).catch(()=>{});}}
   function columnSizes(){const available=$('exFiles').clientWidth-1;const fixed=columnSpecs.filter(c=>c[0]!=='name').reduce((sum,c)=>sum+(columnWidths[c[0]]||c[2]),0);return columnSpecs.map(c=>({key:c[0],label:c[1],width:Math.max(c[3],columnWidths[c[0]]||(c[0]==='name'?available-fixed:c[2])),min:c[3]}));}
@@ -258,8 +264,46 @@
     read.controller.abort();
     api('cancel',{clientId:read.clientId,generation:read.seq}).catch(()=>{});
   }
+  // A complete sample code can be verified directly while enumeration is
+  // still running. Keep it out of the cached listing and discard stale replies.
+  function clearLookup(){
+    if(lookup){
+      clearTimeout(lookup.timer);
+      lookup.controller.abort();
+      if(lookup.started)api('cancel',{clientId:lookup.clientId,generation:lookup.generation}).catch(()=>{});
+      lookup=null;
+    }
+    if(directSample&&!tab()?.itemMap.has(directSample.path))selected.delete(directSample.path);
+    directSample=null;
+  }
+  function findSample(){
+    clearLookup();
+    const read=activeRead,code=query;
+    if(!busy||!read?.folderBase||read!==sampleRead||!/^\d{2}-\d{6}$/.test(code))return;
+    const path=read.folderBase+code;
+    if(itemAt(path))return;
+    const request=lookup={controller:new AbortController(),generation:++lookupGeneration,clientId:clientId+'-lookup'};
+    const valid=()=>lookup===request&&activeRead===read&&busy&&query===code;
+    request.timer=setTimeout(async()=>{
+      if(!valid()||itemAt(path)){if(lookup===request)lookup=null;return;}
+      const {clientId,generation,controller:{signal}}=request;
+      try{
+        request.started=true;
+        const started=await api('list',{path:read.path,showHidden,clientId,generation,sampleCode:code},signal);
+        if(!valid()||started.stale){
+          if(started.jobId)api('release',{id:started.jobId}).catch(()=>{});
+          return;
+        }
+        const {item}=await job(started.jobId,()=>{},valid,false,false,signal);
+        if(valid()&&item?.path===path&&item.isDir&&!itemAt(path)){
+          directSample=item;dirty=true;renderRows();
+        }
+      }catch(_){/* The regular listing still supplies all matching rows. */}
+      finally{if(lookup===request)lookup=null;}
+    },65);
+  }
   function cancelRead(show=true,nextPath='',fresh=false){
-    ++generation;
+    clearLookup();++generation;
     // Keep just the sample root scan alive while browsing inside that tree.
     // Its own client and buffers prevent late batches from changing a child.
     const read=activeRead;
@@ -289,12 +333,21 @@
     const signal=read.controller.signal;
     read.done=(async()=>{
       try{
-        const started=await api('list',{path,showHidden,clientId:read.clientId,generation:seq},signal);
+        const started=await api('list',{path,showHidden,compactFolders:sample,clientId:read.clientId,generation:seq},signal);
         if(started.stale||signal.aborted){
           if(started.jobId)api('release',{id:started.jobId}).catch(()=>{});
           return {cancelled:true};
         }
+        if(sample&&started.folderBase){
+          read.folderBase=started.folderBase.replace(/[\\/]+$/,'')+'\\';
+          if(activeRead===read&&query)findSample();
+        }
         const result=await job(started.jobId,items=>{
+          if(read.folderBase)for(let i=0;i<items.length;i++){
+            if(!Array.isArray(items[i]))continue;
+            const [name,createdMs,modifiedMs]=items[i];
+            items[i]={name,path:read.folderBase+name,isDir:true,createdMs,modifiedMs,size:0,isLink:false,reparse:false};
+          }
           appendItems(read,items);
           read.onBatch?.();
         },()=>!signal.aborted,false,false,signal);
@@ -313,12 +366,13 @@
     if(busy){
       // Append in enumeration order. Filtering only new batches leaves visible
       // rows and double-click targets stable until the final sort.
-      if(dirty){cacheRows=query?[]:items;scannedRows=0;dirty=false;rowsVersion++;}
+      if(dirty){cacheRows=query?(directSample?[directSample]:[]):items;scannedRows=0;dirty=false;rowsVersion++;}
       if(query){
         const needle=normalize(query);
         for(;scannedRows<items.length;scannedRows++){
           const n=items[scannedRows];
-          if(normalizedName(n).includes(needle))cacheRows.push(n);
+          if(directSample&&n.path===directSample.path){cacheRows[0]=n;directSample=null;}
+          else if(normalizedName(n).includes(needle))cacheRows.push(n);
         }
       }
       return cacheRows;
@@ -366,6 +420,7 @@
     try{
       const result=hit?{path:cached.path,parent:cached.parent,count:t.items.length,cached:true}:await activeRead.done;
       if(seq!==generation)return;
+      clearLookup();
       if(result.cancelled){$('exTiming').textContent='Đã dừng · F5 để đọc lại';busy=false;dirty=true;renderRows();controls();return;}
       t.loaded=true;t.path=result.path||path;t.parent=result.parent||parent(t.path);dirty=true;busy=false;
       storeTree(t.path,t.treePreview,t.folderCount);trimTabs();
@@ -376,7 +431,7 @@
       const m={path:t.path,count:t.items.length,engineMs:result.elapsedMs,firstPaintMs:firstPaint>0?firstPaint:complete,completeMs:complete};metrics.push(m);if(metrics.length>50)metrics.shift();
       $('exTiming').textContent=cached?.itemMap?'Danh sách lưu tạm · F5 để cập nhật':'Ctrl/Shift chọn nhiều · Kéo mép cột để đổi độ rộng';
       pane.dispatchEvent(new CustomEvent('tentamus-explorer-rendered',{detail:m}));
-    }catch(e){if(seq===generation&&e.name!=='AbortError'){busy=false;dirty=true;renderRows();controls();renderSide();message(e.message,true);$('exTiming').textContent='Chưa đọc được thư mục';}}
+    }catch(e){if(seq===generation&&e.name!=='AbortError'){clearLookup();busy=false;dirty=true;renderRows();controls();renderSide();message(e.message,true);$('exTiming').textContent='Chưa đọc được thư mục';}}
     finally{if(seq===generation)activeRead=null;}
   }
   function renderRows(){
@@ -463,7 +518,14 @@
     for(const {group,items} of groups){const heading=document.createElement('h4');heading.textContent=group==='quick'?'Truy cập nhanh':'Trên máy & mạng';box.append(heading);items.forEach(r=>rootNode(r.path,r.name));}
     if(remote){const title=document.createElement('h4');title.textContent='Thư mục mạng';box.append(title);rootNode(remote,remote);}
   }
-  async function expandTree(path){const k=key(path);if(treeOpen(path)){expanded.delete(k);collapsed.add(k);while(collapsed.size>16)collapsed.delete(collapsed.values().next().value);drawTree();return;}collapsed.delete(k);expanded.delete(k);expanded.add(k);while(expanded.size>LIMITS.manualBranches)expanded.delete(expanded.values().next().value);drawTree();const cached=treeCache.get(k);if(cached&&Date.now()-cached.at<30000)return;
+  async function expandTree(path){const k=key(path);if(treeOpen(path)){expanded.delete(k);collapsed.add(k);while(collapsed.size>16)collapsed.delete(collapsed.values().next().value);drawTree();return;}collapsed.delete(k);expanded.delete(k);expanded.add(k);while(expanded.size>LIMITS.manualBranches)expanded.delete(expanded.values().next().value);drawTree();
+    if(sampleRead&&key(sampleRead.path)===k)return;
+    const cached=treeCache.get(k);if(cached&&Date.now()-cached.at<30000)return;
+    const listing=cachedListing(path,false);
+    if(listing){
+      const dirs=listing.treePreview||listing.items.filter(n=>n.isDir);
+      storeTree(path,dirs,listing.folderCount??dirs.length);drawTree();return;
+    }
     cancelTree();const seq=++treeGeneration,controller=new AbortController();treeAbort=controller;
     try{const started=await api('list',{path,showHidden,purpose:'tree',clientId:treeClient,generation:seq},controller.signal),dirs=[];let total=0;if(started.stale)return;if(seq!==treeGeneration){api('release',{id:started.jobId}).catch(()=>{});return;}
       await job(started.jobId,items=>{for(const n of items)if(n.isDir){total++;if(dirs.length<LIMITS.treeChildren)dirs.push(n);}},()=>seq===treeGeneration,false,false,controller.signal);if(seq===treeGeneration){dirs.sort((a,b)=>collator.compare(a.name,b.name));storeTree(path,dirs,total);drawTree();}}
@@ -618,7 +680,7 @@
   // Module actions and undo can change a path while Explorer is hidden.
   function renamed(changes){
     if(!changes?.length)return;
-    clearListings();sideCache.clear();
+    clearListings();
     for(const {path,newPath} of changes){
       if(!path||!newPath)continue;
       for(const t of tabs){
@@ -731,7 +793,7 @@
     try{
       await runOperation('rename',{paths:[file.path],name});
       if(usedRule)try{localStorage.setItem(storage,usedRule);}catch(_){}
-      clearListings();sideCache.clear();
+      clearListings();
       for(const t of tabs)if(t!==tab())t.loaded=false;
       $('exDialog').close();
       if(updated){
@@ -749,7 +811,7 @@
   async function perform(action,extra={}){
     if(operationBusy)return;operationBusy=true;controls();let success=false;
     try{message('Đang xử lý… Có thể huỷ ở hộp tiến trình Windows khi copy/di chuyển.');await runOperation(action,extra);success=true;message('Đã hoàn tất thao tác.');if(action==='move'){cutPaths.clear();await api('clipboard',{clearIfPaths:extra.paths||[...selected]}).catch(()=>{});}
-    }catch(e){message(e.message,true);}finally{operationBusy=false;treeCache.clear();treeVersion++;clearListings();sideCache.clear();for(const t of tabs)if(t!==tab())t.loaded=false;const text=$('exMessage').textContent,error=$('exMessage').classList.contains('ex-error');await load(tab().path,false,true);message(text,error);controls();}return success;
+    }catch(e){message(e.message,true);}finally{operationBusy=false;treeCache.clear();treeVersion++;clearListings();for(const t of tabs)if(t!==tab())t.loaded=false;const text=$('exMessage').textContent,error=$('exMessage').classList.contains('ex-error');await load(tab().path,false,true);message(text,error);controls();}return success;
   }
   async function action(name){try{
     if(name==='new'||name==='rename'||name==='trash'){if(name!=='new'&&!selected.size)return;if(name==='rename'&&selected.size!==1)return;showDialog(name);}
@@ -759,12 +821,12 @@
     else if(name==='link')await copyLink([...selected]);
   }catch(e){message(e.message,true);}}
   $('exAddressForm').onsubmit=e=>{e.preventDefault();load($('exAddress').value);};
-  $('exSearch').oninput=e=>{sideItem=null;preview=false;query=e.target.value;selected.clear();dirty=true;$('exFiles').scrollTop=0;renderRows();renderPreview();};
+  $('exSearch').oninput=e=>{sideItem=null;preview=false;query=e.target.value;selected.clear();findSample();dirty=true;$('exFiles').scrollTop=0;renderRows();renderPreview();};
   $('exBack').onclick=()=>{const t=tab();if(t.historyIndex>0)load(t.history[--t.historyIndex],false);};
   $('exForward').onclick=()=>{const t=tab();if(t.historyIndex<t.history.length-1)load(t.history[++t.historyIndex],false);};
-  $('exUp').onclick=()=>{const p=parent(tab().path);if(p)load(p);};$('exRefresh').onclick=()=>{treeCache.delete(key(tab().path));treeVersion++;sideCache.clear();load(tab().path,false,true);};$('exCancel').onclick=()=>{cancelTree();cancelRead();};
+  $('exUp').onclick=()=>{const p=parent(tab().path);if(p)load(p);};$('exRefresh').onclick=()=>{treeCache.delete(key(tab().path));treeVersion++;listCache.clear();load(tab().path,false,true);};$('exCancel').onclick=()=>{cancelTree();cancelRead();};
   $('exTreeToggle').onclick=()=>pane.classList.toggle('ex-tree-open');
-  $('exHidden').onclick=()=>{showHidden=!showHidden;treeCache.clear();treeVersion++;clearListings();sideCache.clear();load(tab().path,false,true);};
+  $('exHidden').onclick=()=>{showHidden=!showHidden;treeCache.clear();treeVersion++;clearListings();load(tab().path,false,true);};
   $('exDetails').onclick=()=>{view='details';$('exFiles').scrollTop=0;renderRows();save();};$('exIcons').onclick=()=>{view='icons';$('exFiles').scrollTop=0;renderRows();save();};
   $('exPick').onclick=async()=>{try{const r=await fetch(BRIDGE_URL+'/api/browse-folder');const d=await r.json();if(d.path)load(d.path);}catch(e){message(e.message,true);}};
   $('exFiles').addEventListener('scroll',()=>scheduleRows(),{passive:true});
@@ -823,8 +885,21 @@
   async function init(){const data=await api('roots');roots=data.roots||[];home=data.home;const prefs=data.preferences||{};preview=false;try{sideVisible=localStorage.getItem('explorer.subFiles.hidden')!=='1';}catch(_){}previewWidth=Math.max(220,Math.min(1000,Number(prefs.previewWidth)||310));view=prefs.view==='icons'?'icons':'details';showHidden=!!prefs.showHidden;for(const c of columnSpecs){const width=Number(prefs.columnWidths?.[c[0]]);if(width>=c[3]&&width<=1800)columnWidths[c[0]]=width;}tabs=[makeTab(prefs.path||home)];active=0;initialized=true;$('exLocalBadge').hidden=location.port!=='47893';drawTabs();drawTree();applyPreviewWidth();await load(tab().path);}
   for(const b of $$('[data-ex-glyph]'))labelButton(b,b.dataset.exGlyph,b.textContent.trim());
   window.__explorerOnOpen=()=>{if(!initialized){if(!initializing)initializing=init().catch(e=>{initializing=null;message(e.message,true);});}else{renderRows();controls();}};
-  let wasActive=pane.classList.contains('active');
-  new MutationObserver(()=>{const activeNow=pane.classList.contains('active');if(activeNow===wasActive)return;wasActive=activeNow;if(!activeNow){stopSide();cancelTree();cancelRead(false);clearPreview();$('exMenu').hidden=true;}else if(initialized)renderPreview();}).observe(pane,{attributes:true,attributeFilter:['class']});
+  let wasActive=pane.classList.contains('active'),interruptedTab=null;
+  new MutationObserver(()=>{
+    const activeNow=pane.classList.contains('active');
+    if(activeNow===wasActive)return;
+    wasActive=activeNow;
+    if(!activeNow){
+      interruptedTab=busy?tab():null;
+      stopSide();cancelTree();cancelRead(false);clearPreview();$('exMenu').hidden=true;
+    }else if(initialized){
+      // A backgrounded, aborted list must not remain a partial result forever.
+      if(interruptedTab===tab()&&!busy&&!tab().loaded)load(tab().path,false);
+      else renderPreview();
+      interruptedTab=null;
+    }
+  }).observe(pane,{attributes:true,attributeFilter:['class']});
   window.addEventListener('pagehide',()=>{if(initialized)save(true);stopSide();cancelTree();cancelRead(false);clearPreview();});
   new ResizeObserver(()=>{if(pane.classList.contains('active'))scheduleRows();}).observe($('exFiles'));
   new ResizeObserver(()=>{if(pane.classList.contains('active'))applyPreviewWidth();}).observe(pane.querySelector('.ex-workspace'));

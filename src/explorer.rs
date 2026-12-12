@@ -237,10 +237,46 @@ pub fn preferences(body: &Value) -> Value {
         Err(error) => json!({"ok":false,"error":error}),
     }
 }
+
+// Ordinary folders account for nearly every row in a yearly sample directory.
+// A tuple omits their common parent and flags. Links and files keep all fields.
+fn listing_entry(path: &Path, e: rustyfiles::Entry, compact: bool) -> Value {
+    let reparse = e.attrs & rustyfiles::attrs::REPARSE_POINT != 0;
+    if compact && e.is_dir() && !reparse && !e.link {
+        return json!([e.name, e.created_ms, e.modified_ms]);
+    }
+    json!({"name":e.name,"path":path.join(&e.name),"isDir":e.is_dir(),"size":e.size,
+        "createdMs":e.created_ms,"modifiedMs":e.modified_ms,"isLink":e.link,"reparse":reparse})
+}
+
+fn valid_sample_code(code: &str) -> bool {
+    code.len() == 9
+        && code.bytes().enumerate().all(|(i, b)| {
+            if i == 2 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        })
+}
+
 pub fn start(body: Value) -> Value {
     let path = match checked_path(body["path"].as_str().unwrap_or("")) {
         Ok(p) => p,
         Err(e) => return json!({"ok":false,"error":e}),
+    };
+    let lookup = match body.get("sampleCode") {
+        None => None,
+        Some(v) => match v.as_str() {
+            Some(code) if valid_sample_code(code) => Some(code.to_owned()),
+            _ => return json!({"ok":false,"error":"Mã mẫu không hợp lệ"}),
+        },
+    };
+    let compact = body["compactFolders"] == true;
+    let mut response = if compact {
+        json!({"ok":true,"folderBase":path})
+    } else {
+        json!({"ok":true})
     };
     let job = match reads().begin_latest(&body) {
         Ok(j) => j,
@@ -259,19 +295,30 @@ pub fn start(body: Value) -> Value {
         let mut count = 0usize;
         let mut first = None;
         let _io = job.token.io_guard();
+        if let Some(code) = lookup {
+            // The full enumeration remains authoritative on a miss or transient error.
+            let item = rustyfiles::listing::stat_entry(&path, &code)
+                .ok().flatten()
+                .filter(|e| e.name == code && e.is_dir() && (hidden || e.attrs & 6 == 0))
+                .map(|e| listing_entry(&path, e, false));
+            job.finish(json!({"ok":true,"item":item}));
+            return;
+        }
         let result = rustyfiles::listing::list_dir(
             &path,
             256,
             &|| job.token.is_cancelled(),
             &mut |batch| {
-                let items:Vec<_>=batch.into_iter().filter(|e|hidden || e.attrs&6==0).map(|e|json!({
-                "name":e.name,"path":path.join(&e.name),"isDir":e.is_dir(),"size":e.size,
-                "createdMs":e.created_ms,"modifiedMs":e.modified_ms,"isLink":e.link,"reparse":e.attrs&rustyfiles::attrs::REPARSE_POINT!=0
-            })).collect();
+                let items: Vec<_> = batch.into_iter()
+                    .filter(|e| hidden || e.attrs & 6 == 0)
+                    .map(|e| listing_entry(&path, e, compact))
+                    .collect();
                 if !items.is_empty() {
                     count += items.len();
                     first.get_or_insert_with(|| began.elapsed().as_secs_f64() * 1000.0);
-                    job.event(json!({"items":items}));
+                    let mut event = json!({});
+                    event["items"] = Value::Array(items);
+                    job.event(event);
                 }
             },
         );
@@ -280,7 +327,8 @@ pub fn start(body: Value) -> Value {
             Err(e)=>json!({"ok":false,"cancelled":job.token.is_cancelled(),"error":format!("Không đọc được thư mục: {e}")})
         });
     });
-    json!({"ok":true,"jobId":id})
+    response["jobId"] = Value::String(id);
+    response
 }
 pub fn status(id: &str, cursor: Option<usize>, operation: bool, count: bool) -> Value {
     if count {
@@ -830,6 +878,94 @@ mod tests {
         assert!(checked_path(r"\\server\share\Lab").is_ok());
         assert!(sources(&json!({"paths":["C:\\"]})).is_err());
     }
+    #[test]
+    fn compact_folder_keeps_timestamps_and_link_flags() {
+        assert!(valid_sample_code("26-086402"));
+        for invalid in [
+            "26-08640",
+            "26-0864020",
+            "26-08/402",
+            "../26-001",
+            "26-08*402",
+        ] {
+            assert!(!valid_sample_code(invalid));
+        }
+        let path = Path::new(r"Y:\Sample Code 2026");
+        let mut dir = rustyfiles::Entry {
+            name: "26-086402".into(),
+            kind: rustyfiles::EntryKind::Dir,
+            size: 0,
+            created_ms: 123,
+            modified_ms: 456,
+            attrs: rustyfiles::attrs::DIRECTORY,
+            link: false,
+        };
+        assert_eq!(
+            listing_entry(path, dir.clone(), true),
+            json!(["26-086402", 123, 456])
+        );
+        assert_eq!(
+            listing_entry(path, dir.clone(), false)["path"],
+            json!(path.join(&dir.name))
+        );
+        dir.attrs |= rustyfiles::attrs::REPARSE_POINT;
+        assert_eq!(listing_entry(path, dir, true)["reparse"], true);
+    }
+
+    #[test]
+    fn sample_lookup_returns_only_an_existing_exact_folder() {
+        let dir = std::env::temp_dir().join(format!("sample-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("26-086402")).unwrap();
+        std::fs::write(dir.join("26-086403"), b"file").unwrap();
+        for code in ["26-086402", "26-086403", "26-086404"] {
+            let start = start(json!({"path":dir,"sampleCode":code}));
+            let id = start["jobId"].as_str().unwrap();
+            let timeout = Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                let reply = status(id, Some(0), false, false);
+                if reply["done"] == true {
+                    assert_eq!(reply["result"]["ok"], true);
+                    let item = &reply["result"]["item"];
+                    if code == "26-086402" {
+                        assert_eq!(item["path"], json!(dir.join(code)));
+                    } else {
+                        assert!(item.is_null());
+                    }
+                    break;
+                }
+                assert!(Instant::now() < timeout);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            release(&json!({"id":id}));
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[ignore = "Read-only measurement on TENTAMUS_EXPLORER_BENCH_DIR"]
+    fn measure_folder_payload() {
+        let dir = checked_path(&std::env::var("TENTAMUS_EXPLORER_BENCH_DIR").unwrap()).unwrap();
+        let mut full = 0;
+        let mut compact = 0;
+        let mut sample = None;
+        let count = rustyfiles::listing::list_dir(&dir, 256, &|| false, &mut |batch| {
+            for e in batch {
+                if e.is_dir() && valid_sample_code(&e.name) && !e.link {
+                    sample = Some(e.name.clone());
+                }
+                full += serde_json::to_vec(&listing_entry(&dir, e.clone(), false)).unwrap().len();
+                compact += serde_json::to_vec(&listing_entry(&dir, e, true)).unwrap().len();
+            }
+        }).unwrap();
+        println!("entries={count} full_bytes={full} compact_bytes={compact}");
+        if let Some(code) = sample {
+            let start = Instant::now();
+            let item = rustyfiles::listing::stat_entry(&dir, &code).unwrap().unwrap();
+            assert_eq!(item.name, code);
+            println!("exact_lookup_ms={}", start.elapsed().as_millis());
+        }
+    }
+
     #[test]
     fn listing_keeps_folders_and_does_not_recurse() {
         let dir = std::env::temp_dir().join(format!("tentamus-explorer-{}", uuid::Uuid::new_v4()));
