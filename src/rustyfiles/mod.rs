@@ -20,6 +20,7 @@ pub struct Entry {
     pub name: String,
     pub kind: EntryKind,
     pub size: u64,
+    pub created_ms: i64,
     pub modified_ms: i64,
     pub attrs: u32,
     pub link: bool,

@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.24] — 2026-12-12
+
+- Chọn một thư mục ở giữa để xem file trong đó và các thư mục con liền kề. Panel bên phải hiển thị dung lượng, ngày tạo và nút **Mở** cho từng file. Với shortcut, thông tin thuộc về chính shortcut, không cần truy cập file đích khi tải danh sách.
+- Bỏ nút Xem trước ở thanh công cụ. Bấm tên file để xem nhanh, kể cả PDF qua shortcut. Bấm **Mở** để dùng ứng dụng mặc định của Windows.
+- Đồng bộ số file với panel bên phải. Dấu **+** báo tổng chưa đầy đủ. Với nhiều thư mục con, bấm **Xem thêm thư mục con** để đọc tiếp từng nhóm 24 thư mục.
+- Giảm thao tác trên danh sách lớn, tái dùng kết quả đọc trong 8 giây. F5 xóa cache và tải lại.
+- Máy có v4.20.20 trở lên cập nhật trong **Cấu hình & Cập nhật** hoặc tải **Tentamus_Lab_Assistant_v4.20.24_Patch.exe**. Máy mới có thể cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.23] — 2026-12-12
 
 - Chọn một thư mục ở khung giữa để xem file trong thư mục đó và các thư mục con liền kề. Khi danh sách đã đọc xong, cột **File trong sub** hiển thị cùng tổng với khung bên phải. Dấu **+** cho biết còn thư mục chưa đọc hết. Bấm **Xem thêm thư mục con** để đọc tiếp từng nhóm 24 thư mục.

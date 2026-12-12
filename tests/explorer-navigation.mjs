@@ -82,13 +82,13 @@ try{
     assert(window.__navigationTest.stats().counts<=512);extraChecks.push('count-cache-bounded');
     for(let i=0;i<20;i++)await window.__navigationTest.expand('C:\\Manual'+i);
     assert(window.__navigationTest.stats().expanded<=12);extraChecks.push('manual-tree-branches-bounded');
-    await window.TentamusExplorer.open('C:\\Preview');document.getElementById('exPreviewToggle').click();document.querySelector('[data-ex-open]').click();
+    await window.TentamusExplorer.open('C:\\Preview');document.querySelector('[data-ex-open]').click();
     await new Promise(r=>later(r,240));assert.equal(previewRequests,1);assert.equal(activeUrls.size,1);
     for(let i=0;i<12;i++){pane.classList.toggle('ex-tree-open');observers.find(o=>o.target===pane).fn();window.__navigationTest.preview();}
     await new Promise(r=>later(r,240));assert.equal(previewRequests,1,'Same PDF was fetched repeatedly');
     await window.TentamusExplorer.open('C:\\Fast');assert.equal(activeUrls.size,0);assert.equal(document.querySelectorAll('#exPreview iframe').length,0);
     extraChecks.push('preview-deduplicated-and-url-frame-released');
-    document.getElementById('exPreviewToggle').click();
+
     for(let i=0;i<9;i++){document.getElementById('exTabs').lastChild.click();await window.TentamusExplorer.open('C:\\Large'+i);}
     assert(window.__navigationTest.stats().tabRows<=17000,'Inactive tabs retained too many files');extraChecks.push('inactive-tab-budget');
     for(const letter of ['D','Y','Z','C']){await window.TentamusExplorer.open(letter+':\\');const drives=[...document.querySelectorAll('#exTree .ex-tree-name')].map(b=>b.title).filter(path=>/^[a-z]:\\$/i.test(path));assert.deepEqual(drives,['C:\\','D:\\','Y:\\','Z:\\'],'Drive order changed after navigation');}

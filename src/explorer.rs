@@ -261,7 +261,7 @@ pub fn start(body: Value) -> Value {
             &mut |batch| {
                 let items:Vec<_>=batch.into_iter().filter(|e|hidden || e.attrs&6==0).map(|e|json!({
                 "name":e.name,"path":path.join(&e.name),"isDir":e.is_dir(),"size":e.size,
-                "modifiedMs":e.modified_ms,"isLink":e.link,"reparse":e.attrs&rustyfiles::attrs::REPARSE_POINT!=0
+                "createdMs":e.created_ms,"modifiedMs":e.modified_ms,"isLink":e.link,"reparse":e.attrs&rustyfiles::attrs::REPARSE_POINT!=0
             })).collect();
                 if !items.is_empty() {
                     count += items.len();

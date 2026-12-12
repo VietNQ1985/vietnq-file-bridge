@@ -174,7 +174,7 @@
 #exSubFiles .ex-sub-head,#exSubFiles .ex-sub-name{display:flex;align-items:center;gap:8px;min-width:0;text-align:left;border:0;cursor:pointer;font:inherit;color:inherit;background:transparent;padding:8px 2px}
 #exSubFiles .ex-sub-head{position:sticky;top:0;width:100%;background:#f0f6f2;color:#155633;font-weight:600;padding:8px 12px;z-index:1}
 #exSubFiles .ex-sub-head b{margin-left:auto;font-size:12px;font-weight:500}
-#exSubFiles .ex-sub-row{display:grid;grid-template-columns:30px minmax(0,1fr) 30px;gap:4px;align-items:center;padding:3px 6px;border-bottom:1px solid #edf1ef}
+#exSubFiles .ex-sub-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"link name open" "link info open";gap:2px 5px;align-items:center;padding:7px 8px;border-bottom:1px solid #edf1ef}
 #exSubFiles .ex-sub-row:hover,#exSubFiles .ex-sub-head:hover{background:#e6f3ea}
 #exSubFiles .ex-sub-name span,#exSubFiles .ex-sub-head span{overflow-wrap:anywhere;font-size:13px;line-height:1.45}
 #exSubFiles .ex-system-icon{width:21px;height:21px;flex:none}
@@ -183,3 +183,15 @@
 #exSubFiles .ex-sub-error{padding:8px 12px;color:#993719}
 #exSubFiles>button,#exSubFiles section>button.btn{margin:6px}
 @media(max-width:800px){#exSubFiles{height:260px;border-top:1px solid #dfe7e3}}
+
+#exSubFiles{container-type:inline-size}
+#exSubFiles .ex-sub-row>button:first-child{grid-area:link}
+#exSubFiles .ex-sub-row .ex-sub-name{grid-area:name;padding:2px 0}
+#exSubFiles .ex-sub-info{grid-area:info;display:flex;gap:3px 12px;flex-wrap:wrap;color:#53695b;font-size:12px;font-variant-numeric:tabular-nums;padding-left:29px}
+#exSubFiles .ex-sub-row .ex-sub-open{grid-area:open;color:#145735;font-weight:600;background:#f3faf5;border:1px solid #c9dfd1;padding:5px 10px;border-radius:5px}
+#exSubFiles .ex-sub-row .ex-sub-open:hover{background:#dcefe3}
+@container (min-width:600px){
+  #exSubFiles .ex-sub-row{grid-template-columns:30px minmax(0,1fr) auto auto;grid-template-areas:"link name info open";gap:10px}
+  #exSubFiles .ex-sub-info{padding:0;display:grid;grid-template-columns:74px auto;text-align:right}
+}
+@container (max-width:330px){#exSubFiles .ex-sub-info{padding-left:0}#exSubFiles .ex-sub-row .ex-sub-open{padding-inline:6px}}

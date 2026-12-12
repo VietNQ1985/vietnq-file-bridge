@@ -20,19 +20,20 @@ async function boot(prefs){
   Object.defineProperty(workspace,'clientWidth',{get:()=>availableWidth});Object.defineProperty(byId('exTree'),'clientWidth',{value:210});
   byId('exPreviewDivider').setPointerCapture=()=>{};
   const observers=[];class MutationObserver{observe(){}disconnect(){}}class ResizeObserver{constructor(fn){this.fn=fn;observers.push(this);}observe(target){this.target=target;}disconnect(){}}
-  let serial=0,previewRequests=0;const jobs=new Map(),writes=[],reads=[];
+  let serial=0,previewRequests=0;const jobs=new Map(),writes=[],reads=[],opened=[];
   class TestURL extends URL{static createObjectURL(){return 'blob:layout-test';}static revokeObjectURL(){}}
   async function fetchMock(url,options={}){
     const parsed=new URL(url),route=parsed.pathname.split('/').pop(),body=options.body?JSON.parse(options.body):{};let data={ok:true};
     if(route==='roots')data={ok:true,roots:[{path:'C:\\',name:'Ổ C:',group:'drive'}],home:'C:\\',preferences:structuredClone(prefs)};
     if(route==='preferences'){Object.assign(prefs,structuredClone(body));writes.push(structuredClone(body));}
+    if(route==='open')opened.push(body.path);
     if(route==='counts')reads.push('unexpected count');
     if(route==='list'){reads.push(body.path);const jobId=String(++serial);jobs.set(jobId,body.path);data={ok:true,jobId};}
     if(route==='job'){
       const path=jobs.get(parsed.searchParams.get('id'));
       if(path.endsWith('\\B'))await new Promise(resolve=>setTimeout(resolve,350));
       const dir=name=>({name,path:path+'\\'+name,isDir:true});
-      const file=name=>({name,path:path+'\\'+name,isDir:false,size:12,modifiedMs:1});
+      const file=name=>({name,path:path+'\\'+name,isDir:false,size:12,createdMs:Date.UTC(2025,0,15,12),modifiedMs:1});
       const items=path==='C:\\Lab'?[dir('A'),dir('B'),dir('Empty'),dir('Denied'),{...dir('Link'),reparse:true},file('root.pdf')]:
         path.endsWith('\\A')?[file('record.pdf.lnk'),dir('Nested'),dir('Denied'),{...dir('Junction'),reparse:true}]:path.endsWith('\\Nested')?[file('child.pdf'),dir('Deeper')]:path.endsWith('\\B')?[file('second.pdf')]:[];
       data={ok:true,done:true,cursor:1,events:[{items}],result:{ok:!path.endsWith('\\Denied'),path,count:items.length}};
@@ -43,7 +44,7 @@ async function boot(prefs){
   }
   document.querySelector('.tab-btn[data-tab="explorer"]').onclick=()=>window.__explorerOnOpen();
   vm.runInNewContext(source,{window,document,fetch:fetchMock,BRIDGE_URL:'http://127.0.0.1:47893',location:{port:'47893'},crypto:webcrypto,performance,Intl,URL:TestURL,Blob,AbortController,DOMException,MutationObserver,ResizeObserver,CustomEvent:window.CustomEvent,Event:window.Event,setTimeout:later,clearTimeout:stop,requestAnimationFrame:fn=>later(()=>fn(performance.now()),0),cancelAnimationFrame:stop,console});
-  const run={window,document,byId,pane,writes,reads,previewRequests:()=>previewRequests,width:()=>pane.style.getPropertyValue('--ex-preview-width'),resize:width=>{availableWidth=width;observers.find(o=>o.target===workspace).fn();},
+  const run={window,document,byId,pane,writes,reads,opened,previewRequests:()=>previewRequests,width:()=>pane.style.getPropertyValue('--ex-preview-width'),resize:width=>{availableWidth=width;observers.find(o=>o.target===workspace).fn();},
     send:(target,type,props={})=>{const event=new window.Event(type,{bubbles:true,cancelable:true});Object.assign(event,props);target.dispatchEvent(event);},
     close:()=>{for(const id of timers)clearTimeout(id);timers.clear();}};
   runs.push(run);await window.TentamusExplorer.open();return run;
@@ -65,6 +66,11 @@ try{
   assert.equal(side.querySelectorAll('.ex-sub-error').length,1);
   assert.deepEqual(a.reads,['C:\\Lab','C:\\Lab\\Denied','C:\\Lab\\Empty','C:\\Lab\\A','C:\\Lab\\A\\Denied','C:\\Lab\\A\\Nested']);
   assert.equal(a.previewRequests(),0);
+  assert.equal(a.byId('exPreviewToggle'),null);
+  assert.match(side.querySelector('.ex-sub-info').textContent,/12 B.*15\/01\/2025/);
+  assert.equal(side.querySelectorAll('.ex-sub-open').length,2);
+  side.querySelector('.ex-sub-open').click();await waitFor(()=>a.opened.length===1);
+  assert.equal(a.opened[0],'C:\\Lab\\A\\record.pdf.lnk');
   side.querySelector('.ex-sub-name').click();await waitFor(()=>a.previewRequests()===1);
   await waitFor(()=>a.byId('exPreview').querySelector('iframe'));
   assert.equal(a.byId('exPreview').querySelector('.ex-preview-name').textContent,'target.pdf');
@@ -74,7 +80,7 @@ try{
   assert.equal(a.previewRequests(),1,'Resizing reloaded the PDF');assert.equal(handle.getAttribute('aria-valuenow'),'540');
   a.resize(900);assert.equal(a.width(),'422px');assert.equal(userA.previewWidth,540,'Window resize overwrote preferred width');
   a.resize(1300);assert.equal(a.width(),'540px');
-  a.byId('exPreviewToggle').click();await waitFor(()=>userA.preview===false);assert.equal(handle.hidden,false);assert.equal(side.hidden,false);assert.equal(side.querySelectorAll(".ex-sub-name").length,2);
+  a.document.querySelector('#exPreview .ex-preview-title button').click();await waitFor(()=>userA.preview===false);assert.equal(handle.hidden,false);assert.equal(side.hidden,false);assert.equal(side.querySelectorAll(".ex-sub-name").length,2);
   select(a,'B');await waitFor(()=>a.reads.length===7);await delay(25);
   select(a,'A');await delay(450);
   assert.equal(side.querySelector('.ex-sub-name').textContent,'record.pdf.lnk');
@@ -86,7 +92,7 @@ try{
   select(a,'A');await waitFor(()=>a.reads.length===12);assert.equal(count(),'2+ file');
   a.close();
   const restored=await boot(userA);assert.equal(restored.width(),'540px');assert.equal(restored.byId('exPreview').hidden,true);assert.equal(restored.byId('exPreviewDivider').hidden,false);assert.equal(restored.byId('exAddress').value,'C:\\Lab');
-  restored.byId('exPreviewToggle').click();await waitFor(()=>userA.preview===true);
+  select(restored,'root.pdf');assert.equal(restored.byId('exPreview').hidden,false);
   restored.send(restored.byId('exPreviewDivider'),'keydown',{key:'ArrowLeft'});await waitFor(()=>userA.previewWidth===564);
   restored.send(restored.byId('exPreviewDivider'),'dblclick');await waitFor(()=>userA.previewWidth===310);
   assert.equal(userA.columnWidths.name,420);

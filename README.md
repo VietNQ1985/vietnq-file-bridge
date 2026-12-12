@@ -8,7 +8,7 @@ Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` �
 3. Nạp Extension từ thư mục con `Tentamus_Lab_Assistant_Extension` trong nơi đã chọn một lần trên Chrome/Edge theo hướng dẫn trong ứng dụng.
 4. Mở **`Tentamus Lab Assistant.exe` trên Desktop** hoặc nhấp đúp **logo Tentamus** dưới khay để mở cửa sổ EXE WebView. Vào **Cấu hình & Cập nhật** để sửa Folder mẫu & Gemini API Key.
 
-## Explorer (v4.20.23)
+## Explorer (v4.20.24)
 
 Explorer nằm trong thanh chức năng của bản chính, cổng 47892. Để thử riêng trên
 máy phát triển, build bằng `cargo build --release --bin tentamus-lab-assistant --features local-preview`.
@@ -19,6 +19,7 @@ riêng để thử giao diện; bản release bình thường luôn dùng tài n
 Explorer dùng RustyFiles để đọc một cấp thư mục, icon loại file từ Windows,
 chọn nhiều bằng Ctrl/Shift và kéo mép tiêu đề để đổi độ rộng cột. Chọn một thư mục ở khung giữa
 để xem file trực tiếp và file trong các thư mục con liền kề ở khung bên phải.
+Bấm tên file để xem nhanh hoặc **Mở** để dùng ứng dụng mặc định. Ngày tạo và dung lượng là của mục trong danh sách, kể cả khi đó là shortcut.
 Mỗi lượt đọc tối đa 24 thư mục con, bấm **Xem thêm thư mục con** để đọc tiếp.
 Khi khung bên phải hiển thị danh sách, cột số file ghi tổng đã đọc của thư mục
 được chọn và các thư mục con liền kề. Dấu + báo tổng chưa đầy đủ. Khi ẩn khung,

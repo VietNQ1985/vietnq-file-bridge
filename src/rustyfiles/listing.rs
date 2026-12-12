@@ -215,6 +215,7 @@ pub(crate) fn to_entry(d: &WIN32_FIND_DATAW) -> Option<Entry> {
         name,
         kind,
         size: if kind == EntryKind::Dir { 0 } else { size },
+        created_ms: filetime_to_unix_ms(ft(d.ftCreationTime)),
         modified_ms: filetime_to_unix_ms(ft(d.ftLastWriteTime)),
         attrs: a,
         link: false,
