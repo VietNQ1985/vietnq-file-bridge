@@ -34,11 +34,11 @@ async function boot(prefs){
       const dir=name=>({name,path:path+'\\'+name,isDir:true});
       const file=name=>({name,path:path+'\\'+name,isDir:false,size:12,modifiedMs:1});
       const items=path==='C:\\Lab'?[dir('A'),dir('B'),dir('Empty'),dir('Denied'),{...dir('Link'),reparse:true},file('root.pdf')]:
-        path.endsWith('\\A')?[file('record.pdf'),dir('Nested'),dir('Denied'),{...dir('Junction'),reparse:true}]:path.endsWith('\\Nested')?[file('child.pdf'),dir('Deeper')]:path.endsWith('\\B')?[file('second.pdf')]:[];
+        path.endsWith('\\A')?[file('record.pdf.lnk'),dir('Nested'),dir('Denied'),{...dir('Junction'),reparse:true}]:path.endsWith('\\Nested')?[file('child.pdf'),dir('Deeper')]:path.endsWith('\\B')?[file('second.pdf')]:[];
       data={ok:true,done:true,cursor:1,events:[{items}],result:{ok:!path.endsWith('\\Denied'),path,count:items.length}};
     }
     if(route==='release')jobs.delete(body.id);
-    if(route==='file'){previewRequests++;return {ok:true,blob:async()=>new Blob(['%PDF-test'])};}
+    if(route==='file'){assert.equal(parsed.searchParams.get('resolveLnk'),'1');previewRequests++;return {ok:true,headers:{get:key=>key==='X-Resolved-Name'?'target.pdf':null},blob:async()=>new Blob(['%PDF-test'])};}
     return {ok:true,json:async()=>data};
   }
   document.querySelector('.tab-btn[data-tab="explorer"]').onclick=()=>window.__explorerOnOpen();
@@ -61,11 +61,13 @@ try{
   select(a,'Denied');await waitFor(()=>side.querySelector('.ex-sub-error'));
   select(a,'Empty');await waitFor(()=>side.textContent.includes('Không có file'));
   select(a,'B');select(a,'A');await waitFor(()=>side.textContent.includes('2/2 thư mục con'));
-  assert.deepEqual([...side.querySelectorAll('.ex-sub-name')].map(b=>b.textContent),['record.pdf','child.pdf']);
+  assert.deepEqual([...side.querySelectorAll('.ex-sub-name')].map(b=>b.textContent),['record.pdf.lnk','child.pdf']);
   assert.equal(side.querySelectorAll('.ex-sub-error').length,1);
   assert.deepEqual(a.reads,['C:\\Lab','C:\\Lab\\Denied','C:\\Lab\\Empty','C:\\Lab\\A','C:\\Lab\\A\\Denied','C:\\Lab\\A\\Nested']);
   assert.equal(a.previewRequests(),0);
   side.querySelector('.ex-sub-name').click();await waitFor(()=>a.previewRequests()===1);
+  await waitFor(()=>a.byId('exPreview').querySelector('iframe'));
+  assert.equal(a.byId('exPreview').querySelector('.ex-preview-name').textContent,'target.pdf');
   a.send(handle,'pointerdown',{button:0,pointerId:1,clientX:800});
   a.send(a.window,'pointermove',{pointerId:1,clientX:700});assert.equal(a.width(),'540px');
   a.send(a.window,'pointerup',{pointerId:1,clientX:700});await waitFor(()=>userA.previewWidth===540);
@@ -75,8 +77,13 @@ try{
   a.byId('exPreviewToggle').click();await waitFor(()=>userA.preview===false);assert.equal(handle.hidden,false);assert.equal(side.hidden,false);assert.equal(side.querySelectorAll(".ex-sub-name").length,2);
   select(a,'B');await waitFor(()=>a.reads.length===7);await delay(25);
   select(a,'A');await delay(450);
-  assert.equal(side.querySelector('.ex-sub-name').textContent,'record.pdf');
-  assert.equal(a.reads.length,10);
+  assert.equal(side.querySelector('.ex-sub-name').textContent,'record.pdf.lnk');
+  assert.equal(a.reads.length,8,'Only the failed child should need another read');
+  assert.equal(a.reads.at(-1),'C:\\Lab\\A\\Denied');
+  const count=()=>[...a.document.querySelectorAll('[data-ex-count]')].find(cell=>cell.dataset.exCount.endsWith('\\A')).textContent;
+  assert.equal(count(),'2+ file');
+  a.byId('exRefresh').click();await waitFor(()=>a.reads.length===9&&a.document.querySelector('[data-ex-open]'));
+  select(a,'A');await waitFor(()=>a.reads.length===12);assert.equal(count(),'2+ file');
   a.close();
   const restored=await boot(userA);assert.equal(restored.width(),'540px');assert.equal(restored.byId('exPreview').hidden,true);assert.equal(restored.byId('exPreviewDivider').hidden,false);assert.equal(restored.byId('exAddress').value,'C:\\Lab');
   restored.byId('exPreviewToggle').click();await waitFor(()=>userA.preview===true);
@@ -87,5 +94,5 @@ try{
   const c=await boot({...userA});select(c,'A');await c.window.TentamusExplorer.open('D:\\');
   await new Promise(resolve=>setTimeout(resolve,300));assert.equal(c.reads.length,2);
   assert.equal(c.byId('exSubFiles').querySelectorAll('.ex-sub-row').length,0);
-  console.log(JSON.stringify({ok:true,checks:['selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
+  console.log(JSON.stringify({ok:true,checks:['shortcut-pdf','partial-total','cache-retry-and-refresh','selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
 }finally{for(const run of runs)run.close();}

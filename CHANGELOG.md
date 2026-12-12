@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.23] — 2026-12-12
+
+- Chọn một thư mục ở khung giữa để xem file trong thư mục đó và các thư mục con liền kề. Khi danh sách đã đọc xong, cột **File trong sub** hiển thị cùng tổng với khung bên phải. Dấu **+** cho biết còn thư mục chưa đọc hết. Bấm **Xem thêm thư mục con** để đọc tiếp từng nhóm 24 thư mục.
+- Xem trước PDF và ảnh qua shortcut Windows khi bấm tên file. Đóng xem trước để quay lại danh sách.
+- Explorer bỏ bước dò toàn bộ danh sách khi chọn một dòng và không sắp xếp lại khi bật/tắt xem trước. Dùng lại danh sách vừa đọc tối đa 8 giây, thử lại các thư mục lỗi và xóa bộ nhớ đệm khi bấm F5.
+- Từ v4.20.20 trở lên, dùng **Cấu hình & Cập nhật** hoặc tải **Tentamus_Lab_Assistant_v4.20.23_Patch.exe**. Máy mới có thể cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.22] — 2026-12-12
 
 - Explorer mặc định hiện **File trong sub** ở khung bên phải. Bấm một thư mục ở khung giữa để xem file trong thư mục đó và các thư mục con liền kề, nhóm theo nơi chứa. Không tự quét các thư mục chưa chọn.
