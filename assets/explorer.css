@@ -71,6 +71,9 @@
 #exPreview pre{font:12px/1.5 Consolas,monospace;white-space:pre-wrap;overflow:auto;margin:0;padding:12px;max-height:100%;width:100%;align-self:stretch}
 #exPreview .ex-preview-actions{display:flex;flex-wrap:wrap;gap:5px}
 #exPreview .ex-preview-actions button{flex:1;font-size:12px}
+#exPreview .ex-preview-actions .ex-preview-rename{background:#e9f5ed;border:1px solid #b7d9c2;color:#145735;font-weight:600;gap:6px}
+#exPreview .ex-preview-actions .ex-preview-rename:hover{background:#d9efdf}
+#exPreview .ex-preview-rename .ex-glyph{font-size:16px}
 #exPreview .ex-info{font-size:12px;color:#64776c;padding:18px;text-align:center}
 #exMessage{padding:8px 13px;background:#eff9f3;color:#145735;border-top:1px solid #dfe7e3;font-size:12px;white-space:pre-wrap}
 #exMessage.ex-error{background:#fff2f1;color:#9b2828}
@@ -183,6 +186,19 @@
 @media(max-width:800px){#exSubFiles{height:260px;border-top:1px solid #dfe7e3}}
 
 #exSubFiles{container-type:inline-size}
+#exSubFiles .ex-sub-actions{grid-area:open;display:flex;align-items:center;gap:4px}
+#exSubFiles .ex-sub-row .ex-sub-actions .ex-sub-rename{min-width:30px;padding:5px;color:#245e44}
+#exSubFiles .ex-sub-rename .ex-glyph{font-size:16px}
+@container (max-width:360px){#exSubFiles .ex-sub-actions{flex-direction:column-reverse}}
+#exRenameTools{background:#f2f7f4;border:1px solid #dce9df;border-radius:8px;padding:12px;margin:12px 0}
+#exRenameTools .ex-rule-row{display:flex;align-items:center;gap:8px;margin:5px 0}
+#exRenameTools select{flex:1;min-width:0}
+#exRenameTools small{display:block;color:#486655;overflow-wrap:anywhere}
+#exRenameTools .btn{color:#155633;background:white;border:1px solid #bbd3c4}
+#exRenameTools #exScanNote{margin:8px 0 0;color:#80490f}
+#exRenameTools #exScanNote:empty{display:none}
+#exDialog #exDialogSubmit{background:#155633;color:white}
+#exDialog #exDialogSubmit:hover{background:#0b4426}
 #exSubFiles .ex-sub-row>button:first-child{grid-area:link}
 #exSubFiles .ex-sub-row .ex-sub-name{grid-area:name;padding:2px 0}
 #exSubFiles .ex-sub-info{grid-area:info;display:flex;gap:3px 12px;flex-wrap:wrap;color:#53695b;font-size:12px;font-variant-numeric:tabular-nums;padding-left:29px}

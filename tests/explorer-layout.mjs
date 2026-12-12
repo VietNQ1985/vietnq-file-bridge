@@ -22,6 +22,21 @@ async function boot(prefs){
   const observers=[];class MutationObserver{observe(){}disconnect(){}}class ResizeObserver{constructor(fn){this.fn=fn;observers.push(this);}observe(target){this.target=target;}disconnect(){}}
   let serial=0,previewRequests=0;const jobs=new Map(),writes=[],reads=[],opened=[];
   class TestURL extends URL{static createObjectURL(){return 'blob:layout-test';}static revokeObjectURL(){}}
+  const operations=[],scans=[],storage=new Map();
+  const localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+  const dialog=byId('exDialog');
+  dialog.showModal=()=>dialog.open=true;
+  dialog.close=()=>{dialog.open=false;dialog.dispatchEvent(new window.Event('close'));};
+  byId('exName').setSelectionRange=()=>{};
+  class BridgeScanClient{
+    constructor(endpoint){this.endpoint=endpoint;}
+    cancel(){this.cancelled=true;}
+    async run(payload){
+      scans.push({endpoint:this.endpoint,payload});
+      await new Promise(resolve=>setTimeout(resolve,35));
+      return {ok:true,items:[{name:'Lab.pdf',newName:'Report.pdf'}]};
+    }
+  }
   async function fetchMock(url,options={}){
     const parsed=new URL(url),route=parsed.pathname.split('/').pop(),body=options.body?JSON.parse(options.body):{};let data={ok:true};
     if(route==='roots')data={ok:true,roots:[{path:'C:\\',name:'Ổ C:',group:'drive'}],home:'C:\\',preferences:structuredClone(prefs)};
@@ -29,7 +44,10 @@ async function boot(prefs){
     if(route==='open')opened.push(body.path);
     if(route==='counts')reads.push('unexpected count');
     if(route==='list'){reads.push(body.path);const jobId=String(++serial);jobs.set(jobId,body.path);data={ok:true,jobId};}
-    if(route==='job'){
+    if(route==='operate'){operations.push(body);data={ok:true,jobId:'rename'};}
+    if(route==='job'&&parsed.searchParams.has('operation')){
+      data={ok:true,done:true,result:operations.at(-1).name==='exists.pdf'?{ok:false,error:'Conflict'}:{ok:true,undoable:true}};
+    }else if(route==='job'){
       const path=jobs.get(parsed.searchParams.get('id'));
       if(path.endsWith('\\B'))await new Promise(resolve=>setTimeout(resolve,350));
       const dir=name=>({name,path:path+'\\'+name,isDir:true});
@@ -43,11 +61,11 @@ async function boot(prefs){
     return {ok:true,json:async()=>data};
   }
   document.querySelector('.tab-btn[data-tab="explorer"]').onclick=()=>window.__explorerOnOpen();
-  vm.runInNewContext(source,{window,document,fetch:fetchMock,BRIDGE_URL:'http://127.0.0.1:47893',location:{port:'47893'},crypto:webcrypto,performance,Intl,URL:TestURL,Blob,AbortController,DOMException,MutationObserver,ResizeObserver,CustomEvent:window.CustomEvent,Event:window.Event,setTimeout:later,clearTimeout:stop,requestAnimationFrame:fn=>later(()=>fn(performance.now()),0),cancelAnimationFrame:stop,console});
+  vm.runInNewContext(source,{window,document,BridgeScanClient,localStorage,fetch:fetchMock,BRIDGE_URL:'http://127.0.0.1:47893',location:{port:'47893'},crypto:webcrypto,performance,Intl,URL:TestURL,Blob,AbortController,DOMException,MutationObserver,ResizeObserver,CustomEvent:window.CustomEvent,Event:window.Event,setTimeout:later,clearTimeout:stop,requestAnimationFrame:fn=>later(()=>fn(performance.now()),0),cancelAnimationFrame:stop,console});
   const run={window,document,byId,pane,writes,reads,opened,previewRequests:()=>previewRequests,width:()=>pane.style.getPropertyValue('--ex-preview-width'),resize:width=>{availableWidth=width;observers.find(o=>o.target===workspace).fn();},
     send:(target,type,props={})=>{const event=new window.Event(type,{bubbles:true,cancelable:true});Object.assign(event,props);target.dispatchEvent(event);},
     close:()=>{for(const id of timers)clearTimeout(id);timers.clear();}};
-  runs.push(run);await window.TentamusExplorer.open();return run;
+  Object.assign(run,{scans,storage,operations});runs.push(run);await window.TentamusExplorer.open();return run;
 }
 async function waitFor(check){for(let i=0;i<120;i++){if(check())return;await new Promise(r=>setTimeout(r,10));}throw Error('Timed out waiting for preferences/preview');}
 try{
@@ -74,6 +92,9 @@ try{
   side.querySelector('.ex-sub-name').click();await waitFor(()=>a.previewRequests()===1);
   await waitFor(()=>a.byId('exPreview').querySelector('iframe'));
   assert.equal(a.byId('exPreview').querySelector('.ex-preview-name').textContent,'target.pdf');
+  a.byId('exPreview').querySelector('.ex-preview-rename').click();
+  assert.equal(a.byId('exName').value,'record.pdf.lnk');
+  a.byId('exDialogCancel').click();
   a.send(handle,'pointerdown',{button:0,pointerId:1,clientX:800});
   a.send(a.window,'pointermove',{pointerId:1,clientX:700});assert.equal(a.width(),'540px');
   a.send(a.window,'pointerup',{pointerId:1,clientX:700});await waitFor(()=>userA.previewWidth===540);
@@ -92,12 +113,54 @@ try{
   assert.match(side.textContent,/2 file/);
   a.byId('exRefresh').click();await waitFor(()=>a.reads.length===9&&a.document.querySelector('[data-ex-open]'));
   select(a,'A');await waitFor(()=>a.reads.length===12);assert.match(side.textContent,/2 file/);
+  const dialog=a.byId('exDialog'),name=a.byId('exName'),rule=a.byId('exRule'),suggest=a.byId('exSuggest');
+  const submit=()=>a.byId('exDialogForm').onsubmit({preventDefault(){}});
+  side.querySelector('.ex-sub-rename').click();
+  assert.equal(name.value,'record.pdf.lnk');assert.ok(a.byId('exRenameTools').hidden);
+  name.value='record.pdf';await submit();assert.equal(a.operations.length,0);dialog.close();
+  const edit=()=>side.querySelectorAll('.ex-sub-rename')[1].click();
+  edit();assert.equal(name.value,'child.pdf');assert.equal(rule.children.length,5);
+  assert.equal(a.scans.length,0);
+  const chooseRule=value=>{for(const opt of rule.children)opt.removeAttribute('selected');[...rule.children].find(opt=>opt.value===value).selected=true;rule.onchange();};
+  chooseRule('micro');suggest.click();suggest.click();await delay(60);assert.equal(name.value,'child.pdf');
+  assert.equal(a.scans[0].payload.microOnly,true);assert.equal(a.scans[0].payload.useGemini,false);
+  chooseRule('rename:vehicle_report');await suggest.onclick();assert.equal(name.value,'Report.pdf');
+  assert.equal(a.scans[1].payload.profile,'vehicle_report');assert.equal(a.scans[1].payload.ocr_provider,'local');
+  chooseRule('records');await suggest.onclick();assert.equal(name.value,'Lab.pdf');
+  assert.equal(a.scans[2].payload.microOnly,false);assert.equal(a.operations.length,0);
+  name.value='exists.pdf';await submit();assert.ok(dialog.open);assert.equal(a.byId('exDialogError').textContent,'Conflict');
+  name.value='Lab.pdf';await submit();assert.ok(!dialog.open);
+  assert.deepEqual(a.operations.at(-1).paths,['C:\\Lab\\A\\Nested\\child.pdf']);
+  assert.equal(a.operations.at(-1).name,'Lab.pdf');assert.equal(a.operations.at(-1).action,'rename');
+  assert.equal(a.reads.length,12);assert.equal(side.querySelectorAll('.ex-sub-name')[1].textContent,'Lab.pdf');
+  side.querySelectorAll('.ex-sub-open')[1].click();await waitFor(()=>a.opened.length===2);
+  assert.equal(a.opened.at(-1),'C:\\Lab\\A\\Nested\\Lab.pdf');
+  edit();assert.equal(rule.value,'records');dialog.close();
+  side.querySelectorAll('.ex-sub-name')[1].click();
+  const preview=a.byId('exPreview');
+  await waitFor(()=>preview.querySelector('iframe'));
+  const pdf=preview.querySelector('iframe');
+  preview.querySelector('.ex-preview-rename').click();
+  assert.equal(name.value,'Lab.pdf');assert.equal(rule.value,'records');
+  name.value='Preview.pdf';await submit();
+  assert.deepEqual(a.operations.at(-1).paths,['C:\\Lab\\A\\Nested\\Lab.pdf']);
+  assert.equal(preview.querySelector('.ex-preview-name').textContent,'Preview.pdf');
+  assert.equal(preview.querySelector('iframe'),pdf);
+  preview.querySelector('.ex-preview-title button').click();
+  assert.equal(side.querySelectorAll('.ex-sub-name')[1].textContent,'Preview.pdf');
+  assert.equal(a.reads.length,12);
   a.close();
   const restored=await boot(userA);assert.equal(restored.width(),'540px');assert.equal(restored.byId('exPreview').hidden,true);assert.equal(restored.byId('exPreviewDivider').hidden,false);assert.equal(restored.byId('exAddress').value,'C:\\Lab');
   select(restored,'root.pdf');assert.equal(restored.byId('exPreview').hidden,false);
   restored.send(restored.byId('exPreviewDivider'),'keydown',{key:'ArrowLeft'});await waitFor(()=>userA.previewWidth===564);
   restored.send(restored.byId('exPreviewDivider'),'dblclick');await waitFor(()=>userA.previewWidth===310);
   assert.equal(userA.columnWidths.name,420);
+  restored.byId('exPreview').querySelector('.ex-preview-rename').click();
+  restored.byId('exName').value='Updated.pdf';
+  await restored.byId('exDialogForm').onsubmit({preventDefault(){}});
+  assert.deepEqual(restored.operations[0].paths,['C:\\Lab\\root.pdf']);
+  assert.equal(restored.byId('exPreview').querySelector('.ex-preview-name').textContent,'Updated.pdf');
+  assert.ok([...restored.document.querySelectorAll('[data-ex-open]')].some(b=>b.dataset.exOpen==='C:\\Lab\\Updated.pdf'));
   const b=await boot(userB);assert.equal(b.width(),'310px');assert.equal(b.byId('exAddress').value,'C:\\');assert.equal(b.byId('exPreview').hidden,true);
   const c=await boot({...userA});select(c,'A');await c.window.TentamusExplorer.open('D:\\');
   await new Promise(resolve=>setTimeout(resolve,300));assert.equal(c.reads.length,2);

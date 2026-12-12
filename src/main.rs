@@ -608,6 +608,7 @@ fn handle_request(mut req: Request) {
                 Err(e)=>respond_json(req,404,json!({"ok":false,"error":e}))
             }
         }
+        (Method::Get, "/api/explorer/preferences") => respond_json(req,200,explorer::user_preferences()),
         (Method::Post, "/api/explorer/preferences") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::preferences(&body));}
         (Method::Post, "/api/explorer/list") => {let body=read_json_body(&mut req);respond_json(req,200,explorer::start(body));}
         (Method::Get, "/api/explorer/job") => respond_json(req,200,explorer::status(q.get("id").map(String::as_str).unwrap_or(""),q.get("cursor").and_then(|s|s.parse().ok()),q.get("operation").is_some_and(|s|s=="1"),q.get("counts").is_some_and(|s|s=="1"))),

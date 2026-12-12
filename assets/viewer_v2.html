@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.25 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.26 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -219,7 +219,7 @@ table.list td.path-col{color:var(--text-soft);max-width:125px;white-space:nowrap
 table.list tbody tr{cursor:pointer;transition:background .1s}
 table.list tbody tr:hover{background:#f8fafc}
 table.list tbody tr.active{background:var(--brand-soft);box-shadow:inset 3px 0 0 var(--brand)}
-table#fileTable{table-layout:fixed;width:max-content;min-width:100%}
+table#fileTable{table-layout:fixed;width:726px;min-width:0;border-collapse:separate;border-spacing:0}
 table#fileTable th{overflow:visible;user-select:none;padding-right:12px;border-right:1px solid #e2e8f0}
 table#fileTable th:last-child{border-right:0}
 table#fileTable td{overflow:hidden}
@@ -227,13 +227,13 @@ table#fileTable td.copy-link-col{padding:4px;text-align:center}
 .file-copy-link{width:28px;height:26px;border:1px solid var(--border);border-radius:5px;background:var(--surface);cursor:pointer;font:inherit;color:var(--brand)}
 .file-copy-link:hover{background:var(--brand-soft);border-color:var(--brand)}
 .file-copy-link:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
-table#fileTable td.name-col{max-width:none;overflow-wrap:break-word;word-break:normal}
+table#fileTable td:nth-child(3){max-width:none;overflow-wrap:anywhere;word-break:normal}
 table#fileTable td.name-col .name-clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
 table#fileTable td.path-col{max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 table#fileTable td.nowrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.col-resizer{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:2;touch-action:none}
-.col-resizer::after{content:'';position:absolute;top:22%;bottom:22%;left:3px;width:2px;border-radius:2px;background:transparent;transition:background .12s}
-.col-resizer:hover::after,.col-resizer.dragging::after{background:var(--brand)}
+.col-resizer{position:absolute;top:0;right:0;width:10px;height:100%;cursor:col-resize;z-index:2;touch-action:none}
+.col-resizer::after{content:'';position:absolute;top:22%;bottom:22%;right:2px;width:2px;border-radius:2px;background:#bbc9d3;transition:background .12s}
+.col-resizer:hover::after,.col-resizer:focus-visible::after,.col-resizer.dragging::after{background:var(--brand);width:3px}
 
 #previewBody{flex:1;min-height:0;display:flex;overflow:hidden;background:#f1f5f9}
 #preview{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:12px;background:var(--surface)}
@@ -600,7 +600,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.25</b>
+    <b class="tb-ver">v4.20.26</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -672,7 +672,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.25</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.26</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -684,7 +684,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.25</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.26</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1727,7 +1727,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.25"></script>
+<script src="/assets/status-bar.js?v=4.20.26"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
@@ -3111,66 +3111,103 @@ splitter.onpointerdown = e => {
   };
 };
 
+// File list in Hồ sơ & Kết quả. Fixed layout needs a definite table width:
+// max-content otherwise lets a long, unbroken filename override the colgroup.
 (() => {
-  const table = byId('fileTable');
-  const colGroup = byId('fileCols');
-  if (!table || !colGroup) return;
-  const cols = Array.from(colGroup.querySelectorAll('col'));
-  const headers = Array.from(table.querySelectorAll('thead th'));
-  const DEFAULT_FILE_COLS = [44, 36, 220, 95, 56, 112, 62];
-  const MIN_FILE_COLS = [38, 30, 90, 55, 44, 80, 50];
-  const STORAGE_KEY = 'tentamus_file_col_widths';
-
-  function applyWidths(widths) {
-    widths.forEach((w, idx) => {
-      if (cols[idx]) {
-        const clamped = Math.max(MIN_FILE_COLS[idx], Math.min(720, Math.round(Number(w) || DEFAULT_FILE_COLS[idx])));
-        cols[idx].style.width = clamped + 'px';
-      }
+  const table = byId('fileTable'), scroll = byId('fileScroll');
+  const cols = [...table.querySelectorAll('col')], headers = [...table.querySelectorAll('thead th')];
+  const defaults = [48,44,240,108,60,148,78], minimum = [40,40,100,70,48,86,62];
+  const endpoint = '/api/explorer/preferences';
+  const desktop = location.origin === BRIDGE_URL;
+  const webKey = 'tentamus_file_col_widths';
+  let widths, edited = false, drag = null, pending = Promise.resolve();
+  const handles = [];
+  const clamp = (i, width) => Math.max(minimum[i], Math.min(1800, Math.round(width)));
+  function layout() {
+    const sizes = widths ? widths.slice() : defaults.slice();
+    if (!widths) sizes[2] = clamp(2, sizes[2] + Math.max(0,scroll.clientWidth - sizes.reduce((a,b)=>a+b,0)));
+    table.style.width = sizes.reduce((a,b)=>a+b,0) + 'px';
+    sizes.forEach((width,i) => {
+      cols[i].style.width = width + 'px';
+      handles[i].setAttribute('aria-valuenow',width);
     });
+    return sizes;
   }
-
-  try {
-    let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if(Array.isArray(saved)&&saved.length===6)saved=[DEFAULT_FILE_COLS[0],...saved];
-    if (Array.isArray(saved) && saved.length === DEFAULT_FILE_COLS.length) {
-      applyWidths(saved);
-    }
-  } catch (_) {}
-
-  headers.forEach((th, idx) => {
-    const resizer = document.createElement('span');
-    resizer.className = 'col-resizer';
-    resizer.title = 'Kéo để đổi độ rộng cột · Nhấp đúp để đặt lại';
-    resizer.onpointerdown = e => {
-      if (e.button !== 0 || !cols[idx]) return;
+  function restore(saved) {
+    if (edited || !Array.isArray(saved)) return;
+    if (saved.length===6) saved=[defaults[0],...saved];
+    if (saved.length!==cols.length || !saved.every(Number.isFinite)) return;
+    widths=saved.map((w,i)=>clamp(i,w));
+    layout();
+  }
+  function save() {
+    const snapshot = widths?.slice() || null;
+    pending = pending.then(async () => {
+      if (!desktop) {
+        if (snapshot) localStorage.setItem(webKey,JSON.stringify(snapshot));
+        else localStorage.removeItem(webKey);
+        return;
+      }
+      const res = await bridgeFetch(endpoint,{method:'POST',keepalive:true,
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({fileTableWidths:snapshot})});
+      if (!res.ok || !(await res.json()).ok) throw Error();
+    }).catch(()=>{statusLine.textContent='Không lưu được độ rộng cột cho lần mở sau.';});
+  }
+  headers.forEach((th,i)=>{
+    const handle=document.createElement('span');
+    handle.className='col-resizer';
+    handle.title='Kéo để đổi độ rộng · Nhấp đúp để đặt lại tất cả các cột';
+    handle.tabIndex=0;
+    handle.setAttribute('role','separator');
+    handle.setAttribute('aria-orientation','vertical');
+    handle.setAttribute('aria-label','Độ rộng cột '+th.textContent.trim());
+    handle.setAttribute('aria-valuemin',minimum[i]);
+    handle.setAttribute('aria-valuemax',1800);
+    handles.push(handle);
+    th.append(handle);
+    handle.onpointerdown=e=>{
+      if (e.button!==0 || drag) return;
       e.preventDefault();
-      e.stopPropagation();
-      const startX = e.clientX;
-      const startW = cols[idx].getBoundingClientRect().width || th.getBoundingClientRect().width || DEFAULT_FILE_COLS[idx];
-      resizer.classList.add('dragging');
-      resizer.setPointerCapture(e.pointerId);
-      resizer.onpointermove = ev => {
-        const nextW = Math.max(MIN_FILE_COLS[idx], Math.min(720, Math.round(startW + (ev.clientX - startX))));
-        cols[idx].style.width = nextW + 'px';
-      };
-      resizer.onlostpointercapture = () => {
-        resizer.classList.remove('dragging');
-        resizer.onpointermove = null;
-        try {
-          const snapshot = cols.map((col, i) => Math.round(parseFloat(col.style.width) || DEFAULT_FILE_COLS[i]));
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-        } catch (_) {}
-      };
+      handle.setPointerCapture(e.pointerId);
+      drag={id:e.pointerId,x:e.clientX,start:layout()[i],before:widths?.slice()};
+      handle.classList.add('dragging');
     };
-    resizer.ondblclick = e => {
+    handle.onpointermove=e=>{
+      if (drag?.id!==e.pointerId || !handle.classList.contains('dragging')) return;
+      const next=clamp(i,drag.start+e.clientX-drag.x);
+      if (next===drag.start && !drag.changed) return;
+      widths ??= layout();
+      widths[i]=next;
+      edited=drag.changed=true;
+      layout();
+    };
+    handle.onpointerup=handle.onlostpointercapture=handle.onpointercancel=e=>{
+      if (drag?.id!==e.pointerId || !handle.classList.contains('dragging')) return;
+      handle.classList.remove('dragging');
+      if (e.type==='pointercancel') {widths=drag.before;layout();}
+      else if (drag.changed) save();
+      drag=null;
+    };
+    handle.ondblclick=e=>{
       e.preventDefault();
-      e.stopPropagation();
-      applyWidths(DEFAULT_FILE_COLS);
-      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+      edited=true;widths=null;layout();save();
     };
-    th.append(resizer);
+    handle.onkeydown=e=>{
+      if (drag || !['ArrowLeft','ArrowRight'].includes(e.key)) return;
+      e.preventDefault();e.stopPropagation();
+      widths ??= layout();
+      widths[i]=clamp(i,widths[i]+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?32:8));
+      edited=true;layout();save();
+    };
   });
+  layout();
+  new ResizeObserver(()=>{if (!widths && !drag) layout();}).observe(scroll);
+  if (desktop) {
+    bridgeFetch(endpoint,{cache:'no-store'}).then(r=>r.json()).then(p=>restore(p.fileTableWidths))
+      .catch(()=>{statusLine.textContent='Chưa đọc được độ rộng cột đã lưu.';});
+  } else {
+    try {restore(JSON.parse(localStorage.getItem(webKey)));} catch (_) {}
+  }
 })();
 
 filesTbody.onclick = e => selectRow(e, false);

@@ -80,7 +80,7 @@
   let sideVisible=true,sideSession=null,sideGeneration=0,sideItem=null;
   const sideClient=clientId+'-sub';
   // Cache metadata only, never preview bytes or errors. F5 invalidates the whole sample.
-  const sideCache=new Map();
+  const sideCache=new Map(),refreshSideRow=new WeakMap();
   function rememberSide(path,entries){
     if(entries.length>1000)return;
     touch(sideCache,path,{entries,at:Date.now()},96);
@@ -127,7 +127,19 @@
       if(/\.lnk$/i.test(file.name))info.title='Dung lượng và ngày tạo của shortcut';
       const open=sideButton('Mở',()=>openNative(file));open.classList.add('ex-sub-open');
       open.setAttribute('aria-label','Mở '+file.name);open.title='Mở bằng ứng dụng mặc định';
-      row.append(link,name,info,open);group.append(row);
+      const rename=sideButton('Đổi tên',()=>showFileRename(file,refreshRow),'rename');
+      function refreshRow(){
+        // Keep the active group, scroll position and loaded pages on network drives.
+        name.querySelector('span').textContent=file.name;
+        name.title=file.name+' · '+bytes(file.size)+' · Bấm để xem trước';
+        name.setAttribute('aria-label',file.name);
+        open.setAttribute('aria-label','Mở '+file.name);
+        rename.setAttribute('aria-label','Đổi tên '+file.name);
+      }
+      refreshSideRow.set(file,refreshRow);
+      rename.classList.add('ex-sub-rename');rename.setAttribute('aria-label','Đổi tên '+file.name);
+      const actions=document.createElement('div');actions.className='ex-sub-actions';
+      actions.append(rename,open);row.append(link,name,info,actions);group.append(row);
     }
     shown=end;
     if(shown<files.length){
@@ -324,10 +336,31 @@
     finally{if(seq===treeGeneration)treeAbort=null;}
   }
   function clearPreview(){++previewGeneration;++paintGeneration;previewSignature='';clearTimeout(previewTimer);previewController?.abort();previewController=null;for(const frame of $('exPreview').querySelectorAll('iframe')){frame.removeAttribute('src');frame.remove();}for(const image of $('exPreview').querySelectorAll('img'))if(image.src?.startsWith('blob:'))image.removeAttribute('src');if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl='';}}
+  const previewKey=item=>JSON.stringify([preview,item?.path,item?.size,item?.modifiedMs,selected.size]);
+  function renamePreviewFile(item){
+    const oldPath=item.path,t=tab();
+    showFileRename(item,()=>{
+      if(t.itemMap.get(oldPath)===item){
+        t.itemMap.delete(oldPath);t.itemMap.set(item.path,item);searchNames.delete(item);
+        if(selected.delete(oldPath))selected.add(item.path);
+        if(anchor===oldPath)anchor=item.path;
+        if(lead===oldPath)lead=item.path;
+        dirty=true;renderRows();
+      }else refreshSideRow.get(item)?.();
+      // Keep the loaded PDF (and current page) when only its filename changes.
+      const box=$('exPreview'),label=box.querySelector('.ex-preview-name');
+      if(!label||!box.querySelector('iframe,img,pre')){renderPreview();return;}
+      if(/\.lnk$/i.test(item.name))label.title=item.name;
+      else label.textContent=item.name;
+      const frame=box.querySelector('iframe');
+      if(frame)frame.title='Xem trước '+item.name;
+      previewSignature=previewKey(item);
+    });
+  }
   function renderPreview(){
     renderSide();
     const item=sideItem||(selected.size===1?itemAt([...selected][0]):null);
-    const signature=JSON.stringify([preview,item?.path,item?.size,item?.modifiedMs,selected.size]);if(signature===previewSignature)return;
+    const signature=previewKey(item);if(signature===previewSignature)return;
     clearPreview();previewSignature=signature;const box=$('exPreview');box.replaceChildren();if(!preview)return;
     const title=document.createElement('div');title.className='ex-preview-title';title.append(document.createTextNode('Xem trước'));const close=document.createElement('button');close.className='btn sm ex-icon-only';close.innerHTML=glyph('close');close.setAttribute('aria-label','Ẩn xem trước');close.onclick=()=>togglePreview();title.append(close);box.append(title);
     if(!item){const info=document.createElement('div');info.className='ex-info';info.textContent=selected.size?`Đã chọn ${selected.size} mục`:'Chọn một file để xem trước';box.append(info);return;}
@@ -337,7 +370,15 @@
     const actions=document.createElement('div');actions.className='ex-preview-actions';
     function button(label,fn,primary=false){const b=document.createElement('button');b.className='btn sm'+(primary?' primary':'');b.textContent=label;b.type='button';b.onclick=fn;actions.append(b);}
     if(item.isDir){surface.innerHTML=fileIcon(item);surface.classList.add('ex-folder-preview');button('Mở thư mục',()=>load(item.path),true);}
-    else{button('Hồ sơ & Kết quả',()=>sendToRecords(item),true);button('Mở app',()=>openNative(item));}
+    else{
+      button('Hồ sơ & Kết quả',()=>sendToRecords(item),true);
+      const rename=sideButton('Đổi tên',()=>renamePreviewFile(item));
+      rename.classList.add('ex-preview-rename');
+      rename.innerHTML=glyph('rename')+'<span>Đổi tên</span>';
+      if(/\.lnk$/i.test(item.name))rename.title='Đổi tên shortcut, giữ nguyên file gốc';
+      actions.append(rename);
+      button('Mở app',()=>openNative(item));
+    }
     button('Copy link',()=>copyLink([item.path]));box.append(actions);
     if(item.isDir)return;
     const previewable=/\.(pdf|png|jpe?g|gif|webp|bmp|txt|log|csv|md|json|xml|sql|ini)$/i;
@@ -381,10 +422,140 @@
     }catch(e){message(e.message,true);}
   }
   async function copyLink(paths){await copyText(paths.join('\r\n'),'link file');message(paths.length>1?`Đã copy ${paths.length} link.`:'Đã copy link.');cutPaths.clear();selectionState();}
-  function showDialog(action){dialogAction=action;const item=itemAt([...selected][0]);const trash=action==='trash';$('exDialogTitle').textContent=trash?'Chuyển vào Thùng rác?':action==='rename'?'Đổi tên':'Tạo thư mục';$('exDialogDescription').textContent=trash?`Chuyển ${selected.size} mục đã chọn vào Thùng rác Windows. Khôi phục từ Thùng rác nếu cần.`:'';$('exDialogField').hidden=trash;$('exDialogError').textContent='';$('exName').value=action==='rename'?item.name:'Thư mục mới';$('exDialogSubmit').textContent=trash?'Chuyển vào Thùng rác':action==='rename'?'Lưu tên':'Tạo';$('exDialog').showModal();if(!trash){$('exName').focus();const dot=$('exName').value.lastIndexOf('.');$('exName').setSelectionRange(0,action==='rename'&&!item.isDir&&dot>0?dot:$('exName').value.length);}}
+  // Use the same scanners and saved templates as the PDF tools, without touching
+  // their working lists or starting OCR when a folder is opened.
+  const renameTools=document.createElement('section');
+  renameTools.id='exRenameTools';renameTools.hidden=true;
+  renameTools.innerHTML='<div id="exPdfSuggest"><label for="exRule">Quy tắc đổi tên</label><div class="ex-rule-row"><select id="exRule"></select><button type="button" id="exSuggest" class="btn sm">Gợi ý tên</button></div><small id="exRuleHint"></small></div><button type="button" id="exSendExcel" class="btn sm">Mở trong Đổi tên (Excel–PDF)</button><p id="exScanNote" role="status"></p>';
+  $('exDialogField').before(renameTools);
+  const scanners=new Map();
+  let renameTarget=null,scanTicket=0;
+  const visibleTool=id=>document.querySelector('.pdf-sub-btn[data-pdfsub="'+id+'"]')?.hidden===false;
+  function stopSuggestion(){
+    ++scanTicket;
+    renameTarget?.scanner?.cancel();
+    if(renameTarget)renameTarget.scanner=null;
+    $('exSuggest').textContent='Gợi ý tên';
+    $('exName').disabled=$('exRule').disabled=$('exDialogSubmit').disabled=false;
+  }
+  function ruleScope(path){
+    const folders=parent(path).split('\\');
+    const sample=folders.findLastIndex(s=>/^\d{2}-\d{5,7}$/.test(s));
+    const department=sample>=0?folders[sample+1]:'';
+    const scope=department?'department:'+department:'folder:'+parent(path);
+    return {department,storage:'explorer.rename.'+key(scope)};
+  }
+  function showFileRename(file,updated){
+    if(operationBusy||$('exDialog').open)return;
+    const dot=file.name.lastIndexOf('.'),ext=dot>0?file.name.slice(dot):'';
+    const {department,storage}=ruleScope(file.path);
+    renameTarget={file,updated,ext,storage};
+    dialogAction='file';
+    const pdf=/^\.pdf$/i.test(ext),rule=$('exRule');
+    rule.replaceChildren();
+    function choice(value,label){
+      const option=document.createElement('option');option.value=value;option.textContent=label;rule.append(option);
+    }
+    if(pdf&&visibleTool('records'))choice('records','Hồ sơ thử nghiệm');
+    if(pdf&&visibleTool('micro'))choice('micro','Vi sinh');
+    if(pdf&&visibleTool('rename')){
+      for(const option of $('renProfile').options)choice('rename:'+option.value,'BCKQ · '+option.textContent);
+    }
+    let preferred=/(?:^|-)VS$/i.test(department||leaf(parent(file.path)))?'micro':'rename:'+$('renProfile').value;
+    try{preferred=localStorage.getItem(storage)||preferred;}catch(_){}
+    for(const option of rule.children)if(option.value===preferred)option.selected=true;
+    $('exPdfSuggest').hidden=!rule.children.length;
+    $('exSendExcel').hidden=!/^\.(xlsx?|xlsm|xlsb)$/i.test(ext)||!visibleTool('records');
+    renameTools.hidden=$('exPdfSuggest').hidden&&$('exSendExcel').hidden;
+    $('exDialogTitle').textContent='Đổi tên file'+(department?' · '+department:'');
+    $('exDialogDescription').textContent=file.name+(/^\.lnk$/i.test(ext)?'\nChỉ đổi tên shortcut, giữ nguyên file gốc.':'');
+    $('exRuleHint').textContent='Đọc trên máy · Nhớ quy tắc sau khi lưu tên cho '+(department||'thư mục này');
+    $('exDialogField').hidden=false;
+    $('exDialogError').textContent=$('exScanNote').textContent='';
+    $('exName').value=file.name;
+    $('exDialogSubmit').textContent='Lưu tên';
+    $('exDialog').showModal();$('exName').focus();$('exName').setSelectionRange(0,file.name.length-ext.length);
+  }
+  $('exSendExcel').onclick=async()=>{
+    const path=renameTarget.file.path;
+    if($('recordPickExcel').disabled){$('exDialogError').textContent='Excel–PDF đang xử lý, vui lòng thử lại sau.';return;}
+    $('exDialog').close();
+    document.querySelector('.tab-btn[data-tab="esign"]').click();
+    document.querySelector('.pdf-sub-btn[data-pdfsub="records"]').click();
+    await window.TentamusRecords.addExcel([path]);
+  };
+  $('exRule').onchange=()=>{
+    if(renameTarget.suggested===$('exName').value)$('exName').value=renameTarget.file.name;
+    renameTarget.usedRule=null;
+    $('exScanNote').textContent=$('exDialogError').textContent='';
+  };
+  $('exSuggest').onclick=async()=>{
+    const target=renameTarget,note=$('exScanNote');
+    if(target.scanner){stopSuggestion();note.textContent='Đã dừng đọc file.';return;}
+    const ticket=++scanTicket,rule=$('exRule').value,files=[target.file.path];
+    const [mode,profile]=rule.split(':'),bckq=mode==='rename';
+    const endpoint=bckq?'/api/pdf/rename':'/api/records';
+    const payload=bckq?{files,profile,ocr_provider:'local'}:{files,operation:'rename',microOnly:mode==='micro',useGemini:false};
+    if(bckq&&profile===$('renProfile').value)payload.template=$('renTemplate').value.trim();
+    $('exDialogError').textContent='';note.textContent='Đang đọc file…';
+    $('exSuggest').textContent='Dừng';
+    $('exName').disabled=$('exRule').disabled=$('exDialogSubmit').disabled=true;
+    try{
+      if(!scanners.has(endpoint))scanners.set(endpoint,new BridgeScanClient(endpoint,BRIDGE_URL));
+      target.scanner=scanners.get(endpoint);
+      const result=await target.scanner.run(payload,page=>{
+        if(ticket===scanTicket&&page.progress?.label)note.textContent=page.progress.label;
+      });
+      if(ticket!==scanTicket)return;
+      const item=result?.items?.[0],name=bckq?item?.newName:item?.name;
+      if(!result?.ok||!name)throw Error(result?.error||item?.warning||item?.note||'Chưa xác định được tên. Anh có thể nhập tên trực tiếp.');
+      const review=item.requiresReview||['check','conflict'].includes(item.status);
+      target.usedRule=rule;
+      target.suggested=$('exName').value=name.replace(/\.pdf$/i,'')+target.ext;
+      note.textContent=[review?'Cần kiểm tra lại thông tin.':name===target.file.name?'Tên không thay đổi.':'Kiểm tra tên trước khi lưu.',item.warning||item.note].filter(Boolean).join(' ');
+    }catch(e){if(ticket===scanTicket){note.textContent='';$('exDialogError').textContent=e.message;}}
+    finally{if(ticket===scanTicket){target.scanner=null;stopSuggestion();}}
+  };
+  $('exDialog').addEventListener('close',()=>{stopSuggestion();renameTarget=null;});
+  $('exDialog').addEventListener('cancel',e=>{if(operationBusy)e.preventDefault();else stopSuggestion();});
+  async function runOperation(action,extra){
+    const started=await api('operate',{action,paths:[...selected],destination:tab().path,clientId:clientId+'-op',generation:Date.now(),...extra});
+    const result=await job(started.jobId,()=>{},()=>true,true);
+    if(result.cancelled)throw Error('Đã dừng thao tác.');
+    undoable=!!result.undoable;
+  }
+  async function saveFileName(name){
+    const {file,ext,updated,storage,usedRule,scanner}=renameTarget;
+    if(operationBusy||scanner)return;
+    const error=$('exDialogError');
+    if(name===file.name){error.textContent='Tên chưa thay đổi.';return;}
+    if(ext&&(!name.toLowerCase().endsWith(ext.toLowerCase())||name.length<=ext.length)){
+      error.textContent='Giữ nguyên đuôi file '+ext;return;
+    }
+    if(/[<>:"/\\|?*\x00-\x1f]|[. ]$/.test(name)||name.length>255){error.textContent='Tên file không hợp lệ trên Windows.';return;}
+    operationBusy=true;controls();
+    for(const input of $('exDialog').querySelectorAll('button,input,select'))input.disabled=true;
+    try{
+      await runOperation('rename',{paths:[file.path],name});
+      if(usedRule)try{localStorage.setItem(storage,usedRule);}catch(_){}
+      listCache.clear();sideCache.clear();
+      for(const t of tabs)if(t!==tab())t.loaded=false;
+      $('exDialog').close();
+      if(updated){
+        file.path=file.path.slice(0,file.path.lastIndexOf('\\')+1)+name;
+        file.name=name;updated();
+      }else await load(tab().path,false,true);
+      message('Đã đổi tên file.');
+    }catch(e){error.textContent=e.message;}
+    finally{
+      operationBusy=false;controls();
+      for(const input of $('exDialog').querySelectorAll('button,input,select'))input.disabled=false;
+    }
+  }
+  function showDialog(action){dialogAction=action;const item=itemAt([...selected][0]);if(action==='rename'&&item&&!item.isDir)return showFileRename(item);renameTools.hidden=true;const trash=action==='trash';$('exDialogTitle').textContent=trash?'Chuyển vào Thùng rác?':action==='rename'?'Đổi tên':'Tạo thư mục';$('exDialogDescription').textContent=trash?`Chuyển ${selected.size} mục đã chọn vào Thùng rác Windows. Khôi phục từ Thùng rác nếu cần.`:'';$('exDialogField').hidden=trash;$('exDialogError').textContent='';$('exName').value=action==='rename'?item.name:'Thư mục mới';$('exDialogSubmit').textContent=trash?'Chuyển vào Thùng rác':action==='rename'?'Lưu tên':'Tạo';$('exDialog').showModal();if(!trash){$('exName').focus();const dot=$('exName').value.lastIndexOf('.');$('exName').setSelectionRange(0,action==='rename'&&!item.isDir&&dot>0?dot:$('exName').value.length);}}
   async function perform(action,extra={}){
     if(operationBusy)return;operationBusy=true;controls();let success=false;
-    try{message('Đang xử lý… Có thể huỷ ở hộp tiến trình Windows khi copy/di chuyển.');const started=await api('operate',{action,paths:[...selected],destination:tab().path,clientId:clientId+'-op',generation:Date.now(),...extra});const result=await job(started.jobId,()=>{},()=>true,true);undoable=!!result.undoable;success=true;message('Đã hoàn tất thao tác.');if(action==='move'){cutPaths.clear();await api('clipboard',{clearIfPaths:extra.paths||[...selected]}).catch(()=>{});}
+    try{message('Đang xử lý… Có thể huỷ ở hộp tiến trình Windows khi copy/di chuyển.');await runOperation(action,extra);success=true;message('Đã hoàn tất thao tác.');if(action==='move'){cutPaths.clear();await api('clipboard',{clearIfPaths:extra.paths||[...selected]}).catch(()=>{});}
     }catch(e){message(e.message,true);}finally{operationBusy=false;treeCache.clear();treeVersion++;listCache.clear();sideCache.clear();for(const t of tabs)if(t!==tab())t.loaded=false;const text=$('exMessage').textContent,error=$('exMessage').classList.contains('ex-error');await load(tab().path,false,true);message(text,error);controls();}return success;
   }
   async function action(name){try{
@@ -437,7 +608,7 @@
     const entriesMenu=[...(item?[['Mở',()=>item.isDir?load(item.path):openNative(item)]]:[]),...(selected.size?[['Copy',()=>action('copy')],['Cắt',()=>action('cut')],['Copy link',()=>action('link')]]:[]),['Dán',()=>action('paste')],['Thư mục mới',()=>action('new')],...(selected.size===1?[['Đổi tên',()=>action('rename')]]:[]),...(selected.size?[['Chuyển vào Thùng rác',()=>action('trash')]]:[]),['Chọn tất cả',()=>{selected=new Set(sorted().map(n=>n.path));selectionState();renderPreview();controls();}]];
     for(const [label,fn] of entriesMenu){const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;b.disabled=operationBusy;b.onclick=()=>{menu.hidden=true;fn();};menu.append(b);}menu.hidden=false;const rect=pane.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(e.clientX-rect.left,rect.width-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(e.clientY-rect.top,rect.height-menu.offsetHeight-8))+'px';menu.querySelector('button')?.focus();});
   document.addEventListener('pointerdown',e=>{if(!$('exMenu').contains(e.target))$('exMenu').hidden=true;});
-  $('exDialogCancel').onclick=()=>$('exDialog').close();$('exDialogForm').onsubmit=async e=>{e.preventDefault();const name=$('exName').value;if(!name.trim()&&dialogAction!=='trash'){$('exDialogError').textContent='Nhập tên trước khi lưu.';return;}const op=dialogAction;$('exDialog').close();await perform(op,{name,confirmed:op==='trash'});};
+  $('exDialogCancel').onclick=()=>$('exDialog').close();$('exDialogForm').onsubmit=async e=>{e.preventDefault();const name=$('exName').value;if(!name.trim()&&dialogAction!=='trash'){$('exDialogError').textContent='Nhập tên trước khi lưu.';return;}if(dialogAction==='file')return saveFileName(name);const op=dialogAction;$('exDialog').close();await perform(op,{name,confirmed:op==='trash'});};
   document.addEventListener('keydown',e=>{
     if(!pane.classList.contains('active')||$('exDialog').open)return;
     if(e.key==='F5'){e.preventDefault();$('exRefresh').click();return;}
@@ -445,7 +616,7 @@
     if(e.target.matches('input,textarea,select,[contenteditable=true]'))return;
     if(e.key==='Escape'){if(!$('exMenu').hidden)$('exMenu').hidden=true;else cancelRead();return;}
     if(e.altKey&&['ArrowLeft','ArrowRight','ArrowUp'].includes(e.key)){e.preventDefault();$({ArrowLeft:'exBack',ArrowRight:'exForward',ArrowUp:'exUp'}[e.key]).click();return;}
-    if(e.key==='F5'){e.preventDefault();$('exRefresh').click();return;}if(e.key==='F2'){e.preventDefault();if(!operationBusy)action('rename');return;}
+    if(e.key==='F5'){e.preventDefault();$('exRefresh').click();return;}if(e.key==='F2'){e.preventDefault();const row=e.target.closest('.ex-sub-row');if(!operationBusy){if(row)row.querySelector('.ex-sub-rename').click();else if(preview&&sideItem)renamePreviewFile(sideItem);else action('rename');}return;}
     if(e.key==='Delete'){e.preventDefault();if(!operationBusy)action('trash');return;}
     if((e.ctrlKey||e.metaKey)&&['a','c','x','v','z','t','l'].includes(e.key.toLowerCase())){e.preventDefault();const k=e.key.toLowerCase();if(k==='a'){sideItem=null;selected=new Set(sorted().map(n=>n.path));selectionState();renderPreview();controls();}else if(k==='t')$('exTabs').lastChild.click();else if(k==='l'){$('exAddress').focus();$('exAddress').select();}else if(!operationBusy)action({c:'copy',x:'cut',v:'paste',z:'undo'}[k]);return;}
     const rows=sorted();if(['ArrowDown','ArrowUp'].includes(e.key)&&rows.length){e.preventDefault();const current=Math.max(0,rows.findIndex(n=>n.path===(lead||anchor))),index=Math.min(rows.length-1,Math.max(0,current+(e.key==='ArrowDown'?1:-1)));choose(rows[index].path,e);$('exFiles').scrollTop=Math.max(0,index*(view==='details'?44:150)-$('exFiles').clientHeight/2);}

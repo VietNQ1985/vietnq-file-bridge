@@ -74,9 +74,13 @@ fn normalize_preferences(body: &Value) -> Result<Value, String> {
             widths.insert(name.into(), json!(width));
         }
     }
-    Ok(
-        json!({"path":path,"preview":body["preview"].as_bool().unwrap_or(true),"previewWidth":body["previewWidth"].as_u64().unwrap_or(310).clamp(220,1000),"view":if body["view"]=="icons"{"icons"}else{"details"},"showHidden":body["showHidden"].as_bool().unwrap_or(false),"counts":body["counts"].as_bool().unwrap_or(true),"columnWidths":widths}),
-    )
+    let mut prefs = json!({"path":path,"preview":body["preview"].as_bool().unwrap_or(true),"previewWidth":body["previewWidth"].as_u64().unwrap_or(310).clamp(220,1000),"view":if body["view"]=="icons"{"icons"}else{"details"},"showHidden":body["showHidden"].as_bool().unwrap_or(false),"counts":body["counts"].as_bool().unwrap_or(true),"columnWidths":widths});
+    if let Some(cols) = body["fileTableWidths"].as_array() {
+        if cols.len() == 7 && cols.iter().all(|v| v.as_u64().is_some_and(|n| (30..=1800).contains(&n))) {
+            prefs["fileTableWidths"] = json!(cols);
+        }
+    }
+    Ok(prefs)
 }
 fn read_preferences_at(path: &Path, legacy: &str) -> Value {
     if let Ok(bytes) = std::fs::read(path) {
@@ -96,7 +100,7 @@ fn read_preferences_at(path: &Path, legacy: &str) -> Value {
     }
     value
 }
-fn user_preferences() -> Value {
+pub fn user_preferences() -> Value {
     let _lock = PREFERENCES_LOCK.lock();
     let legacy = crate::config::read_ini("ExplorerPreferences");
     preferences_path()
@@ -118,6 +122,7 @@ fn merge_preferences(current: &Value, patch: &Value) -> Result<Value, String> {
             "showHidden",
             "counts",
             "columnWidths",
+            "fileTableWidths",
         ]
         .contains(&key.as_str())
         {
@@ -776,10 +781,17 @@ mod tests {
         assert_eq!(first["previewWidth"], 310);
         assert_eq!(first["columnWidths"]["name"], 420);
         assert!(a.exists());
+        let columns = json!([48, 42, 456, 130, 60, 128, 80]);
+        let with_table = merge_preferences(&first, &json!({"fileTableWidths": columns})).unwrap();
         let changed =
-            merge_preferences(&first, &json!({"previewWidth":640,"preview":true})).unwrap();
+            merge_preferences(&with_table, &json!({"previewWidth":640,"preview":true})).unwrap();
         crate::storage::atomic_write(&a, changed.to_string().as_bytes()).unwrap();
         assert_eq!(read_preferences_at(&a, "{}")["previewWidth"], 640);
+        assert_eq!(read_preferences_at(&a, "{}")["fileTableWidths"], columns);
+        assert_eq!(changed["columnWidths"]["name"], 420);
+        assert!(read_preferences_at(&b, "{}")["fileTableWidths"].is_null());
+        assert!(read_preferences_at(&production, "{}")["fileTableWidths"].is_null());
+        assert!(normalize_preferences(&json!({"fileTableWidths":[1,2]})).unwrap()["fileTableWidths"].is_null());
         assert_eq!(read_preferences_at(&a, "{}")["path"], "C:\\Lab");
         assert_eq!(read_preferences_at(&b, "{}")["previewWidth"], 310);
         assert_eq!(read_preferences_at(&production, "{}")["previewWidth"], 310);

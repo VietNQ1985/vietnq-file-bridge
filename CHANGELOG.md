@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.26] — 2026-12-12
+
+- **Hồ sơ & Kết quả** cho phép kéo mép phải của cả 7 cột. Tên file dài tự xuống dòng. Độ rộng được lưu riêng cho từng tài khoản Windows, độc lập với Explorer. Nhấp đúp mép cột để khôi phục mặc định.
+- **Explorer** có nút **Đổi tên** ở từng dòng file bên phải và trong khung xem trước. Bấm **Gợi ý tên** để đọc PDF trên máy theo quy tắc Hồ sơ thử nghiệm, Vi sinh hoặc BCKQ. Kiểm tra tên rồi bấm **Lưu tên**. Phần mềm nhớ quy tắc đã dùng cho bộ phận hoặc thư mục.
+- Đổi tên ngay trong khung xem trước giữ nguyên trang PDF đang xem. Đổi tên shortcut chỉ tác động tới shortcut. Có thể hoàn tác thao tác đổi tên gần nhất.
+- Máy đã cài v4.20.20 trở lên dùng **Cấu hình & Cập nhật** hoặc chạy **Tentamus_Lab_Assistant_v4.20.26_Patch.exe**. Máy mới cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.25] — 2026-12-12
 
 - Explorer giữ bốn cột ở khung giữa gồm Link, Tên, Ngày sửa và Kích thước. Đã bỏ cột File trong sub và nút Số file. Tổng số file nằm ở khung bên phải.

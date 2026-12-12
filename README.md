@@ -8,7 +8,11 @@ Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` �
 3. Nạp Extension từ thư mục con `Tentamus_Lab_Assistant_Extension` trong nơi đã chọn một lần trên Chrome/Edge theo hướng dẫn trong ứng dụng.
 4. Mở **`Tentamus Lab Assistant.exe` trên Desktop** hoặc nhấp đúp **logo Tentamus** dưới khay để mở cửa sổ EXE WebView. Vào **Cấu hình & Cập nhật** để sửa Folder mẫu & Gemini API Key.
 
-## Explorer (v4.20.25)
+## Hồ sơ & Kết quả và Explorer (v4.20.26)
+
+Trong **Hồ sơ & Kết quả**, kéo mép phải tiêu đề từng cột để chỉnh độ rộng. Nhấp đúp để đặt lại cả 7 cột. Ứng dụng lưu độ rộng theo tài khoản Windows, tách biệt với bố cục Explorer.
+
+Trong **Explorer**, bấm **Đổi tên** ở danh sách file bên phải hoặc dưới bản xem trước. Với PDF, chọn nhóm quy tắc rồi bấm **Gợi ý tên** để đọc trên máy. Kiểm tra và bấm **Lưu tên**. Với shortcut, chỉ tên shortcut thay đổi.
 
 Explorer nằm trong thanh chức năng của bản chính, cổng 47892. Để thử riêng trên
 máy phát triển, build bằng `cargo build --release --bin tentamus-lab-assistant --features local-preview`.

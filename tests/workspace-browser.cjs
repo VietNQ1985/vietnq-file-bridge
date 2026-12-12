@@ -5,7 +5,7 @@ const base='http://127.0.0.1:47892';
 const post=async(route,body)=>(await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
 (async()=>{
  const ping=await(await fetch(base+'/api/ping')).json();
- assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.20.25');
+ assert.equal(path.resolve(ping.installDirectory),path.resolve(app));assert.equal(ping.version,'4.20.26');
  fs.mkdirSync(output,{recursive:true});
  if(!restart)assert((await post('/api/workspace',{hiddenFeatures:[],lastTab:'esign',lastPdfTab:'records',lastSettingsTab:'gen',sidebarCollapsed:false})).ok);
  const browser=await chromium.launch({channel:'chromium',headless:true});
