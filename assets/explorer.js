@@ -21,7 +21,7 @@
   const clientId='explorer-'+crypto.randomUUID(), treeClient=clientId+'-tree';
   let generation=0, treeGeneration=0, roots=[], home='', initialized=false, initializing=null;
   let tabs=[], active=0, tabSerial=0, busy=false, operationBusy=false, undoable=false;
-  let view='details', preview=true, previewWidth=310, showHidden=false, query='', sortKey='name', sortDir=1,countsEnabled=true;
+  let view='details', preview=false, previewWidth=310, showHidden=false, query='', sortKey='name', sortDir=1,countsEnabled=true;
   let countGeneration=0,countBusy=false,countTimer=0,lastCountSignature='',forceCounts=false,resizing=false;
   const folderCounts=new Map(),columnWidths={};
   const columnSpecs=[['link','Link',42,36],['name','Tên',null,220],['count','File trong sub',110,96],['modifiedMs','Ngày sửa',158,120],['size','Kích thước',92,74]];
@@ -68,15 +68,135 @@
   }
   function previewBounds(){const width=pane.querySelector('.ex-workspace').clientWidth;return {min:220,max:width?Math.max(220,Math.min(1000,width-$('exTree').clientWidth-8-260)):1000};}
   function applyPreviewWidth(){const bounds=previewBounds(),width=Math.max(bounds.min,Math.min(bounds.max,previewWidth)),divider=$('exPreviewDivider');pane.style.setProperty('--ex-preview-width',width+'px');divider.setAttribute('aria-valuemin',String(bounds.min));divider.setAttribute('aria-valuemax',String(bounds.max));divider.setAttribute('aria-valuenow',String(width));return width;}
+  // The two right-hand views share the saved splitter width. Preview is opt-in.
+  const side=document.createElement('aside'),sideToggle=document.createElement('button');
+  side.id='exSubFiles';side.setAttribute('aria-label','File trong thư mục con');
+  $('exPreview').before(side);
+  sideToggle.id='exSubToggle';sideToggle.className='btn sm';sideToggle.type='button';
+  labelButton(sideToggle,'folder','File trong sub');$('exPreviewToggle').before(sideToggle);
+  $('exPreviewDivider').setAttribute('aria-controls','exPreview exSubFiles');
+  $('exPreviewDivider').setAttribute('aria-label','Đổi độ rộng khung bên phải');
+  $('exPreviewDivider').title='Kéo để đổi độ rộng · Nhấp đúp để khôi phục';
+  let sideVisible=true,sideSession=null,sideGeneration=0,sideItem=null;
+  const sideClient=clientId+'-sub';
+  function stopSide(){
+    const old=sideSession;sideSession=null;
+    if(!old)return;
+    clearTimeout(old.timer);old.controller.abort();
+    if(old.reading)api('cancel',{clientId:sideClient,generation:old.reading}).catch(()=>{});
+    side.replaceChildren();
+  }
+  function sideButton(label,action,icon){
+    const b=document.createElement('button');b.type='button';b.className='btn sm';
+    b.onclick=action;b.title=label;b.setAttribute('aria-label',label);
+    if(icon)b.innerHTML=glyph(icon);else b.textContent=label;
+    return b;
+  }
+  function addGroup(box,dir,files,total,error){
+    if(!total&&!error)return;
+    const group=document.createElement('section');
+    const head=sideButton(dir.name,()=>load(dir.path));head.className='ex-sub-head';
+    head.innerHTML=fileIcon(dir)+'<span>'+esc(dir.name)+'</span><b>'+(error?'—':total)+'</b>';
+    group.append(head);
+    if(error){const note=document.createElement('div');note.className='ex-sub-error';note.textContent='Chưa đọc được thư mục';note.title=error;group.append(note);}
+    files.sort((a,b)=>collator.compare(a.name,b.name));
+    let shown=0;
+    const showRows=()=>{
+    const end=Math.min(files.length,shown+15);
+    for(const file of files.slice(shown,end)){
+      const row=document.createElement('div');row.className='ex-sub-row';
+      const link=sideButton('Copy link',()=>copyLink([file.path]).catch(e=>message(e.message,true)),'link');
+      const name=sideButton(file.name,()=>{sideItem=file;togglePreview();});
+      name.className='ex-sub-name';name.innerHTML=fileIcon(file)+'<span>'+esc(file.name)+'</span>';
+      name.title=file.name+' · '+bytes(file.size)+' · Bấm để xem trước';
+      const open=sideButton('Mở bằng ứng dụng mặc định',()=>openNative(file),'right');
+      row.append(link,name,open);group.append(row);
+    }
+    shown=end;
+    if(shown<files.length){
+      const more=sideButton('Xem thêm file',()=>{more.remove();showRows();});group.append(more);
+    }
+    };showRows();box.append(group);
+  }
+  // Read the selected folder and one level below it. One job at a time
+  // keeps network I/O bounded and lets the next selection cancel the active job.
+  async function readSideGroup(s,dir,collectChildren){
+    const seq=++sideGeneration,files=[],signal=s.controller.signal;
+    s.reading=seq;
+    try{
+      const start=await api('list',{path:dir.path,showHidden,clientId:sideClient,generation:seq,purpose:'sub'},signal);
+      if(sideSession!==s){if(start.jobId)api('release',{id:start.jobId}).catch(()=>{});return;}
+      if(start.stale)throw Error('Yêu cầu đã hết hạn');
+      const result=await job(start.jobId,items=>{
+        for(const n of items){
+          if(!n.isDir)files.push(n);
+          else if(collectChildren&&!n.reparse)s.children.push(n);
+        }
+      },()=>sideSession===s,false,false,signal);
+      if(sideSession!==s)return;
+      if(result.cancelled)throw Error('Đã dừng đọc');
+      storeCount({path:dir.path,count:files.length});
+      s.total+=files.length;
+      addGroup(s.list,dir,files,files.length);
+    }catch(e){
+      if(sideSession!==s)return;
+      if(collectChildren)s.children.length=0;
+      storeCount({path:dir.path,error:true});s.errors++;
+      addGroup(s.list,dir,[],0,e.message);
+    }finally{s.reading=0;}
+  }
+  async function readChildren(s){
+    if(sideSession!==s)return;
+    s.done=false;s.more.hidden=true;
+    const end=Math.min(s.index+24,s.children.length);
+    while(s.index<end){
+      const child=s.children[s.index];
+      s.status.textContent=s.dir.name+' · '+s.total+' file · Đang đọc '+child.name+'…';
+      await readSideGroup(s,child,false);
+      if(sideSession!==s)return;
+      s.index++;
+    }
+    s.done=true;s.more.hidden=s.index===s.children.length;
+    const progress=s.children.length?' · '+s.index+'/'+s.children.length+' thư mục con':'';
+    const count=s.total||s.errors||!s.more.hidden?s.total.toLocaleString('vi-VN')+' file':'Không có file';
+    s.status.textContent=s.dir.name+' · '+count+progress+(s.errors?' · '+s.errors+' thư mục chưa đọc được':'');
+  }
+  async function readSelectedFolder(s){
+    if(sideSession!==s)return;
+    await readSideGroup(s,s.dir,true);
+    if(sideSession!==s)return;
+    updateCounts();
+    s.children.sort((a,b)=>collator.compare(a.name,b.name));
+    await readChildren(s);
+  }
+  function renderSide(){
+    const t=tab(),dir=selected.size===1?itemAt([...selected][0]):null;
+    if(preview&&sideSession?.done&&sideSession.dir===dir)return;
+    if(!sideVisible||preview||!pane.classList.contains('active')){stopSide();return;}
+    if(sideSession&&sideSession.tab===t&&sideSession.dir===dir)return;
+    stopSide();
+    const title=document.createElement('div');title.className='ex-preview-title';
+    title.append(document.createTextNode('File trong thư mục con'),sideButton('Ẩn danh sách file trong sub',()=>sideToggle.click(),'close'));
+    const status=document.createElement('div'),list=document.createElement('div');
+    status.className='ex-sub-status';list.className='ex-sub-list';side.replaceChildren(title,status,list);
+    if(!dir?.isDir){status.textContent='Chọn một thư mục ở giữa để xem file trong đó và các thư mục con liền kề.';return;}
+    if(dir.reparse){status.textContent='Không tự đọc thư mục liên kết.';return;}
+    status.textContent='Đang đọc '+dir.name+'…';
+    const s=sideSession={tab:t,dir,status,list,controller:new AbortController(),children:[],index:0,total:0,errors:0};
+    s.more=sideButton('Xem thêm thư mục con',()=>readChildren(s));s.more.hidden=true;side.append(s.more);
+    s.timer=setTimeout(()=>readSelectedFolder(s),150);
+  }
   function cancelCounts(){clearTimeout(countTimer);countAbort?.abort();countAbort=null;const old=countGeneration++;if(countBusy)api('cancel',{clientId:clientId+'-counts',generation:old,counts:true}).catch(()=>{});countBusy=false;lastCountSignature='';}
   function cancelTree(){const controller=treeAbort;treeAbort=null;const old=treeGeneration++;if(controller){controller.abort();api('cancel',{clientId:treeClient,generation:old}).catch(()=>{});}}
-  function countLabel(n){if(!n.isDir||n.reparse||!countsEnabled)return '';const value=folderCounts.get(key(n.path));return !value||Date.now()-value.at>45000?'…':value.error?'—':value.count.toLocaleString('vi-VN')+' file';}
+  function countLabel(n){if(!n.isDir||n.reparse||!countsEnabled)return '';const value=folderCounts.get(key(n.path));return !value||Date.now()-value.at>45000?'':value.error?'—':value.count.toLocaleString('vi-VN')+' file';}
   function updateCounts(){for(const cell of $$('[data-ex-count]')){const n=itemAt(cell.dataset.exCount);if(n){cell.textContent=countLabel(n);const cached=folderCounts.get(key(n.path));cell.title=cached?.error?'Chưa đếm được. Bấm Tải lại để thử lại.':'Số file trực tiếp; không gồm các thư mục sâu hơn.';}}}
   function scheduleCounts(){clearTimeout(countTimer);if(pane.classList.contains('active')&&countsEnabled&&tab()?.loaded&&!busy)countTimer=setTimeout(runVisibleCounts,160);}
   async function runVisibleCounts(){
     if(!pane.classList.contains('active')||!countsEnabled||busy)return;
-    const byPath=tab()?.itemMap||new Map();
-    const paths=$$('[data-ex-path]').map(row=>byPath.get(row.dataset.exPath)).filter(n=>n?.isDir&&!n.reparse).map(n=>n.path).filter(path=>{const value=folderCounts.get(key(path));return !value||Date.now()-value.at>45000;}).slice(0,64);
+    // Only count the selected directory when the file panel isn't already listing it.
+    const dir=selected.size===1?itemAt([...selected][0]):null;
+    if(!dir?.isDir||dir.reparse||sideSession?.dir===dir)return;
+    const paths=[dir.path].filter(path=>{const value=folderCounts.get(key(path));return !value||Date.now()-value.at>45000;});
     const signature=paths.join('|');if(!paths.length||signature===lastCountSignature)return;
     cancelCounts();lastCountSignature=signature;const seq=++countGeneration,controller=new AbortController();countAbort=controller;countBusy=true;
     try{const started=await api('counts',{paths,showHidden,refresh:forceCounts,clientId:clientId+'-counts',generation:seq},controller.signal);forceCounts=false;if(started.stale)return;if(seq!==countGeneration){api('release',{id:started.jobId,counts:true}).catch(()=>{});return;}
@@ -92,11 +212,11 @@
   function makeTab(path=''){return {id:++tabSerial,path,items:[],itemMap:new Map(),treePreview:[],fileCount:0,folderCount:0,history:[],historyIndex:-1,loaded:false,parent:'',used:Date.now()};}
   function drawTabs(){const box=$('exTabs');box.replaceChildren();tabs.forEach((t,index)=>{const wrap=document.createElement('div');wrap.className='ex-tab'+(index===active?' active':'');const b=document.createElement('button');b.type='button';b.innerHTML=fileIcon({isDir:true})+'<span>'+esc(t.path?leaf(t.path):'Thư mục mới')+'</span>';b.title=t.path;b.setAttribute('aria-pressed',String(index===active));b.onclick=()=>switchTab(index);wrap.append(b);if(tabs.length>1){const close=document.createElement('button');close.innerHTML=glyph('close');close.type='button';close.setAttribute('aria-label','Đóng tab '+leaf(t.path));close.onclick=()=>{if(index===active)cancelRead(false);tabs.splice(index,1);if(active>=tabs.length)active=tabs.length-1;else if(index<active)active--;activateTab();};wrap.append(close);}box.append(wrap);});const add=document.createElement('button');add.type='button';add.className='btn sm ex-icon-only';add.innerHTML=glyph('add');add.setAttribute('aria-label','Tab thư mục mới');add.title='Tab thư mục mới · Ctrl+T';add.onclick=()=>{if(tabs.length>=12){message('Đang mở tối đa 12 tab.');return;}cancelRead(false);tabs.push(makeTab(tab()?.path||home));active=tabs.length-1;activateTab();};box.append(add);}
   function switchTab(index){if(index===active)return;cancelRead(false);active=index;activateTab();}
-  function activateTab(){cancelTree();cancelCounts();selected.clear();query='';$('exSearch').value='';dirty=true;clearPreview();$('exFiles').scrollTop=0;tab().used=Date.now();trimTabs();setTreePath(tab().path);drawTabs();if(tab().loaded){drawLocation();renderRows();drawTree();renderPreview();controls();save();}else load(tab().path||home);}
+  function activateTab(){stopSide();sideItem=null;cancelTree();cancelCounts();selected.clear();query='';$('exSearch').value='';dirty=true;clearPreview();$('exFiles').scrollTop=0;tab().used=Date.now();trimTabs();setTreePath(tab().path);drawTabs();if(tab().loaded){drawLocation();renderRows();drawTree();renderPreview();controls();save();}else load(tab().path||home);}
   function drawLocation(){const t=tab();if(!t)return;$('exAddress').value=t.path;$('exFolderHeading').textContent=leaf(t.path);const box=$('exCrumbs');box.replaceChildren();pathParts(t.path).forEach((path,i)=>{if(i)box.append(document.createTextNode(' › '));const b=document.createElement('button');b.type='button';b.textContent=i?leaf(path):path;b.onclick=()=>load(path);box.append(b);});}
   async function load(path,record=true,fresh=false){
     path=String(path||'').trim().replace(/^"|"$/g,'').replace(/\//g,'\\');if(!path)return;
-    cancelTree();cancelCounts();cancelRead(false);const seq=++generation,t=tab(),began=performance.now();let firstPaint=null;
+    stopSide();sideItem=null;cancelTree();cancelCounts();cancelRead(false);const seq=++generation,t=tab(),began=performance.now();let firstPaint=null;
     const cached=fresh?null:listCache.get((showHidden?'1:':'0:')+key(path)),hit=cached&&Date.now()-cached.at<8000;
     t.path=path;t.items=[];t.itemMap.clear();t.treePreview=[];t.fileCount=t.folderCount=0;t.loaded=false;t.used=Date.now();selected.clear();query='';$('exSearch').value='';dirty=true;busy=!hit;
     if(hit)appendItems(t,cached.items);
@@ -118,14 +238,14 @@
       if(seq!==generation||result.cancelled)return;
       t.loaded=true;t.path=result.path||path;t.parent=result.parent||parent(t.path);dirty=true;busy=false;
       storeTree(t.path,t.treePreview,t.folderCount);if(!hit)storeListing(t);trimTabs();
-      drawLocation();renderRows();drawTree();controls();save();
+      drawLocation();renderRows();drawTree();controls();renderSide();save();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       if(seq!==generation)return;
       const complete=performance.now()-began;
       const m={path:t.path,count:t.items.length,engineMs:result.elapsedMs,firstPaintMs:firstPaint>0?firstPaint:complete,completeMs:complete};metrics.push(m);if(metrics.length>50)metrics.shift();
       $('exTiming').textContent='Ctrl/Shift chọn nhiều · Kéo mép cột để đổi độ rộng';
       pane.dispatchEvent(new CustomEvent('tentamus-explorer-rendered',{detail:m}));
-    }catch(e){if(seq===generation&&e.name!=='AbortError'){busy=false;controls();message(e.message,true);$('exTiming').textContent='Chưa đọc được thư mục';}}
+    }catch(e){if(seq===generation&&e.name!=='AbortError'){busy=false;controls();renderSide();message(e.message,true);$('exTiming').textContent='Chưa đọc được thư mục';}}
     finally{if(seq===generation)readAbort=null;}
   }
   function renderRows(){
@@ -149,19 +269,21 @@
     $$('[data-ex-path]').forEach(row=>{const on=selected.has(row.dataset.exPath);row.classList.toggle('ex-selected',on);row.classList.toggle('ex-cut',cutPaths.has(row.dataset.exPath));row.setAttribute('aria-selected',String(on));});
   }
   function choose(path,e={}){
-    lead=path;
+    cancelCounts();sideItem=null;lead=path;
     const rows=sorted(),index=rows.findIndex(n=>n.path===path),from=rows.findIndex(n=>n.path===anchor);
     if(e.shiftKey&&from>=0){if(!e.ctrlKey&&!e.metaKey)selected.clear();rows.slice(Math.min(index,from),Math.max(index,from)+1).forEach(n=>selected.add(n.path));}
     else if(e.ctrlKey||e.metaKey){selected.has(path)?selected.delete(path):selected.add(path);anchor=path;}
     else{selected=new Set([path]);anchor=path;}
-    selectionState();controls();renderPreview();
+    if(sideVisible&&selected.size===1&&itemAt(path)?.isDir)preview=false;
+    selectionState();controls();renderPreview();scheduleCounts();
   }
   function controls(){
     const t=tab();if(!t)return;
     $('exBack').disabled=t.historyIndex<=0;$('exForward').disabled=t.historyIndex>=t.history.length-1;$('exUp').disabled=!parent(t.path);
     $('exCancel').hidden=!busy;labelButton($('exPreviewToggle'),'preview','Xem trước');$('exPreviewToggle').setAttribute('aria-pressed',String(preview));$('exPreviewToggle').title=preview?'Ẩn khung xem trước':'Hiện khung xem trước';
     $('exHidden').setAttribute('aria-pressed',String(showHidden));$('exCountsToggle').setAttribute('aria-pressed',String(countsEnabled));
-    pane.classList.toggle('ex-preview-off',!preview);$('exPreview').hidden=!preview;$('exPreviewDivider').hidden=!preview;$('exDetails').setAttribute('aria-pressed',String(view==='details'));$('exIcons').setAttribute('aria-pressed',String(view==='icons'));
+    side.hidden=preview||!sideVisible;sideToggle.setAttribute('aria-pressed',String(!side.hidden));
+    pane.classList.toggle('ex-preview-off',!preview&&!sideVisible);$('exPreview').hidden=!preview;$('exPreviewDivider').hidden=!preview&&!sideVisible;$('exDetails').setAttribute('aria-pressed',String(view==='details'));$('exIcons').setAttribute('aria-pressed',String(view==='icons'));
     for(const b of $$('[data-ex-action]')){const action=b.dataset.exAction;b.disabled=operationBusy||(busy&&['new','paste','rename','trash','undo'].includes(action))||(['cut','copy','trash','link'].includes(action)&&!selected.size)||(action==='rename'&&selected.size!==1)||(action==='undo'&&!undoable);}
     let total=0;for(const path of selected)total+=t.itemMap.get(path)?.size||0;
     $('exSelection').textContent=`${t.fileCount.toLocaleString('vi-VN')} file · ${t.folderCount.toLocaleString('vi-VN')} thư mục`+(query?` · ${sorted().length} phù hợp`:'')+(selected.size?` · Chọn ${selected.size}${total?' · '+bytes(total):''}`:'');
@@ -198,7 +320,8 @@
   }
   function clearPreview(){++previewGeneration;++paintGeneration;previewSignature='';clearTimeout(previewTimer);previewController?.abort();previewController=null;for(const frame of $('exPreview').querySelectorAll('iframe')){frame.removeAttribute('src');frame.remove();}for(const image of $('exPreview').querySelectorAll('img'))if(image.src?.startsWith('blob:'))image.removeAttribute('src');if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl='';}}
   function renderPreview(){
-    const item=selected.size===1?itemAt([...selected][0]):null;
+    renderSide();
+    const item=sideItem||(selected.size===1?itemAt([...selected][0]):null);
     const signature=JSON.stringify([preview,item?.path,item?.size,item?.modifiedMs,selected.size]);if(signature===previewSignature)return;
     clearPreview();previewSignature=signature;const box=$('exPreview');box.replaceChildren();if(!preview)return;
     const title=document.createElement('div');title.className='ex-preview-title';title.append(document.createTextNode('Xem trước'));const close=document.createElement('button');close.className='btn sm ex-icon-only';close.innerHTML=glyph('close');close.setAttribute('aria-label','Ẩn xem trước');close.onclick=()=>togglePreview();title.append(close);box.append(title);
@@ -223,7 +346,12 @@
       }catch(e){if(seq===previewGeneration&&e.name!=='AbortError')surface.textContent=e.message;}
     },180);
   }
-  function togglePreview(){preview=!preview;renderPreview();controls();applyPreviewWidth();dirty=true;renderRows();save(true);}
+  sideToggle.onclick=()=>{
+    sideVisible=preview||!sideVisible;preview=false;sideItem=null;
+    try{localStorage.setItem('explorer.subFiles.hidden',sideVisible?'0':'1');}catch(_){}
+    renderPreview();controls();applyPreviewWidth();renderSignature='';renderRows();save(true);
+  };
+  function togglePreview(){preview=!preview;if(!preview)sideItem=null;renderPreview();controls();applyPreviewWidth();dirty=true;renderRows();save(true);}
   async function openNative(item){try{const response=await fetch(BRIDGE_URL+'/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:item.path})});const d=await response.json();if(!d.ok)throw Error(d.error);message('Đã mở '+item.name+'.');}catch(e){message(e.message,true);}}
   async function sendToRecords(item){
     try{await window.TentamusWorkspace?.ready;const nav=document.querySelector('.tab-btn[data-tab="search"]');if(nav.hidden){message('Bật Hồ sơ & Kết quả trong Cấu hình → Chức năng hiển thị.',true);return;}nav.click();
@@ -251,18 +379,19 @@
     else if(name==='link')await copyLink([...selected]);
   }catch(e){message(e.message,true);}}
   $('exAddressForm').onsubmit=e=>{e.preventDefault();load($('exAddress').value);};
-  $('exSearch').oninput=e=>{cancelCounts();query=e.target.value;selected.clear();dirty=true;$('exFiles').scrollTop=0;renderRows();renderPreview();};
+  $('exSearch').oninput=e=>{sideItem=null;cancelCounts();query=e.target.value;selected.clear();dirty=true;$('exFiles').scrollTop=0;renderRows();renderPreview();};
   $('exBack').onclick=()=>{const t=tab();if(t.historyIndex>0)load(t.history[--t.historyIndex],false);};
   $('exForward').onclick=()=>{const t=tab();if(t.historyIndex<t.history.length-1)load(t.history[++t.historyIndex],false);};
   $('exUp').onclick=()=>{const p=parent(tab().path);if(p)load(p);};$('exRefresh').onclick=()=>{treeCache.delete(key(tab().path));treeVersion++;folderCounts.clear();forceCounts=true;load(tab().path,false,true);};$('exCancel').onclick=()=>{cancelTree();cancelCounts();cancelRead();};
   $('exPreviewToggle').onclick=togglePreview;$('exTreeToggle').onclick=()=>pane.classList.toggle('ex-tree-open');
   $('exHidden').onclick=()=>{showHidden=!showHidden;treeCache.clear();treeVersion++;listCache.clear();folderCounts.clear();load(tab().path,false,true);};
+  $('exCountsToggle').title='Hiện số file của các thư mục đã chọn';
   $('exCountsToggle').onclick=()=>{countsEnabled=!countsEnabled;cancelCounts();controls();updateCounts();if(countsEnabled)scheduleCounts();save();};
   $('exDetails').onclick=()=>{view='details';$('exFiles').scrollTop=0;renderRows();save();};$('exIcons').onclick=()=>{view='icons';$('exFiles').scrollTop=0;renderRows();save();};
   $('exPick').onclick=async()=>{try{const r=await fetch(BRIDGE_URL+'/api/browse-folder');const d=await r.json();if(d.path)load(d.path);}catch(e){message(e.message,true);}};
   $('exFiles').addEventListener('scroll',()=>scheduleRows(),{passive:true});
   $('exPreviewDivider').addEventListener('pointerdown',e=>{
-    if(e.button!==0||!preview||resizing)return;e.preventDefault();e.stopPropagation();
+    if(e.button!==0||(!preview&&!sideVisible)||resizing)return;e.preventDefault();e.stopPropagation();
     const handle=e.currentTarget,startX=e.clientX,initial=applyPreviewWidth(),bounds=previewBounds();resizing=true;handle.setPointerCapture(e.pointerId);
     const previousCursor=document.documentElement.style.cursor,previousSelection=document.documentElement.style.userSelect;document.documentElement.style.cursor='col-resize';document.documentElement.style.userSelect='none';
     const move=event=>{if(event.pointerId!==e.pointerId)return;previewWidth=Math.round(Math.max(bounds.min,Math.min(bounds.max,initial+startX-event.clientX)));applyPreviewWidth();};
@@ -304,16 +433,16 @@
     if(e.altKey&&['ArrowLeft','ArrowRight','ArrowUp'].includes(e.key)){e.preventDefault();$({ArrowLeft:'exBack',ArrowRight:'exForward',ArrowUp:'exUp'}[e.key]).click();return;}
     if(e.key==='F5'){e.preventDefault();$('exRefresh').click();return;}if(e.key==='F2'){e.preventDefault();if(!operationBusy)action('rename');return;}
     if(e.key==='Delete'){e.preventDefault();if(!operationBusy)action('trash');return;}
-    if((e.ctrlKey||e.metaKey)&&['a','c','x','v','z','t','l'].includes(e.key.toLowerCase())){e.preventDefault();const k=e.key.toLowerCase();if(k==='a'){selected=new Set(sorted().map(n=>n.path));selectionState();renderPreview();controls();}else if(k==='t')$('exTabs').lastChild.click();else if(k==='l'){$('exAddress').focus();$('exAddress').select();}else if(!operationBusy)action({c:'copy',x:'cut',v:'paste',z:'undo'}[k]);return;}
+    if((e.ctrlKey||e.metaKey)&&['a','c','x','v','z','t','l'].includes(e.key.toLowerCase())){e.preventDefault();const k=e.key.toLowerCase();if(k==='a'){sideItem=null;selected=new Set(sorted().map(n=>n.path));selectionState();renderPreview();controls();}else if(k==='t')$('exTabs').lastChild.click();else if(k==='l'){$('exAddress').focus();$('exAddress').select();}else if(!operationBusy)action({c:'copy',x:'cut',v:'paste',z:'undo'}[k]);return;}
     const rows=sorted();if(['ArrowDown','ArrowUp'].includes(e.key)&&rows.length){e.preventDefault();const current=Math.max(0,rows.findIndex(n=>n.path===(lead||anchor))),index=Math.min(rows.length-1,Math.max(0,current+(e.key==='ArrowDown'?1:-1)));choose(rows[index].path,e);$('exFiles').scrollTop=Math.max(0,index*(view==='details'?44:150)-$('exFiles').clientHeight/2);}
     if(e.key==='Enter'&&e.target.closest('#exFiles')&&selected.size===1){e.preventDefault();const item=itemAt([...selected][0]);if(item?.isDir)load(item.path);else if(item)openNative(item);}
   });
-  async function init(){const data=await api('roots');roots=data.roots||[];home=data.home;const prefs=data.preferences||{};preview=prefs.preview!==false;previewWidth=Math.max(220,Math.min(1000,Number(prefs.previewWidth)||310));view=prefs.view==='icons'?'icons':'details';showHidden=!!prefs.showHidden;countsEnabled=prefs.counts!==false;for(const c of columnSpecs){const width=Number(prefs.columnWidths?.[c[0]]);if(width>=c[3]&&width<=1800)columnWidths[c[0]]=width;}tabs=[makeTab(prefs.path||home)];active=0;initialized=true;$('exLocalBadge').hidden=location.port!=='47893';drawTabs();drawTree();applyPreviewWidth();await load(tab().path);}
+  async function init(){const data=await api('roots');roots=data.roots||[];home=data.home;const prefs=data.preferences||{};preview=false;try{sideVisible=localStorage.getItem('explorer.subFiles.hidden')!=='1';}catch(_){}previewWidth=Math.max(220,Math.min(1000,Number(prefs.previewWidth)||310));view=prefs.view==='icons'?'icons':'details';showHidden=!!prefs.showHidden;countsEnabled=prefs.counts!==false;for(const c of columnSpecs){const width=Number(prefs.columnWidths?.[c[0]]);if(width>=c[3]&&width<=1800)columnWidths[c[0]]=width;}tabs=[makeTab(prefs.path||home)];active=0;initialized=true;$('exLocalBadge').hidden=location.port!=='47893';drawTabs();drawTree();applyPreviewWidth();await load(tab().path);}
   for(const b of $$('[data-ex-glyph]'))labelButton(b,b.dataset.exGlyph,b.textContent.trim());
   window.__explorerOnOpen=()=>{if(!initialized){if(!initializing)initializing=init().catch(e=>{initializing=null;message(e.message,true);});}else{renderRows();controls();}};
   let wasActive=pane.classList.contains('active');
-  new MutationObserver(()=>{const activeNow=pane.classList.contains('active');if(activeNow===wasActive)return;wasActive=activeNow;if(!activeNow){cancelTree();cancelCounts();cancelRead(false);clearPreview();$('exMenu').hidden=true;}else if(initialized)renderPreview();}).observe(pane,{attributes:true,attributeFilter:['class']});
-  window.addEventListener('pagehide',()=>{if(initialized)save(true);cancelTree();cancelCounts();cancelRead(false);clearPreview();});
+  new MutationObserver(()=>{const activeNow=pane.classList.contains('active');if(activeNow===wasActive)return;wasActive=activeNow;if(!activeNow){stopSide();cancelTree();cancelCounts();cancelRead(false);clearPreview();$('exMenu').hidden=true;}else if(initialized)renderPreview();}).observe(pane,{attributes:true,attributeFilter:['class']});
+  window.addEventListener('pagehide',()=>{if(initialized)save(true);stopSide();cancelTree();cancelCounts();cancelRead(false);clearPreview();});
   new ResizeObserver(()=>{if(pane.classList.contains('active'))scheduleRows();}).observe($('exFiles'));
   new ResizeObserver(()=>{if(pane.classList.contains('active'))applyPreviewWidth();}).observe(pane.querySelector('.ex-workspace'));
   window.TentamusExplorer={open:async path=>{document.querySelector('.tab-btn[data-tab="explorer"]').click();await initializing;if(path)await load(path);},metrics,cancel:()=>cancelRead()};

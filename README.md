@@ -8,7 +8,7 @@ Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` �
 3. Nạp Extension từ thư mục con `Tentamus_Lab_Assistant_Extension` trong nơi đã chọn một lần trên Chrome/Edge theo hướng dẫn trong ứng dụng.
 4. Mở **`Tentamus Lab Assistant.exe` trên Desktop** hoặc nhấp đúp **logo Tentamus** dưới khay để mở cửa sổ EXE WebView. Vào **Cấu hình & Cập nhật** để sửa Folder mẫu & Gemini API Key.
 
-## Explorer (v4.20.21)
+## Explorer (v4.20.22)
 
 Explorer nằm trong thanh chức năng của bản chính, cổng 47892. Để thử riêng trên
 máy phát triển, build bằng `cargo build --release --bin tentamus-lab-assistant --features local-preview`.
@@ -17,14 +17,16 @@ Trong bản thử, `assets/explorer.js` và `assets/explorer.css` cạnh EXE có
 riêng để thử giao diện; bản release bình thường luôn dùng tài nguyên nhúng.
 
 Explorer dùng RustyFiles để đọc một cấp thư mục, icon loại file từ Windows,
-chọn nhiều bằng Ctrl/Shift và kéo mép tiêu đề để đổi độ rộng cột. Số file trong
-sub được đếm ở nền, không đệ quy. F5 bỏ qua cache danh sách ngắn hạn và đếm mới.
+chọn nhiều bằng Ctrl/Shift và kéo mép tiêu đề để đổi độ rộng cột. Chọn một thư mục ở khung giữa
+để xem file trực tiếp và file trong các thư mục con liền kề ở khung bên phải.
+Mỗi lượt đọc tối đa 24 thư mục con, bấm **Xem thêm thư mục con** để đọc tiếp.
+Cột số file chỉ tính file trực tiếp của thư mục đã chọn. F5 tải lại danh sách.
 Cây chỉ tự mở nhánh hiện tại; cache, lịch sử và dữ liệu tab không dùng đều có
 giới hạn. Chuyển thư mục huỷ HTTP/I/O cũ; đọc danh sách, cây và bộ đếm dùng các
 nhóm worker riêng có giới hạn. Xem trước không tải lại cùng một tài liệu khi
 đổi bố cục và giải phóng iframe/blob khi đóng hoặc chuyển thư mục.
 Các ổ giữ nguyên thứ tự theo ký tự ổ đĩa. Kéo thanh ngăn bên trái khung xem
-trước để đổi độ rộng; nhấp đúp để về mặc định. Độ rộng, ẩn/hiện, thư mục đang
+trước để đổi độ rộng; nhấp đúp để về mặc định. Độ rộng, thư mục đang
 mở và độ rộng cột tự lưu theo tài khoản Windows trong
 `%LOCALAPPDATA%\Tentamus Lab Assistant\ui\explorer.json` (bản thử dùng
 `explorer-local.json`), khôi phục khi mở lại. Cấu hình Explorer cũ được chuyển

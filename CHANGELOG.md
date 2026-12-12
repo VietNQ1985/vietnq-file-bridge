@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.22] — 2026-12-12
+
+- Explorer mặc định hiện **File trong sub** ở khung bên phải. Bấm một thư mục ở khung giữa để xem file trong thư mục đó và các thư mục con liền kề, nhóm theo nơi chứa. Không tự quét các thư mục chưa chọn.
+- Đọc lần lượt tối đa 24 thư mục con mỗi lượt. Bấm **Xem thêm thư mục con** để đọc tiếp. Khi đổi lựa chọn, Explorer hủy lượt cũ và bỏ qua kết quả về muộn. Cột số file ở khung giữa tính file trực tiếp của thư mục đã chọn.
+- Bấm tên file để xem trước, dùng nút bên cạnh để copy link hoặc mở bằng ứng dụng mặc định. Khung bên phải kéo được và nhớ độ rộng.
+- Từ v4.20.20 trở lên, vào **Cấu hình & Cập nhật** hoặc tải **Tentamus_Lab_Assistant_v4.20.22_Patch.exe**. Máy mới có thể cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.21] — 2026-12-11
 
 - Tích hợp Explorer vào phần mềm, dùng RustyFiles đọc thư mục và icon loại file của Windows. Có thanh địa chỉ, cây thư mục, nhiều tab, tìm trong thư mục, chế độ chi tiết/biểu tượng và xem trước file.
