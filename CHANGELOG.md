@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.25] — 2026-12-12
+
+- Explorer giữ bốn cột ở khung giữa gồm Link, Tên, Ngày sửa và Kích thước. Đã bỏ cột File trong sub và nút Số file. Tổng số file nằm ở khung bên phải.
+- Bấm một thư mục để xem file trong đó và các thư mục con liền kề. Khung bên phải có dung lượng, ngày tạo và nút **Mở** từng dòng. Bấm tên để xem nhanh. Với shortcut, dung lượng và ngày tạo thuộc về shortcut.
+- Không tự đọc các thư mục chưa chọn. Hủy yêu cầu cũ khi chuyển thư mục, tái dùng danh sách vừa đọc tối đa 8 giây, F5 tải lại. Bấm **Xem thêm thư mục con** để đọc tiếp từng nhóm 24 thư mục.
+- Máy có v4.20.20 trở lên dùng **Cấu hình & Cập nhật** hoặc tải **Tentamus_Lab_Assistant_v4.20.25_Patch.exe**. Máy mới có thể cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.24] — 2026-12-12
 
 - Chọn một thư mục ở giữa để xem file trong đó và các thư mục con liền kề. Panel bên phải hiển thị dung lượng, ngày tạo và nút **Mở** cho từng file. Với shortcut, thông tin thuộc về chính shortcut, không cần truy cập file đích khi tải danh sách.

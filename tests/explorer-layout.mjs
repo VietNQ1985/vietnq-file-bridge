@@ -86,10 +86,12 @@ try{
   assert.equal(side.querySelector('.ex-sub-name').textContent,'record.pdf.lnk');
   assert.equal(a.reads.length,8,'Only the failed child should need another read');
   assert.equal(a.reads.at(-1),'C:\\Lab\\A\\Denied');
-  const count=()=>[...a.document.querySelectorAll('[data-ex-count]')].find(cell=>cell.dataset.exCount.endsWith('\\A')).textContent;
-  assert.equal(count(),'2+ file');
+  assert.deepEqual([...a.byId('exFiles').querySelectorAll('th')].map(h=>h.dataset.exHeading),['link','name','modifiedMs','size']);
+  assert.equal(a.byId('exCountsToggle'),null);
+  assert.equal(a.byId('exFiles').querySelector('[data-ex-count]'),null);
+  assert.match(side.textContent,/2 file/);
   a.byId('exRefresh').click();await waitFor(()=>a.reads.length===9&&a.document.querySelector('[data-ex-open]'));
-  select(a,'A');await waitFor(()=>a.reads.length===12);assert.equal(count(),'2+ file');
+  select(a,'A');await waitFor(()=>a.reads.length===12);assert.match(side.textContent,/2 file/);
   a.close();
   const restored=await boot(userA);assert.equal(restored.width(),'540px');assert.equal(restored.byId('exPreview').hidden,true);assert.equal(restored.byId('exPreviewDivider').hidden,false);assert.equal(restored.byId('exAddress').value,'C:\\Lab');
   select(restored,'root.pdf');assert.equal(restored.byId('exPreview').hidden,false);
@@ -100,5 +102,5 @@ try{
   const c=await boot({...userA});select(c,'A');await c.window.TentamusExplorer.open('D:\\');
   await new Promise(resolve=>setTimeout(resolve,300));assert.equal(c.reads.length,2);
   assert.equal(c.byId('exSubFiles').querySelectorAll('.ex-sub-row').length,0);
-  console.log(JSON.stringify({ok:true,checks:['shortcut-pdf','partial-total','cache-retry-and-refresh','selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
+  console.log(JSON.stringify({ok:true,checks:['shortcut-pdf','four-columns-and-side-total','cache-retry-and-refresh','selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
 }finally{for(const run of runs)run.close();}

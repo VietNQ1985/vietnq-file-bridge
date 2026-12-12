@@ -132,7 +132,6 @@
 #exFiles td{height:44px;padding:5px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom-color:#edf2ef}
 #exFiles .ex-link-cell,#exFiles .ex-date-cell,#exFiles .ex-size-cell{width:auto}
 #exFiles .ex-date-cell{display:table-cell!important;color:#53695b;font-size:12px}
-#exFiles .ex-count-cell{font-size:12px;color:#43604c;font-variant-numeric:tabular-nums}
 #exFiles .ex-size-cell{font-size:12px;padding-right:12px;font-variant-numeric:tabular-nums}
 #exFiles .ex-link-cell{padding:4px;text-align:center}
 #exFiles .ex-link-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:0;background:transparent;border-radius:4px;color:#21689b}
@@ -146,7 +145,6 @@
 #exFiles .ex-tile .ex-file-icon{width:48px;height:48px}
 #exFiles .ex-tile .ex-system-icon{width:48px;height:48px}
 #exFiles .ex-tile .ex-file-name span:last-child{-webkit-line-clamp:2}
-#exFiles .ex-tile-count{display:block;text-align:center;font-size:12px;color:#61796b;margin-top:3px}
 #exFiles .ex-tile.ex-cut{opacity:.5}
 #exFiles tbody tr[data-ex-path].ex-selected,#exFiles tbody tr[data-ex-path].ex-selected:hover{background:#e6f2eb;box-shadow:inset 3px 0 #227147}
 #exFiles tbody tr[data-ex-path]:hover{background:#f0f6f2}

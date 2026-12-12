@@ -57,9 +57,9 @@ const context={window,document,fetch:fetchMock,BRIDGE_URL:'http://127.0.0.1:4789
   setTimeout:later,clearTimeout:stop,requestAnimationFrame:fn=>later(()=>fn(performance.now()),0),cancelAnimationFrame:stop,console};
 const instrumented=source.replace('window.TentamusExplorer={',`window.__navigationTest={
   stats:()=>({treeNodes:document.getElementById('exTree').querySelectorAll('.ex-tree-node').length,treeCache:treeCache.size,expanded:expanded.size,
-    treeEntries:[...treeCache.values()].reduce((n,v)=>n+(Array.isArray(v)?v.length:v.items?.length||0),0),counts:folderCounts.size,tabRows:tabs.reduce((n,t)=>n+t.items.length,0),
+    treeEntries:[...treeCache.values()].reduce((n,v)=>n+(Array.isArray(v)?v.length:v.items?.length||0),0),tabRows:tabs.reduce((n,t)=>n+t.items.length,0),
     listCache:typeof listCache==='undefined'?0:listCache.size,history:Math.max(...tabs.map(t=>t.history.length)),rows:document.getElementById('exFiles').querySelectorAll('[data-ex-path]').length}),
-  preview:()=>renderPreview(),controls:()=>controls(),seedCounts:values=>values.forEach(storeCount),expand:path=>expandTree(path)
+  preview:()=>renderPreview(),controls:()=>controls(),expand:path=>expandTree(path)
 };window.TentamusExplorer={`);
 vm.runInNewContext(instrumented,context,{filename:'explorer.js'});
 const snapshots=[];
@@ -78,8 +78,6 @@ try{
     const old=window.TentamusExplorer.open('C:\\SlowJob');await new Promise(r=>later(r,5));await window.TentamusExplorer.open('C:\\Fast');await old;
     assert(document.getElementById('exAddress').value==='C:\\Fast','Late folder replaced current folder');
     extraChecks.push('rapid-start-and-poll-abort');
-    window.__navigationTest.seedCounts(Array.from({length:3000},(_,i)=>({path:'C:\\Count'+i,count:i})));
-    assert(window.__navigationTest.stats().counts<=512);extraChecks.push('count-cache-bounded');
     for(let i=0;i<20;i++)await window.__navigationTest.expand('C:\\Manual'+i);
     assert(window.__navigationTest.stats().expanded<=12);extraChecks.push('manual-tree-branches-bounded');
     await window.TentamusExplorer.open('C:\\Preview');document.querySelector('[data-ex-open]').click();
