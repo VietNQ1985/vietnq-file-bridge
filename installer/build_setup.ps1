@@ -1,6 +1,18 @@
 param([string]$OutputDirectory=(Join-Path $PSScriptRoot '../dist'),[string]$CompilerDirectory='',[switch]$CompatibilityZip,[switch]$IncludeWebView2,[switch]$StageOnly)
 $ErrorActionPreference='Stop'
 $repository=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+. (Join-Path $repository 'pdf-renamer/check_tesseract.ps1')
+Assert-TesseractPackage (Join-Path $repository 'target/native/PDFRenamer')
+# A version-only release does not change dependency licenses.
+$lock=[IO.File]::ReadAllText((Join-Path $repository 'Cargo.lock')).Replace("`r`n","`n")
+$lock=$lock -creplace '(name = "vietnq-file-bridge"\nversion = )"[^"]+"','$1"APP"'
+$encodedLock=[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($lock))
+try { $fingerprint=(Get-FileHash -InputStream $encodedLock -Algorithm SHA256).Hash }
+finally { $encodedLock.Dispose() }
+$rustNotices=Join-Path $repository 'assets/Rust-licenses.txt'
+if (-not (Select-String -LiteralPath $rustNotices -SimpleMatch "Cargo.lock SHA-256 (application version normalized) $fingerprint" -Quiet)) {
+    throw 'Rust notices missing or stale. Run python installer/collect_notices.py and review changes.'
+}
 $compressedUi=[IO.File]::OpenRead((Join-Path $repository 'assets/viewer_v2.html.gz'))
 try{
     $decoder=New-Object IO.Compression.GZipStream($compressedUi,[IO.Compression.CompressionMode]::Decompress)
@@ -40,6 +52,11 @@ Copy-Item -LiteralPath (Join-Path $repository 'target/release/tentamus-lab-assis
 Copy-Item -LiteralPath (Join-Path $repository 'target/release/tentamus-lab-assistant-updater.exe') -Destination (Join-Path $payload 'Tentamus Lab Assistant Updater.exe')
 Copy-Item -LiteralPath $setupBinary -Destination (Join-Path $payload 'tentamus-lab-assistant-setup.exe')
 Copy-Tree (Join-Path $repository 'extension') (Join-Path $payload 'Tentamus_Lab_Assistant_Extension')
+# Match the exact UTF-8 bytes written by complete_tentamus_extension_update.
+# A different field order, trailing newline or missing rollback flag causes a
+# model-only repair to request the full App archive as well.
+$readyState=[ordered]@{ready=$true;rollback=$false;version=$version} | ConvertTo-Json -Compress
+[IO.File]::WriteAllText((Join-Path $payload 'Tentamus_Lab_Assistant_Extension/update-state.json'),$readyState,[Text.UTF8Encoding]::new($false))
 Copy-Tree (Join-Path $repository 'target/native/PDFRenamer') (Join-Path $payload 'PDFRenamer') @('HUONG_DAN_WEB.txt','README_V13.md')
 Copy-Item -LiteralPath (Join-Path $repository 'pdf-renamer/rules.json') -Destination (Join-Path $payload 'PDFRenamer/rules.json') -Force
 if($IncludeWebView2){
@@ -49,6 +66,7 @@ if($IncludeWebView2){
 # Pure-Rust setup worker executes inside NSIS's temporary extraction folder (zero PowerShell scripts).
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'config.ini.sample') -Destination $payload
 New-Item -ItemType Directory -Force -Path (Join-Path $payload 'NOTICES') | Out-Null
+Copy-Item -LiteralPath $rustNotices -Destination (Join-Path $payload 'NOTICES/Rust-dependencies.txt')
 Copy-Item -LiteralPath (Join-Path $repository 'assets/document-reader-notices.txt') -Destination (Join-Path $payload 'NOTICES/Document-Readers-LICENSES.txt')
 Copy-Item -LiteralPath (Join-Path $repository 'vendor/oxidize-pdf/LICENSE') -Destination (Join-Path $payload 'NOTICES/Oxidize-PDF-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $repository 'src/rustyfiles/LICENSE') -Destination (Join-Path $payload 'NOTICES/RustyFiles-LICENSE.txt')

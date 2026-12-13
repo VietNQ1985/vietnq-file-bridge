@@ -142,6 +142,87 @@ impl Fixture {
     }
 }
 #[test]
+#[ignore = "Requires local legacy fixture, its manifest and a freshly built offline patch"]
+fn local_ocr_upgrade_and_missing_model_repair() {
+    let input = |key| PathBuf::from(std::env::var_os(key).unwrap());
+    let load = |path: &Path| {
+        let raw = fs::read(path).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        Manifest::parse(&raw, "VietNQ1985/vietnq-file-bridge", json["version"].as_str().unwrap())
+            .unwrap()
+    };
+    let previous = load(&input("TENTAMUS_OLD_MANIFEST"));
+    let patch_path = input("TENTAMUS_LOCAL_MANIFEST");
+    let patch = load(&patch_path);
+    let legacy = input("TENTAMUS_OLD_FIXTURE");
+    let f = Fixture::new();
+    // Never use a supplied install folder or receipt as the transaction target.
+    let root = f.dir.join("Thử nâng cấp");
+    let mut names = Vec::new();
+    for file in &previous.files {
+        let e = &file.entry;
+        let data = fs::read(legacy.join(&e.path)).unwrap();
+        assert_eq!(hash(&data), e.sha256);
+        write(&root, &e.path, &data);
+        names.push(&e.path);
+    }
+    let receipt = json!({"version":previous.version, "installDirectory":root,
+                         "files":names, "extensionTargets":[]});
+    write(&root, "installed-files.json", &serde_json::to_vec(&receipt).unwrap());
+    assert!(root.join("PDFRenamer/tesseract-ocr/libjbig-0.dll").exists());
+    let model = "PDFRenamer/tesseract-ocr/tessdata/vie.traineddata";
+    let stage = |folder: &str| {
+        let dst = f.dir.join(folder);
+        let plan = patch.stage_with(&root, &dst, |archive, to| {
+            fs::copy(patch_path.parent().unwrap().join(&archive.name), to)?;
+            Ok(())
+        }).unwrap();
+        println!("{} {}", folder, serde_json::to_string(&plan).unwrap());
+        patch_update::verify_payload(&dst, &patch.version).unwrap();
+        assert_eq!(plan.archives.len(), 1);
+        installer_core::run_restore(&root, &dst).unwrap();
+        assert!(!root.join("PDFRenamer/tesseract-ocr/libjbig-0.dll").exists());
+        assert!(root.join("NOTICES/Rust-dependencies.txt").is_file());
+        assert!(root.join(model).is_file());
+        plan.archives[0].clone()
+    };
+    assert!(stage("upgrade").ends_with("_App_Files.zip"));
+    fs::remove_file(root.join(model)).unwrap();
+    assert!(stage("repair").ends_with("_Runtime_Files.zip"));
+}
+
+#[test]
+fn patch_retires_old_ocr_dlls_by_receipt_and_rollback_can_restore_them() {
+    let f = Fixture::new();
+    let file = f.root.join("installed-files.json");
+    let mut receipt = version_store::jsonfile(&file).unwrap();
+    let dlls = [
+        "PDFRenamer/tesseract-ocr/libjbig-0.dll",
+        "PDFRenamer/tesseract-ocr/libtiff-6.dll",
+        "PDFRenamer/tesseract-ocr/libglib-2.0-0.dll",
+    ];
+    for path in dlls {
+        write(&f.root, path, b"old runtime");
+        receipt["files"].as_array_mut().unwrap().push(json!(path));
+    }
+    fs::write(file, serde_json::to_vec(&receipt).unwrap()).unwrap();
+    let custom = "PDFRenamer/tesseract-ocr/user.dll";
+    write(&f.root, custom, b"keep");
+    let before = version_store::save(&f.root, &f.root).unwrap();
+    installer_core::run_restore(&f.root, &f.stage("clean")).unwrap();
+    for path in dlls {
+        assert!(!f.root.join(path).exists());
+    }
+    assert_eq!(fs::read(f.root.join(custom)).unwrap(), b"keep");
+    let back = f.dir.join("revert");
+    version_store::stage(&f.root, &before.id, &back).unwrap();
+    installer_core::run_restore(&f.root, &back).unwrap();
+    for path in dlls {
+        assert_eq!(fs::read(f.root.join(path)).unwrap(), b"old runtime");
+    }
+}
+
+#[test]
 fn only_downloads_changed_app_archive_and_rollback_includes_models_and_updater() {
     let f = Fixture::new();
     let model = f.root.join("PDFRenamer/local-ocr/model.onnx");

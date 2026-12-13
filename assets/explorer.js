@@ -46,22 +46,26 @@
   const listingKey=path=>(showHidden?'1:':'0:')+key(path);
   function clearListings(){
     listCache.clear();largeListing=null;
+    for(const t of tabs)t.snapshotKey=null;
     if(sampleRead && sampleRead!==activeRead)abortListing(sampleRead);
   }
-  function cachedListing(path,fresh){
+  // An expired or explicitly refreshed snapshot is only an offline fallback.
+  // Keep at most one large snapshot and never advance its timestamp on reuse.
+  function lastComplete(path){
     const k=listingKey(path);
-    if(largeListing && Date.now()-largeListing.at>=120000)largeListing=null;
-    if(fresh){
-      listCache.delete(k);
-      if(largeListing?.key===k)largeListing=null;
-      return null;
-    }
-    if(largeListing?.key===k)return largeListing;
-    const small=listCache.get(k);
-    return small && Date.now()-small.at<8000 ? small : null;
+    return largeListing?.key===k?largeListing:listCache.get(k);
+  }
+  function cachedListing(path,fresh=false){
+    const entry=lastComplete(path);
+    if(!entry)return null;
+    if(fresh)entry.invalid=true;
+    const age=Date.now()-entry.at;
+    return !entry.invalid&&age>=0&&age<(entry===largeListing?120000:8000)?entry:null;
   }
   function storeListing(t){
     const k=listingKey(t.path);
+    listCache.delete(k);
+    if(largeListing?.key===k)largeListing=null;
     if(t.items.length>LIMITS.listEntries){
       if(t.items.length<=120000)largeListing={key:k,items:t.items,path:t.path,parent:t.parent,at:Date.now(),
         itemMap:t.itemMap,treePreview:t.treePreview,fileCount:t.fileCount,folderCount:t.folderCount};
@@ -70,7 +74,7 @@
     touch(listCache,k,{items:t.items.slice(),path:t.path,parent:t.parent,at:Date.now()},LIMITS.listFolders);
     while([...listCache.values()].reduce((sum,v)=>sum+v.items.length,0)>LIMITS.listEntries)listCache.delete(listCache.keys().next().value);
   }
-  function trimTabs(){let total=0;for(const t of [...tabs].filter(t=>t!==tab()).sort((a,b)=>(b.used||0)-(a.used||0))){total+=t.items.length;if(total>LIMITS.inactiveEntries){t.items=[];t.itemMap=new Map();t.treePreview=[];t.loaded=false;t.fileCount=t.folderCount=0;}}}
+  function trimTabs(){let total=0;for(const t of [...tabs].filter(t=>t!==tab()).sort((a,b)=>(b.used||0)-(a.used||0))){total+=t.items.length;if(total>LIMITS.inactiveEntries){t.items=[];t.itemMap=new Map();t.treePreview=[];t.loaded=false;t.snapshotKey=null;t.fileCount=t.folderCount=0;}}}
   function appendItems(t,items){for(const n of items){t.items.push(n);t.itemMap.set(n.path,n);if(n.isDir){t.folderCount++;if(t.treePreview.length<LIMITS.treeChildren)t.treePreview.push(n);}else t.fileCount++;}}
   const tab=()=>tabs[active];
   function message(text,error=false){$('exMessage').textContent=text;$('exMessage').hidden=!text;$('exMessage').classList.toggle('ex-error',error);}
@@ -308,7 +312,8 @@
     // Its own client and buffers prevent late batches from changing a child.
     const read=activeRead;
     activeRead=null;
-    if(read)read.onBatch=null;
+    const onStop=read?.onStop;
+    if(read){read.onBatch=null;read.onStop=null;}
     if(read && read!==sampleRead)abortListing(read);
     if(sampleRead){
       const root=key(sampleRead.path),next=key(nextPath);
@@ -316,6 +321,7 @@
     }
     if(!busy)return;
     busy=false;dirty=true;
+    if(show&&onStop){onStop('Đã dừng đọc thư mục.');return;}
     if(show){
       renderRows();controls();$('exTiming').textContent='Đã dừng · F5 để đọc lại';
       message('Đã dừng đọc thư mục.');
@@ -379,12 +385,14 @@
     }
     if(dirty){
       const needle=normalize(query);
+      const ascii=/^[\x00-\x7f]*$/;
+      const matches=n=>ascii.test(n.name)?n.name.toLowerCase().includes(needle):normalizedName(n).includes(needle);
       const snapshot=largeListing?.items===items?largeListing:null;
       const order=sortKey+':'+sortDir;
       if(snapshot?.order===order){
-        cacheRows=needle?snapshot.sorted.filter(n=>normalizedName(n).includes(needle)):snapshot.sorted;
+        cacheRows=needle?snapshot.sorted.filter(matches):snapshot.sorted;
       }else{
-        cacheRows=needle?items.filter(n=>normalizedName(n).includes(needle)):items.slice();
+        cacheRows=needle?items.filter(matches):items.slice();
         cacheRows.sort((a,b)=>a.isDir!==b.isDir?(a.isDir?-1:1):sortDir*(sortKey==='size'?a.size-b.size:sortKey==='modifiedMs'?a.modifiedMs-b.modifiedMs:collator.compare(a.name,b.name)));
         if(snapshot&&!needle){snapshot.order=order;snapshot.sorted=cacheRows;}
       }
@@ -396,18 +404,42 @@
   function makeTab(path=''){return {id:++tabSerial,path,items:[],itemMap:new Map(),treePreview:[],fileCount:0,folderCount:0,history:[],historyIndex:-1,loaded:false,parent:'',used:Date.now()};}
   function drawTabs(){const box=$('exTabs');box.replaceChildren();tabs.forEach((t,index)=>{const wrap=document.createElement('div');wrap.className='ex-tab'+(index===active?' active':'');const b=document.createElement('button');b.type='button';b.innerHTML=fileIcon({isDir:true})+'<span>'+esc(t.path?leaf(t.path):'Thư mục mới')+'</span>';b.title=t.path;b.setAttribute('aria-pressed',String(index===active));b.onclick=()=>switchTab(index);wrap.append(b);if(tabs.length>1){const close=document.createElement('button');close.innerHTML=glyph('close');close.type='button';close.setAttribute('aria-label','Đóng tab '+leaf(t.path));close.onclick=()=>{if(index===active)cancelRead(false);tabs.splice(index,1);if(active>=tabs.length)active=tabs.length-1;else if(index<active)active--;activateTab();};wrap.append(close);}box.append(wrap);});const add=document.createElement('button');add.type='button';add.className='btn sm ex-icon-only';add.innerHTML=glyph('add');add.setAttribute('aria-label','Tab thư mục mới');add.title='Tab thư mục mới · Ctrl+T';add.onclick=()=>{if(tabs.length>=12){message('Đang mở tối đa 12 tab.');return;}cancelRead(false);tabs.push(makeTab(tab()?.path||home));active=tabs.length-1;activateTab();};box.append(add);}
   function switchTab(index){if(index===active)return;cancelRead(false);active=index;activateTab();}
-  function activateTab(){stopSide();sideItem=null;preview=false;cancelTree();selected.clear();query='';$('exSearch').value='';dirty=true;clearPreview();$('exFiles').scrollTop=0;tab().used=Date.now();trimTabs();setTreePath(tab().path);drawTabs();if(tab().loaded){drawLocation();renderRows();drawTree();renderPreview();controls();save();}else load(tab().path||home);}
+  function activateTab(){
+    // Reuse the same TTL, hidden-mode and invalidation rules as navigation.
+    load(tab().path||home,tab().historyIndex<0);
+  }
   function drawLocation(){const t=tab();if(!t)return;$('exAddress').value=t.path;$('exFolderHeading').textContent=leaf(t.path);const box=$('exCrumbs');box.replaceChildren();pathParts(t.path).forEach((path,i)=>{if(i)box.append(document.createTextNode(' › '));const b=document.createElement('button');b.type='button';b.textContent=i?leaf(path):path;b.onclick=()=>load(path);box.append(b);});}
   async function load(path,record=true,fresh=false){
     path=String(path||'').trim().replace(/^"|"$/g,'').replace(/\//g,'\\');if(!path)return;
     stopSide();sideItem=null;preview=false;cancelTree();cancelRead(false,path,fresh);const seq=++generation,t=tab(),began=performance.now();let firstPaint=null;
+    let previous=lastComplete(path);
+    // A retained tab may outlive the bounded folder cache. Reuse only its
+    // complete snapshot from this mode, never a cancelled or partial scan.
+    let retained=!previous&&(t.loaded||t.readError)&&listingKey(path)===t.snapshotKey&&key(t.path)===key(path)
+      ?{items:t.items,itemMap:t.itemMap,treePreview:t.treePreview,fileCount:t.fileCount,folderCount:t.folderCount}:null;
     const cached=cachedListing(path,fresh),hit=!!cached;
+    t.readError=false;t.snapshotKey=null;
+    function failRead(reason){
+      clearLookup();stopSide();clearPreview();sideItem=null;preview=false;
+      selected.clear();busy=false;dirty=true;t.loaded=false;t.readError=true;
+      const fallback=previous&&previous===lastComplete(path)?previous:retained;
+      t.items=[];t.itemMap=new Map();t.treePreview=[];t.fileCount=t.folderCount=0;
+      // Keep the identity, never a fresh timestamp, across repeated offline retries.
+      t.snapshotKey=fallback?listingKey(path):null;
+      if(fallback?.itemMap)useListing(t,fallback);
+      else if(fallback)appendItems(t,fallback.items);
+      renderRows();controls();renderSide();
+      const note=fallback?'Đang xem dữ liệu cũ, chỉ đọc':'Chưa đọc được thư mục';
+      $('exTiming').textContent=note+' · F5 để thử lại';
+      message(note+'. '+reason,true);
+    }
     t.path=path;t.items=[];t.itemMap=new Map();t.treePreview=[];t.fileCount=t.folderCount=0;t.loaded=false;t.used=Date.now();selected.clear();query='';$('exSearch').value='';dirty=true;busy=!hit;
     if(cached?.itemMap)useListing(t,cached);
     else if(hit)appendItems(t,cached.items);
     else{
       const read=activeRead=startListing(path,seq);
       useListing(t,read);
+      read.onStop=failRead;
       read.onBatch=()=>{
         t.fileCount=read.fileCount;t.folderCount=read.folderCount;
         scheduleRows();
@@ -421,8 +453,8 @@
       const result=hit?{path:cached.path,parent:cached.parent,count:t.items.length,cached:true}:await activeRead.done;
       if(seq!==generation)return;
       clearLookup();
-      if(result.cancelled){$('exTiming').textContent='Đã dừng · F5 để đọc lại';busy=false;dirty=true;renderRows();controls();return;}
-      t.loaded=true;t.path=result.path||path;t.parent=result.parent||parent(t.path);dirty=true;busy=false;
+      if(result.cancelled){failRead('Đã dừng đọc thư mục.');return;}
+      t.loaded=true;t.path=result.path||path;t.snapshotKey=listingKey(t.path);t.parent=result.parent||parent(t.path);dirty=true;busy=false;
       storeTree(t.path,t.treePreview,t.folderCount);trimTabs();
       drawLocation();renderRows();drawTree();controls();renderSide();save();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -431,14 +463,24 @@
       const m={path:t.path,count:t.items.length,engineMs:result.elapsedMs,firstPaintMs:firstPaint>0?firstPaint:complete,completeMs:complete};metrics.push(m);if(metrics.length>50)metrics.shift();
       $('exTiming').textContent=cached?.itemMap?'Danh sách lưu tạm · F5 để cập nhật':'Ctrl/Shift chọn nhiều · Kéo mép cột để đổi độ rộng';
       pane.dispatchEvent(new CustomEvent('tentamus-explorer-rendered',{detail:m}));
-    }catch(e){if(seq===generation&&e.name!=='AbortError'){clearLookup();busy=false;dirty=true;renderRows();controls();renderSide();message(e.message,true);$('exTiming').textContent='Chưa đọc được thư mục';}}
-    finally{if(seq===generation)activeRead=null;}
+    }catch(e){
+      // User cancellation/navigation already advanced generation. A transport
+      // abort of the current generation must also leave the busy state.
+      if(seq===generation)failRead(e.name==='AbortError'?'Kết nối bị gián đoạn.':e.message);
+    }
+    finally{
+      previous=retained=null;
+      if(seq===generation){
+        if(activeRead){activeRead.onBatch=null;activeRead.onStop=null;}
+        activeRead=null;
+      }
+    }
   }
   function renderRows(){
     if(resizing||!pane.classList.contains('active'))return;
     const rows=sorted(),box=$('exFiles'),top=box.scrollTop,height=box.clientHeight||450;
     if(!rows.length){
-      const label=busy?'Đang đọc thư mục…':query?'Không có mục phù hợp.':'Thư mục trống.';
+      const label=busy?'Đang đọc thư mục…':tab()?.readError?'Chưa đọc được thư mục. Nhấn F5 để thử lại.':query?'Không có mục phù hợp.':'Thư mục trống.';
       if(renderSignature!==label){renderSignature=label;box.innerHTML='<div class="ex-empty">'+label+'</div>';}
       controls();return;
     }
@@ -488,7 +530,7 @@
     $('exHidden').setAttribute('aria-pressed',String(showHidden));
     side.hidden=preview||!sideVisible;sideToggle.setAttribute('aria-pressed',String(!side.hidden));
     pane.classList.toggle('ex-preview-off',!preview&&!sideVisible);$('exPreview').hidden=!preview;$('exPreviewDivider').hidden=!preview&&!sideVisible;$('exDetails').setAttribute('aria-pressed',String(view==='details'));$('exIcons').setAttribute('aria-pressed',String(view==='icons'));
-    for(const b of $$('[data-ex-action]')){const action=b.dataset.exAction;b.disabled=operationBusy||(busy&&['new','paste','rename','trash','undo'].includes(action))||(['cut','copy','trash','link'].includes(action)&&!selected.size)||(action==='rename'&&selected.size!==1)||(action==='undo'&&!undoable);}
+    for(const b of $$('[data-ex-action]')){const action=b.dataset.exAction;b.disabled=operationBusy||t.readError||(busy&&['new','paste','rename','trash','undo'].includes(action))||(['cut','copy','trash','link'].includes(action)&&!selected.size)||(action==='rename'&&selected.size!==1)||(action==='undo'&&!undoable);}
     selectionSummary(t);
   }
   function selectionSummary(t){
@@ -606,7 +648,7 @@
     renderPreview();controls();applyPreviewWidth();renderSignature='';renderRows();save(true);
   };
   function togglePreview(){preview=!preview;if(!preview)sideItem=null;renderPreview();controls();applyPreviewWidth();renderSignature="";renderRows();save(true);}
-  async function openNative(item){try{const response=await fetch(BRIDGE_URL+'/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:item.path})});const d=await response.json();if(!d.ok)throw Error(d.error);message('Đã mở '+item.name+'.');}catch(e){message(e.message,true);}}
+  async function openNative(item){if(tab().readError)return;try{const response=await fetch(BRIDGE_URL+'/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:item.path})});const d=await response.json();if(!d.ok)throw Error(d.error);message('Đã mở '+item.name+'.');}catch(e){message(e.message,true);}}
   async function sendToRecords(item){
     try{await window.TentamusWorkspace?.ready;const nav=document.querySelector('.tab-btn[data-tab="search"]');if(nav.hidden){message('Bật Hồ sơ & Kết quả trong Cấu hình → Chức năng hiển thị.',true);return;}nav.click();
       const index=entries.findIndex(n=>n.displayPath===item.path||n.relPath===item.path);if(index>=0)selectedIndex=index;
@@ -656,6 +698,7 @@
     return 'micro';
   }
   async function sendToRename(file,manual){
+    if(tab().readError)return;
     if(operationBusy)return;
     const mode=moduleFor(file);
     if(!mode)return manual();
@@ -701,6 +744,7 @@
     dirty=true;renderSignature='';previewSignature='';
   }
   function showFileRename(file,updated){
+    if(tab().readError)return;
     if(operationBusy||$('exDialog').open)return;
     const dot=file.name.lastIndexOf('.'),ext=dot>0?file.name.slice(dot):'';
     const {department,storage}=ruleScope(file.path);
@@ -758,6 +802,10 @@
     try{
       if(!scanners.has(endpoint))scanners.set(endpoint,new BridgeScanClient(endpoint,BRIDGE_URL));
       target.scanner=scanners.get(endpoint);
+      if(mode==='micro') {
+        payload.useGemini=(await window.TentamusMicroRecords?.geminiEnabled?.())===true;
+        if(ticket!==scanTicket)return;
+      }
       const result=await target.scanner.run(payload,page=>{
         if(ticket===scanTicket&&page.progress?.label)note.textContent=page.progress.label;
       });
@@ -767,13 +815,14 @@
       const review=item.requiresReview||['check','conflict'].includes(item.status);
       target.usedRule=rule;
       target.suggested=$('exName').value=name.replace(/\.pdf$/i,'')+target.ext;
-      note.textContent=[review?'Cần kiểm tra lại thông tin.':name===target.file.name?'Tên không thay đổi.':'Kiểm tra tên trước khi lưu.',item.warning||item.note].filter(Boolean).join(' ');
+      note.textContent=[review?'Cần kiểm tra lại thông tin.':name===target.file.name?'Tên không thay đổi.':'Kiểm tra tên trước khi lưu.',item.warning||item.note,item.aiNote].filter(Boolean).join(' ');
     }catch(e){if(ticket===scanTicket){note.textContent='';$('exDialogError').textContent=e.message;}}
     finally{if(ticket===scanTicket){target.scanner=null;stopSuggestion();}}
   };
   $('exDialog').addEventListener('close',()=>{stopSuggestion();renameTarget=null;});
   $('exDialog').addEventListener('cancel',e=>{if(operationBusy)e.preventDefault();else stopSuggestion();});
   async function runOperation(action,extra){
+    if(tab().readError)throw Error('Nhấn F5 để kiểm tra lại thư mục trước khi thay đổi.');
     const started=await api('operate',{action,paths:[...selected],destination:tab().path,clientId:clientId+'-op',generation:Date.now(),...extra});
     const result=await job(started.jobId,()=>{},()=>true,true);
     if(result.cancelled)throw Error('Đã dừng thao tác.');
@@ -807,13 +856,13 @@
       for(const input of $('exDialog').querySelectorAll('button,input,select'))input.disabled=false;
     }
   }
-  function showDialog(action){dialogAction=action;const item=itemAt([...selected][0]);if(action==='rename'&&item&&!item.isDir)return showFileRename(item);renameTools.hidden=true;const trash=action==='trash';$('exDialogTitle').textContent=trash?'Chuyển vào Thùng rác?':action==='rename'?'Đổi tên':'Tạo thư mục';$('exDialogDescription').textContent=trash?`Chuyển ${selected.size} mục đã chọn vào Thùng rác Windows. Khôi phục từ Thùng rác nếu cần.`:'';$('exDialogField').hidden=trash;$('exDialogError').textContent='';$('exName').value=action==='rename'?item.name:'Thư mục mới';$('exDialogSubmit').textContent=trash?'Chuyển vào Thùng rác':action==='rename'?'Lưu tên':'Tạo';$('exDialog').showModal();if(!trash){$('exName').focus();const dot=$('exName').value.lastIndexOf('.');$('exName').setSelectionRange(0,action==='rename'&&!item.isDir&&dot>0?dot:$('exName').value.length);}}
+  function showDialog(action){if(tab().readError)return;dialogAction=action;const item=itemAt([...selected][0]);if(action==='rename'&&item&&!item.isDir)return showFileRename(item);renameTools.hidden=true;const trash=action==='trash';$('exDialogTitle').textContent=trash?'Chuyển vào Thùng rác?':action==='rename'?'Đổi tên':'Tạo thư mục';$('exDialogDescription').textContent=trash?`Chuyển ${selected.size} mục đã chọn vào Thùng rác Windows. Khôi phục từ Thùng rác nếu cần.`:'';$('exDialogField').hidden=trash;$('exDialogError').textContent='';$('exName').value=action==='rename'?item.name:'Thư mục mới';$('exDialogSubmit').textContent=trash?'Chuyển vào Thùng rác':action==='rename'?'Lưu tên':'Tạo';$('exDialog').showModal();if(!trash){$('exName').focus();const dot=$('exName').value.lastIndexOf('.');$('exName').setSelectionRange(0,action==='rename'&&!item.isDir&&dot>0?dot:$('exName').value.length);}}
   async function perform(action,extra={}){
     if(operationBusy)return;operationBusy=true;controls();let success=false;
     try{message('Đang xử lý… Có thể huỷ ở hộp tiến trình Windows khi copy/di chuyển.');await runOperation(action,extra);success=true;message('Đã hoàn tất thao tác.');if(action==='move'){cutPaths.clear();await api('clipboard',{clearIfPaths:extra.paths||[...selected]}).catch(()=>{});}
     }catch(e){message(e.message,true);}finally{operationBusy=false;treeCache.clear();treeVersion++;clearListings();for(const t of tabs)if(t!==tab())t.loaded=false;const text=$('exMessage').textContent,error=$('exMessage').classList.contains('ex-error');await load(tab().path,false,true);message(text,error);controls();}return success;
   }
-  async function action(name){try{
+  async function action(name){if(tab().readError)return;try{
     if(name==='new'||name==='rename'||name==='trash'){if(name!=='new'&&!selected.size)return;if(name==='rename'&&selected.size!==1)return;showDialog(name);}
     else if(name==='cut'||name==='copy'){await api('clipboard',{paths:[...selected],cut:name==='cut'});clipboardMode=name;cutPaths=new Set(name==='cut'?selected:[]);renderRows();message(`Đã ${name==='cut'?'chọn cắt':'copy'} ${selected.size} mục.`);}
     else if(name==='paste'){const data=await api('clipboard');if(!data.paths?.length)throw Error('Clipboard chưa có file.');await perform(data.cut?'move':'copy',{paths:data.paths});}
@@ -824,7 +873,7 @@
   $('exSearch').oninput=e=>{sideItem=null;preview=false;query=e.target.value;selected.clear();findSample();dirty=true;$('exFiles').scrollTop=0;renderRows();renderPreview();};
   $('exBack').onclick=()=>{const t=tab();if(t.historyIndex>0)load(t.history[--t.historyIndex],false);};
   $('exForward').onclick=()=>{const t=tab();if(t.historyIndex<t.history.length-1)load(t.history[++t.historyIndex],false);};
-  $('exUp').onclick=()=>{const p=parent(tab().path);if(p)load(p);};$('exRefresh').onclick=()=>{treeCache.delete(key(tab().path));treeVersion++;listCache.clear();load(tab().path,false,true);};$('exCancel').onclick=()=>{cancelTree();cancelRead();};
+  $('exUp').onclick=()=>{const p=parent(tab().path);if(p)load(p);};$('exRefresh').onclick=()=>{treeCache.delete(key(tab().path));treeVersion++;const prefix=listingKey(tab().path)+'\\';for(const k of listCache.keys())if(k.startsWith(prefix))listCache.delete(k);load(tab().path,false,true);};$('exCancel').onclick=()=>{cancelTree();cancelRead();};
   $('exTreeToggle').onclick=()=>pane.classList.toggle('ex-tree-open');
   $('exHidden').onclick=()=>{showHidden=!showHidden;treeCache.clear();treeVersion++;clearListings();load(tab().path,false,true);};
   $('exDetails').onclick=()=>{view='details';$('exFiles').scrollTop=0;renderRows();save();};$('exIcons').onclick=()=>{view='icons';$('exFiles').scrollTop=0;renderRows();save();};
@@ -864,7 +913,7 @@
     if(e.target.matches('input'))return;const row=e.target.closest('[data-ex-path]');if(row)choose(row.dataset.exPath,e);
   });
   $('exFiles').addEventListener('dblclick',e=>{if(e.target.matches('input')||e.target.closest('[data-ex-link]'))return;const row=e.target.closest('[data-ex-path]');if(!row)return;const item=itemAt(row.dataset.exPath);if(item?.isDir)load(item.path);else if(item)openNative(item);});
-  $('exFiles').addEventListener('contextmenu',e=>{e.preventDefault();const row=e.target.closest('[data-ex-path]');if(row&&!selected.has(row.dataset.exPath))choose(row.dataset.exPath);const menu=$('exMenu');menu.replaceChildren();const item=selected.size===1?itemAt([...selected][0]):null;
+  $('exFiles').addEventListener('contextmenu',e=>{e.preventDefault();if(tab().readError)return;const row=e.target.closest('[data-ex-path]');if(row&&!selected.has(row.dataset.exPath))choose(row.dataset.exPath);const menu=$('exMenu');menu.replaceChildren();const item=selected.size===1?itemAt([...selected][0]):null;
     const entriesMenu=[...(item?[['Mở',()=>item.isDir?load(item.path):openNative(item)]]:[]),...(selected.size?[['Copy',()=>action('copy')],['Cắt',()=>action('cut')],['Copy link',()=>action('link')]]:[]),['Dán',()=>action('paste')],['Thư mục mới',()=>action('new')],...(selected.size===1?[['Đổi tên',()=>action('rename')]]:[]),...(selected.size?[['Chuyển vào Thùng rác',()=>action('trash')]]:[]),['Chọn tất cả',()=>{selected=new Set(sorted().map(n=>n.path));selectionState();renderPreview();controls();}]];
     for(const [label,fn] of entriesMenu){const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;b.disabled=operationBusy;b.onclick=()=>{menu.hidden=true;fn();};menu.append(b);}menu.hidden=false;const rect=pane.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(e.clientX-rect.left,rect.width-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(e.clientY-rect.top,rect.height-menu.offsetHeight-8))+'px';menu.querySelector('button')?.focus();});
   document.addEventListener('pointerdown',e=>{if(!$('exMenu').contains(e.target))$('exMenu').hidden=true;});

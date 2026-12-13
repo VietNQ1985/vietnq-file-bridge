@@ -37,8 +37,14 @@ $destination=Join-Path $root 'upgrade';New-Item -ItemType Directory -Force -Path
 foreach($name in @('setup.ps1','config.ini.sample','1_Chay_Cai_Dat.bat','my-note.bat')){[IO.File]::WriteAllText((Join-Path $destination $name),'OLD FILE NEVER EXECUTED')}
 New-Item -ItemType Directory -Force -Path (Join-Path $destination 'VietNQ_Arito_Extension') | Out-Null
 [IO.File]::WriteAllText((Join-Path $destination 'VietNQ_Arito_Extension/manifest.json'),'{"version":"4.8.2"}')
-@{version='4.8.2';installDirectory=$destination;files=@('setup.ps1','config.ini.sample','1_Chay_Cai_Dat.bat','VietNQ_Arito_Extension/manifest.json')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $destination 'installed-files.json') -Encoding UTF8
+$oldOcr='PDFRenamer/tesseract-ocr/libjbig-0.dll'
+$userFile='PDFRenamer/tesseract-ocr/user.dll'
+New-Item -ItemType Directory -Force -Path (Join-Path $destination 'PDFRenamer/tesseract-ocr') | Out-Null
+foreach($item in @($oldOcr,$userFile)){[IO.File]::WriteAllText((Join-Path $destination $item),'fixture')}
+@{version='4.8.2';installDirectory=$destination;files=@('setup.ps1','config.ini.sample','1_Chay_Cai_Dat.bat','VietNQ_Arito_Extension/manifest.json',$oldOcr)} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $destination 'installed-files.json') -Encoding UTF8
 $null=Run-Setup 'upgrade' 0
+if(Test-Path -LiteralPath (Join-Path $destination $oldOcr)){throw 'Obsolete OCR DLL retained.'}
+if(-not(Test-Path -LiteralPath (Join-Path $destination $userFile))){throw 'Untracked DLL removed.'}
 if([IO.File]::ReadAllText((Join-Path $destination 'config.ini')) -ne 'USER CONFIG PRESERVED' -or [IO.File]::ReadAllText((Join-Path $destination 'PDFRenamer/rules.json')) -ne 'USER RULES PRESERVED'){throw 'Upgrade overwrote user settings.'}
 Write-Output 'PASS verified copy, native resources, extension, preserved config and rules'
 foreach($name in @('setup.ps1','ensure_webview2.ps1','install_native.ps1','config.ini.sample','1_Chay_Cai_Dat.bat')){if(Test-Path -LiteralPath (Join-Path $destination $name)){throw "Installer helper leaked into application folder: $name"}}

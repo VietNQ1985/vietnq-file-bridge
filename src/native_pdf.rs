@@ -9,7 +9,7 @@ use std::{
     fs,
     io::Cursor,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
     sync::OnceLock,
     time::{Duration, Instant},
 };
@@ -378,14 +378,15 @@ fn ocr_with_engine(
     fs::create_dir(&directory).map_err(|e| e.to_string())?;
     let result = (|| {
         let image = directory.join("page.png");
-        let output = directory.join("text");
+        let output = directory.join("text.txt");
         let errors = directory.join("stderr.txt");
         fs::write(&image, png).map_err(|e| e.to_string())?;
         let mut command = Command::new(engine.join("tesseract.exe"));
         command
             .current_dir(engine)
-            .arg(&image)
-            .arg(&output)
+            // The Windows CLI narrows filename arguments to the active code page.
+            // Pass already-open handles so Unicode TEMP paths survive unchanged.
+            .args(["stdin", "stdout"])
             .arg("--tessdata-dir")
             .arg("tessdata")
             .arg("-l")
@@ -394,8 +395,8 @@ fn ocr_with_engine(
             .arg(dpi.to_string());
         command
             .args(split_options(config)?)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdin(fs::File::open(&image).map_err(|e| e.to_string())?)
+            .stdout(fs::File::create(&output).map_err(|e| e.to_string())?)
             .stderr(fs::File::create(&errors).map_err(|e| e.to_string())?)
             .creation_flags(0x08000000);
         let mut child = command
@@ -424,7 +425,7 @@ fn ocr_with_engine(
                 String::from_utf8_lossy(&fs::read(errors).unwrap_or_default()).trim()
             ));
         }
-        fs::read_to_string(output.with_extension("txt")).map_err(|e| e.to_string())
+        fs::read_to_string(output).map_err(|e| e.to_string())
     })();
     // Only this uniquely created task directory is cleaned, never a source PDF.
     if let Ok(entries) = fs::read_dir(&directory) {

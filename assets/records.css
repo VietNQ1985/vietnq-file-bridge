@@ -164,3 +164,9 @@
 #quickTemplateDlg button:not(.qt-chip):not(#qtCloseBtn){padding:6px 11px;border:1px solid #c5d5ca;border-radius:6px;background:#fff;color:#174f32;font-weight:600;cursor:pointer}
 #qtLearnBtn,#qtSaveBtn{background:#145735!important;border-color:#145735!important;color:#fff!important}
 #quickTemplateDlg button:disabled{opacity:.5;cursor:default}
+
+.micro-samples{margin:6px 0 9px;font-size:12px;color:#345268;overflow-wrap:anywhere}
+.micro-samples summary{cursor:pointer;color:#175e3c;font-weight:600;padding:4px 0}
+.micro-samples p{line-height:1.65;margin:4px 0;user-select:text}
+.micro-samples>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:4px 0;color:#854d0e;font-weight:600}
+.micro-samples img{max-width:100%;max-height:76px;width:auto;background:#fff;border:1px solid #d6dce5;border-radius:4px}

@@ -8,7 +8,8 @@ import {pathToFileURL} from 'node:url';
 if(!process.argv[2])throw Error('Pass a path to linkedom/worker.js (test dependency only).');
 const {parseHTML}=await import(pathToFileURL(process.argv[2]).href);
 const before=process.argv.includes('--before');
-const source=fs.readFileSync(before?process.argv[4]:new URL('../assets/explorer.js',import.meta.url),'utf8');
+const qa=process.argv.includes('--qa');
+const source=fs.readFileSync(qa&&process.argv[5]?process.argv[5]:before?process.argv[4]:new URL('../assets/explorer.js',import.meta.url),'utf8');
 const markup=fs.readFileSync(new URL('../assets/viewer_v2.html',import.meta.url),'utf8');
 const {window,document}=parseHTML(markup);
 const pane=document.getElementById('tab-explorer');pane.classList.add('active');
@@ -23,13 +24,22 @@ class ResizeObserver {observe(){}disconnect(){}}
 let serial=0,requests=0,liveRequests=0,abortedRequests=0,previewRequests=0;
 const activeUrls=new Set();
 class TestURL extends URL {static createObjectURL(){const value='blob:explorer-test-'+(++serial);activeUrls.add(value);return value;}static revokeObjectURL(value){activeUrls.delete(value);}}
-const jobs=new Map();
+const jobs=new Map(),calls=new Map();
+let pausedBatch, resumeBatch, writeAttempts=0;
+let now=1000000, names=['old.txt','delete.txt'], failure='', revision=0;
+const small='C:\\Retained', large='C:\\BigQA';
+class Clock extends Date{static now(){return now;}}
 const root='C:\\';
 const makeFolder=(path,name)=>({path,name,isDir:true,size:0,modifiedMs:1,reparse:false});
 const makeFile=(path,name)=>({path,name,isDir:false,size:100,modifiedMs:1,reparse:false});
 const samples='C:\\Sample Code 2026';
 let sampleLookups=0,sampleStarts=0,continueScan,firstBatch;
-function listing(path){
+function listing(path,hidden){
+  if(path===small)return [...names,...(hidden?['hidden.txt']:[])].map(n=>makeFile(path+'\\'+n,n));
+  if(path===large)return Array.from({length:100003},(_,i)=>{
+    const n='F'+String(i).padStart(6,'0')+'-'+revision;
+    return makeFolder(path+'\\'+n,n);
+  });
   if(path===samples)return Array.from({length:100003},(_,i)=>{
     const name='26-'+String(i).padStart(6,'0');
     return makeFolder(path+'\\'+name,name);
@@ -49,6 +59,7 @@ async function fetchMock(url,options={}){
     const delayed=route==='list'&&body.path.includes('SlowStart')||route==='job'&&jobs.get(u.searchParams.get('id'))?.path.includes('SlowJob');
     if(delayed)await new Promise((resolve,reject)=>{const abort=()=>{stop(timer);abortedRequests++;reject(new DOMException('Aborted','AbortError'));};const timer=later(()=>{options.signal?.removeEventListener('abort',abort);resolve();},80);options.signal?.addEventListener('abort',abort,{once:true});});
     if(route==='file'){previewRequests++;return {ok:true,blob:async()=>new Blob(['%PDF-test'],{type:'application/pdf'})};}
+    if(['operate','clipboard'].includes(route))writeAttempts++;
     let data={ok:true};
     if(route==='roots')data={ok:true,roots:['Z','C','Y','D'].map(letter=>({path:letter+':\\',name:'Ổ '+letter+':',group:'drive'})),home:root,preferences:{path:root,preview:false,counts:false}};
     if(route==='list'){
@@ -58,7 +69,8 @@ async function fetchMock(url,options={}){
         jobs.set(id,{path:body.path,lookup:body.sampleCode});
       }else{
         if(body.path===samples)sampleStarts++;
-        const items=listing(body.path);
+        calls.set(body.path,(calls.get(body.path)||0)+1);
+        const items=listing(body.path,body.showHidden);
         jobs.set(id,{path:body.path,items:body.compactFolders?items.map(n=>[n.name,1,1]):items});
       }
       data={ok:true,jobId:id,folderBase:body.compactFolders?body.path:undefined};
@@ -69,6 +81,16 @@ async function fetchMock(url,options={}){
         if(j.lookup==='26-099999')await new Promise(r=>later(r,140));
         const item=makeFolder(j.path+'\\'+j.lookup,j.lookup);
         return {ok:true,json:async()=>({done:true,result:{ok:true,item}})};
+      }
+      if(failure&&(j.path===small||j.path===large)){
+        if(failure==='abort')throw new DOMException('interrupted','AbortError');
+        if(failure==='pause'&&u.searchParams.get('cursor')!=='0'){
+          await new Promise(resolve=>{resumeBatch=resolve;pausedBatch();});
+          return {ok:true,json:async()=>({done:true,events:[{items:j.items}],result:{ok:true,path:j.path}})};
+        }
+        if(['mid','pause'].includes(failure)&&u.searchParams.get('cursor')==='0')
+          return {ok:true,json:async()=>({cursor:1,hasMore:true,events:[{items:[makeFile(small+'\\partial','partial')]}]})};
+        throw Error('offline');
       }
       let items=j.items;
       if(j.path===samples&&sampleStarts===1){
@@ -83,16 +105,157 @@ async function fetchMock(url,options={}){
   }finally{liveRequests--;}
 }
 document.querySelector('.tab-btn[data-tab="explorer"]').onclick=()=>window.__explorerOnOpen();
-const context={window,document,fetch:fetchMock,BRIDGE_URL:'http://127.0.0.1:47893',location:{port:'47893'},crypto:webcrypto,performance,Intl,URL:TestURL,Blob,AbortController,DOMException,
+const context={Date:qa?Clock:Date,window,document,fetch:fetchMock,BRIDGE_URL:'http://127.0.0.1:47893',location:{port:'47893'},crypto:webcrypto,performance,Intl,URL:TestURL,Blob,AbortController,DOMException,
   MutationObserver,ResizeObserver,CustomEvent:window.CustomEvent,Event:window.Event,
   setTimeout:later,clearTimeout:stop,requestAnimationFrame:fn=>later(()=>fn(performance.now()),0),cancelAnimationFrame:stop,console};
 const instrumented=source.replace('window.TentamusExplorer={',`window.__navigationTest={
+  state:()=>({busy,tab:tab(),active,retained:tabs.reduce((n,t)=>n+t.items.length,0)}),
   stats:()=>({treeNodes:document.getElementById('exTree').querySelectorAll('.ex-tree-node').length,treeCache:treeCache.size,expanded:expanded.size,
     treeEntries:[...treeCache.values()].reduce((n,v)=>n+(Array.isArray(v)?v.length:v.items?.length||0),0),tabRows:tabs.reduce((n,t)=>n+t.items.length,0),
     listCache:typeof listCache==='undefined'?0:listCache.size,history:Math.max(...tabs.map(t=>t.history.length)),rows:document.getElementById('exFiles').querySelectorAll('[data-ex-path]').length}),
   refresh:()=>load(tab().path,false,true),preview:()=>renderPreview(),controls:()=>controls(),expand:path=>expandTree(path)
 };window.TentamusExplorer={`);
 vm.runInNewContext(instrumented,context,{filename:'explorer.js'});
+async function regression(){
+  const ex=window.TentamusExplorer,h=window.__navigationTest,by=id=>document.getElementById(id);
+  const results=[],timings=[],count=p=>calls.get(p)||0;
+  const check=(name,fn)=>{
+    try{assert(fn(),name);results.push({name,pass:true});}
+    catch(e){results.push({name,pass:false,error:e.message});}
+  };
+  const settle=async()=>{
+    for(let i=0;i<1000&&h.state().busy;i++)await new Promise(r=>later(r,2));
+    assert(!h.state().busy);
+    await new Promise(r=>later(r,4));
+  };
+  const click=i=>by('exTabs').children[i].firstChild.click();
+  const change=async i=>{click(i);await settle();};
+  const f5=async()=>{
+    const e=new window.Event('keydown',{bubbles:true,cancelable:true});
+    Object.assign(e,{key:'F5'});box.dispatchEvent(e);await settle();
+  };
+  const matches=expected=>{
+    const t=h.state().tab;
+    return t.items.length===expected.length&&t.itemMap.size===expected.length&&
+      t.fileCount===expected.length&&t.folderCount===0&&t.treePreview.length===0&&
+      expected.every(n=>t.itemMap.has(small+'\\'+n)&&box.textContent.includes(n));
+  };
+  await ex.open(root);await ex.open(small);
+  by('exTabs').lastChild.click();await settle();await ex.open(root);
+  names=['new.txt','added.txt'];
+  now+=7999;await change(0);
+  check('7999 cached',()=>count(small)===1&&matches(['old.txt','delete.txt']));
+  await change(1);now++;await change(0);
+  check('8000 expires and sees rename/add/delete',()=>count(small)===2&&matches(names));
+  const before=count(small);names=['complete.txt'];await f5();
+  check('real F5 updates map and counts',()=>count(small)===before+1&&matches(names));
+  failure='offline';await f5();
+  check('offline fallback',()=>matches(names)&&!by('exMessage').hidden&&/cũ/.test(by('exMessage').textContent));
+  check('fallback blocks writes',()=>pane.querySelector('[data-ex-action="new"]').disabled);
+  failure='';names=['online.txt'];await change(1);await change(0);
+  check('retry on tab',()=>matches(names));
+  failure='mid';await h.refresh();
+  check('mid-stream fallback',()=>matches(names)&&!box.textContent.includes('partial'));
+  failure='';names=['restored.txt'];await f5();
+  check('reconnect F5',()=>matches(names));
+  await change(1);by('exHidden').click();await settle();await change(0);
+  check('hidden mode invalidates inactive tab',()=>matches([...names,'hidden.txt']));
+  await change(1);names=['external.txt'];ex.renamed([{path:small+'\\restored.txt',newPath:small+'\\external.txt'}]);
+  const prior=count(small);await change(0);
+  check('operation invalidation',()=>count(small)===prior+1&&matches([...names,'hidden.txt']));
+  failure='offline';by('exHidden').click();await settle();
+  check('offline no compatible snapshot',()=>!by('exMessage').hidden&&!box.textContent.includes('trống')&&!h.state().tab.items.length);
+  failure='';await f5();
+  await change(1);const slow=ex.open('C:\\SlowJobRetained');await new Promise(r=>later(r,5));await change(0);await slow;
+  check('delayed tab read cancelled',()=>matches(names)&&abortedRequests>0&&!jobs.size);
+  await change(1);await ex.open(root);await change(0);
+  for(let i=-1;i<5;i++){
+    now+=120001;revision++;
+    global.gc?.();
+    const start=performance.now();await ex.open(large);
+    const initial=performance.now()-start,base=count(large);
+    await change(1);now+=119999;
+    const t=performance.now();await change(0);const cached=performance.now()-t;
+    check('119999 cached '+i,()=>count(large)===base&&h.stats().rows<=40&&h.state().tab.items.length===100003);
+    const q=performance.now();by('exSearch').oninput({target:{value:'F086402'}});const search=performance.now()-q;
+    assert(box.textContent.includes('F086402'));
+    await change(1);revision++;now++;await change(0);
+    check('120000 expires '+i,()=>count(large)===base+1&&box.textContent.includes('F000000-'+revision));
+    const r=performance.now();await f5();const refresh=performance.now()-r;
+    await new Promise(resolve=>later(resolve,40));
+    const heapBeforeGC=process.memoryUsage().heapUsed;
+    global.gc?.();
+    if(i>=0)timings.push({heapBeforeGC,initial,cached,search,refresh,rows:h.stats().rows,retained:h.state().retained,heap:process.memoryUsage().heapUsed});
+  }
+  failure='offline';await f5();
+  check('large offline fallback',()=>h.state().tab.items.length===100003&&h.state().tab.itemMap.size===100003&&h.stats().rows<=40&&!by('exMessage').hidden);
+  failure='';await f5();
+  await ex.open(small);await change(1);await ex.open(small);
+  names=['shared.txt'];await f5();const shared=count(small);await change(0);
+  check('F5 shared across tabs',()=>matches(names)&&count(small)===shared);
+  // Stop midway through a refresh. A late reply deliberately ignores AbortSignal.
+  const holdRefresh=async()=>{
+    const paused=new Promise(r=>pausedBatch=r);
+    failure='pause';by('exRefresh').click();await paused;
+    await new Promise(r=>later(r,5));
+  };
+  const releaseLate=async()=>{
+    failure='';resumeBatch();await settle();
+  };
+  await holdRefresh();by('exCancel').click();await releaseLate();
+  check('cancel restores complete snapshot',()=>matches(names)&&!box.textContent.includes('partial'));
+  check('cancelled refresh stays read only',()=>pane.querySelector('[data-ex-action="new"]').disabled);
+  const stopped=count(small);await change(1);
+  check('cancelled snapshot revalidates',()=>count(small)===stopped+1&&matches(names));
+  await holdRefresh();
+  names=['latest.txt'];failure='';await f5();await releaseLate();
+  check('superseded F5 reply ignored',()=>matches(names)&&!jobs.size);
+  await holdRefresh();failure='';by('exHidden').click();await settle();await releaseLate();
+  check('late job cannot change hidden mode',()=>matches([...names,'hidden.txt'])&&!jobs.size);
+  by('exHidden').click();await settle();
+  const startCalls=count(small);
+  for(let i=0;i<6;i++){now+=1250;await change(i%2);}
+  check('six switches do not fetch early',()=>count(small)===startCalls);
+  names=['changed.txt'];now+=500;await change(0);
+  check('six switches do not reset TTL',()=>count(small)===startCalls+1&&matches(names));
+  failure='offline';await f5();
+  const writes=writeAttempts;
+  for(const key of ['v','x','z']){
+    const e=new window.Event('keydown',{bubbles:true,cancelable:true});
+    Object.assign(e,{key,ctrlKey:true});box.dispatchEvent(e);
+  }
+  await settle();
+  check('offline keyboard blocks clipboard and undo',()=>writeAttempts===writes);
+  failure='';await f5();
+  names=['Độ ẩm.txt','FOO.txt'];await f5();
+  for(const [query,match] of [['do am','Độ ẩm.txt'],['foo','FOO.txt']]){
+    by('exSearch').oninput({target:{value:query}});
+    check('filter '+query,()=>box.querySelectorAll('[data-ex-path]').length===1&&box.textContent.includes(match));
+  }
+  await change(1);
+  // Two 5000-item reads evict the small shared listing without trimming tab 0.
+  await ex.open('C:\\LargeEvict1');await ex.open('C:\\LargeEvict2');
+  failure='offline';await change(0);
+  check('eviction fallback',()=>matches(names)&&!by('exMessage').hidden);
+  await f5();
+  check('repeated offline F5 keeps evicted snapshot',()=>matches(names)&&!by('exMessage').hidden);
+  failure='';names=['recovered.txt'];await f5();
+  check('offline eviction reconnect',()=>matches(names)&&!h.state().tab.readError);
+  failure='abort';await h.refresh();
+  check('active request abort restores complete data',()=>!h.state().busy&&matches(names)&&!by('exMessage').hidden);
+  failure='';names=[];await f5();
+  check('successful empty result replaces old rows',()=>matches([])&&box.textContent.includes('trống')&&by('exMessage').hidden);
+  failure='offline';await f5();
+  check('empty snapshot offline is marked unavailable',()=>!by('exMessage').hidden&&!box.textContent.includes('trống'));
+  check('no outstanding requests',()=>!jobs.size&&!liveRequests);
+  const report={results,timings,calls:Object.fromEntries(calls),jobs:jobs.size};
+  fs.writeFileSync(process.argv[3],JSON.stringify(report,null,2));
+  console.log(results.filter(x=>!x.pass).map(x=>x.name));
+  assert(results.every(x=>x.pass)&&!jobs.size,'Regression failures');
+}
+if(qa){
+  try{await regression();}finally{for(const timer of timers)clearTimeout(timer);}
+}else{
 const snapshots=[];
 try{
   await window.TentamusExplorer.open(root);await window.TentamusExplorer.open('C:\\Lab');
@@ -174,3 +337,5 @@ try{
   fs.writeFileSync(process.argv[3]||new URL('./explorer-navigation-results.json',import.meta.url),JSON.stringify(result,null,2));
   console.log(JSON.stringify(result));
 }finally{for(const timer of timers)clearTimeout(timer);timers.clear();}
+
+}

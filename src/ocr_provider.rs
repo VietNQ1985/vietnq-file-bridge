@@ -128,6 +128,13 @@ impl GeminiOcr {
     pub fn is_lite_model(&self) -> bool {
         self.model.to_ascii_lowercase().contains("lite")
     }
+    /// Small, already localized fields do not need the full document model.
+    pub(crate) fn for_micro_crop(mut self) -> Self {
+        if !self.is_lite_model() {
+            self.model = config::DEFAULT_GEMINI_MODEL.into();
+        }
+        self
+    }
     pub fn configured_for_reasoning(timeout_secs: u64) -> Self {
         let mut s = Self::configured(timeout_secs);
         if s.is_lite_model() {
@@ -276,6 +283,7 @@ impl GeminiOcr {
         payload: &Value,
         token: &Cancellation,
         aborted: &AtomicBool,
+        retry: bool,
     ) -> Result<(Value, String), Failure> {
         let started = Instant::now();
         let check = || {
@@ -317,7 +325,7 @@ impl GeminiOcr {
         }
 
         let mut tried: HashSet<String> = HashSet::new();
-        if self.model_in_cooldown(&model).is_some() {
+        if retry && self.model_in_cooldown(&model).is_some() {
             if let Some(sticky) = self.sticky_good_model().filter(|s| s != &model) {
                 tried.insert(model.clone());
                 model = sticky;
@@ -341,7 +349,7 @@ impl GeminiOcr {
                         Failure::new("timeout", "Gemini OCR vượt thời gian chờ.")
                     })
                 })?;
-            let attempt_timeout = if self.candidate_models(&model, &tried).is_empty() {
+            let attempt_timeout = if !retry || self.candidate_models(&model, &tried).is_empty() {
                 remaining
             } else {
                 remaining.min(Duration::from_secs(10))
@@ -392,6 +400,9 @@ impl GeminiOcr {
                     return Ok(value);
                 }
                 Err(error) => {
+                    if !retry {
+                        return Err(error);
+                    }
                     let can_fallback = error.status == Some(404) || error.retryable();
                     if can_fallback {
                         if error.status == Some(404) && self.endpoint == ENDPOINT {
@@ -451,6 +462,14 @@ impl GeminiOcr {
         schema: Value,
         token: &Cancellation,
     ) -> Result<(Value, String), Failure> {
+        self.structured_with_retry(system, parts, schema, token, true)
+    }
+    /// Sensitive crops get one request and the entire timeout for that request.
+    /// Do not forward the image to another model after a slow or failed response.
+    pub(crate) fn structured_crop(&self, system: &str, parts: Value, schema: Value, token: &Cancellation) -> Result<(Value, String), Failure> {
+        self.structured_with_retry(system, parts, schema, token, false)
+    }
+    fn structured_with_retry(&self, system: &str, parts: Value, schema: Value, token: &Cancellation, retry: bool) -> Result<(Value, String), Failure> {
         let payload = json!({"systemInstruction":{"parts":[{"text":system}]},"contents":[{"role":"user","parts":parts}],"generationConfig":{"temperature":0,"maxOutputTokens":8192,"responseMimeType":"application/json","responseSchema":schema}});
         if serde_json::to_vec(&payload).map_or(true, |v| v.len() > 18 * 1024 * 1024) {
             return Err(Failure::new(
@@ -458,7 +477,7 @@ impl GeminiOcr {
                 "Nội dung Gemini quá lớn; dùng bộ đọc trên máy.",
             ));
         }
-        self.request_json(payload, token)
+        self.request_json(payload, token, retry)
     }
     pub fn structured_fast(
         &self,
@@ -487,7 +506,7 @@ impl GeminiOcr {
                 "Nội dung Gemini quá lớn; dùng bộ đọc trên máy.",
             ));
         }
-        match self.request_json(payload.clone(), token) {
+        match self.request_json(payload.clone(), token, true) {
             Err(ref err) if err.status == Some(400) => {
                 if let Some(cfg) = payload
                     .get_mut("generationConfig")
@@ -495,7 +514,7 @@ impl GeminiOcr {
                 {
                     cfg.remove("thinkingConfig");
                 }
-                self.request_json(payload, token)
+                self.request_json(payload, token, true)
             }
             other => other,
         }
@@ -504,6 +523,7 @@ impl GeminiOcr {
         &self,
         payload: Value,
         token: &Cancellation,
+        retry: bool,
     ) -> Result<(Value, String), Failure> {
         if token.is_cancelled() {
             return Err(Failure::cancelled());
@@ -538,7 +558,7 @@ impl GeminiOcr {
             .name("gemini-rename-ocr".into())
             .spawn(move || {
                 let _slot = slot;
-                let result = crate::gemini_jobs::with_token(&task_token,||client.generate(&payload, &task_token, &task_aborted));
+                let result = crate::gemini_jobs::with_token(&task_token,||client.generate(&payload, &task_token, &task_aborted, retry));
                 let _ = sender.send(result);
             })
             .map_err(|_| Failure::new("worker_error", "Không tạo được tác vụ Gemini OCR."))?;
@@ -776,6 +796,19 @@ mod tests {
     }
     fn success() -> String {
         json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\"text\":\"Report No.: SYNTHETIC-12345\",\"uncertain\":false}"}]}}]}).to_string()
+    }
+    #[test]
+    fn a_crop_is_not_replayed_on_server_error() {
+        let (mut client, server, _) = mock(
+            vec![(503, "{}".into(), 0)], Duration::from_secs(4)
+        );
+        client.fallback_models = vec!["another-model".into()];
+        let result = client.structured_crop(
+            "read date", json!([{"text":"date"},{"inlineData":{"mimeType":"image/png","data":"dGVzdA=="}}]),
+            json!({"type":"OBJECT"}), &Cancellation::default(),
+        );
+        assert_eq!(result.unwrap_err().status, Some(503));
+        server.join().unwrap();
     }
     #[test]
     fn real_http_adapter_handles_success_retry_quota_auth_timeout_and_cancellation_locally() {

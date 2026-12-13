@@ -1837,14 +1837,19 @@ pub fn run_install(opts: &InstallOptions) -> Result<()> {
             }
         }
 
-        phase = "Archiving obsolete installer and extension files from the previous installation";
+        phase = "Archiving obsolete installer, OCR and extension files";
         let mut obsolete: Vec<String> = OBSOLETE_INSTALLER_FILES
             .iter()
             .map(|s| (*s).to_string())
             .collect();
         if let Some(old) = &old_receipt {
             for rel in &old.files {
-                if rel.starts_with("VietNQ_Arito_Extension/") {
+                // Retire only DLLs owned by the old receipt. The loop below
+                // excludes files still in the new payload and records rollback paths.
+                if rel.starts_with("VietNQ_Arito_Extension/")
+                    || (rel.starts_with("PDFRenamer/tesseract-ocr/")
+                        && rel.to_ascii_lowercase().ends_with(".dll"))
+                {
                     obsolete.push(rel.clone());
                 }
             }
@@ -2335,7 +2340,9 @@ mod tests {
         let upgrade_dir = temp.0.join("upgrade");
         write_fixture(&upgrade_dir, "config.ini", "USER CONFIG PRESERVED");
         write_fixture(&upgrade_dir, "PDFRenamer/rules.json", "USER RULES PRESERVED");
-        for legacy in ["setup.ps1", "config.ini.sample", "1_Chay_Cai_Dat.bat", "my-note.bat"] {
+        let retired = "PDFRenamer/tesseract-ocr/libjbig-0.dll";
+        let custom = "PDFRenamer/tesseract-ocr/user.dll";
+        for legacy in ["setup.ps1", "config.ini.sample", "1_Chay_Cai_Dat.bat", "my-note.bat", retired, custom] {
             write_fixture(&upgrade_dir, legacy, "OLD FILE");
         }
         write_fixture(
@@ -2348,7 +2355,7 @@ mod tests {
             &json!({
                 "version": "4.8.2",
                 "installDirectory": upgrade_dir.to_string_lossy(),
-                "files": ["setup.ps1", "config.ini.sample", "1_Chay_Cai_Dat.bat", "VietNQ_Arito_Extension/manifest.json"]
+                "files": ["setup.ps1", "config.ini.sample", "1_Chay_Cai_Dat.bat", "VietNQ_Arito_Extension/manifest.json", retired]
             }),
         )
         .unwrap();
@@ -2374,7 +2381,8 @@ mod tests {
             "USER RULES PRESERVED"
         );
         assert!(upgrade_dir.join("my-note.bat").is_file());
-        for archived in ["setup.ps1", "1_Chay_Cai_Dat.bat", "config.ini.sample"] {
+        assert!(upgrade_dir.join(custom).is_file());
+        for archived in ["setup.ps1", "1_Chay_Cai_Dat.bat", "config.ini.sample", retired] {
             assert!(!upgrade_dir.join(archived).exists());
         }
         assert!(!upgrade_dir.join("VietNQ_Arito_Extension").exists());

@@ -39,13 +39,41 @@
     }
   }
 
-  try {
-    const saved = localStorage.getItem('tentamus_micro_gemini_fallback_v1');
-    if (saved !== null) el('microUseGemini').checked = saved === 'true';
-  } catch (_) {}
-  el('microUseGemini').onchange = () => {
-    try { localStorage.setItem('tentamus_micro_gemini_fallback_v1', String(el('microUseGemini').checked)); } catch (_) {}
-  };
+  const gemini = el('microUseGemini');
+  const preferencePath = '/api/records/micro-preference';
+  let preferenceBusy = false;
+  async function syncPreference(value) {
+    preferenceBusy = true;
+    gemini.disabled = true;
+    try {
+      const saved = await api(preferencePath, value === undefined ? undefined : { enabled: value }, 5000);
+      gemini.checked = saved.enabled === true;
+      if (value !== undefined) message(gemini.checked
+        ? 'Đã bật cho tài khoản Windows này. Chỉ gửi vùng chưa rõ sau khi OCR trên máy.'
+        : 'Đã tắt Gemini cho tài khoản Windows này. Chỉ dùng OCR trên máy.');
+    } catch (_) {
+      gemini.checked = false;
+      message('Không đồng bộ được tùy chọn Gemini. Phiên này chỉ dùng OCR trên máy. Hãy thử lưu lại.', 'error');
+    } finally {
+      preferenceBusy = false;
+      gemini.disabled = !!operation;
+    }
+  }
+  let preferenceReady = syncPreference();
+  gemini.onchange = () => (preferenceReady = syncPreference(gemini.checked));
+  async function geminiEnabled() {
+    await preferenceReady;
+    return !preferenceBusy && gemini.checked === true;
+  }
+
+  function updateScan(row, item) {
+    Object.assign(row, {
+      requiresReview: false, dateNeedsReview: false, datePreview: '', dateConfidence: null,
+      geminiRepair: null, model: '', aiNote: '', warning: '', fallbackReason: '', ocrInfo: null,
+      saved: false, savedPath: null, error: null
+    }, item);
+    row.checked = validName(item.name) && !item.requiresReview;
+  }
 
   async function api(path, body, timeout = 45000, allowPartial = false) {
     const response = await bridgeFetch(path, body === undefined ? {} : {
@@ -122,6 +150,7 @@
   }
 
   const selected = () => rows.filter(r => r.checked && !r.saved);
+  const bulkReady = r => !r.saved && !r.requiresReview && !r.error && validName(r.name);
 
   function dedupePendingNames() {
     const used = new Set();
@@ -155,7 +184,7 @@
     const canSave = !busy && !!list.length && !list.some(r => !validName(r.name));
     const saveLabel = '✔ Đổi tên hàng loạt' + (list.length ? ` (${list.length} PDF)` : '');
     for (const id of ['microPickPdf', 'microPickFolder', 'microUseGemini', 'microQuickLearn', 'microTemplates']) {
-      if (el(id)) el(id).disabled = busy;
+      if (el(id)) el(id).disabled = busy || (id === 'microUseGemini' && preferenceBusy);
     }
     if (el('microClear')) el('microClear').disabled = busy || !rows.length;
     if (el('microAnalyzeAll')) el('microAnalyzeAll').disabled = busy || !rows.some(r => !r.saved);
@@ -171,9 +200,12 @@
     }
     el('microCancel').hidden = !busy || operation.kind !== 'load';
     el('microCancel').disabled = false;
-    el('microSelectAll').disabled = busy || !rows.length;
-    el('microSelectAll').checked = !!rows.length && rows.every(r => r.checked);
-    el('microSelectAll').indeterminate = rows.some(r => r.checked) && !rows.every(r => r.checked);
+    const bulk = el('microSelectAll');
+    const ready = rows.filter(bulkReady);
+    bulk.disabled = busy || (!ready.length && !list.length);
+    bulk.checked = !!list.length && ready.every(r => r.checked);
+    bulk.indeterminate = !!list.length && !bulk.checked;
+    bulk.title = 'Chỉ chọn file có tên hợp lệ và không cần đối chiếu. Có thể chọn riêng từng dòng đã kiểm tra.';
     el('microCount').textContent = rows.length + ' file';
     el('microSelection').textContent = list.length ? `Đã chọn ${list.length} file sẵn sàng đổi tên` : 'Chọn các file PDF Vi sinh cần đổi tên.';
     for (const n of document.querySelectorAll('#microRows input,.micro-remove')) n.disabled = busy;
@@ -244,7 +276,46 @@
     controls();
   }
 
+  // Codes on the first page are an aid to checking a scan. Handwriting
+  // suggestions never feed the filename, row selection or the Gemini prompt.
+  let samplePanel;
+  function updateSamplePanel(row) {
+    const info = row.ocrInfo || {};
+    const printed = Array.isArray(info.printedCodes) ? info.printedCodes : [];
+    const pen = Array.isArray(info.penSamples) ? info.penSamples : [];
+    if (!samplePanel) {
+      if (!printed.length && !pen.length) return;
+      samplePanel = document.createElement('details');
+      samplePanel.className = 'micro-samples';
+      el('microReadInfo').after(samplePanel);
+    }
+    if (samplePanel.dataset.uid !== row.uid) samplePanel.open = false;
+    samplePanel.dataset.uid = row.uid;
+    samplePanel.hidden = !printed.length && !pen.length;
+    samplePanel.replaceChildren();
+    if (samplePanel.hidden) return;
+    const labels = ['Mã mẫu trang 1'];
+    if (printed.length) labels.push(printed.length + ' mã in');
+    if (pen.length) labels.push(pen.length + ' dòng viết tay cần xem');
+    samplePanel.append(text('summary', labels.join(' · ')));
+    if (printed.length) samplePanel.append(text('p', printed.join(' · ')));
+    for (const entry of pen) {
+      const line = document.createElement('div');
+      const guess = entry?.suggestion;
+      const label = /^[0-9?]{2}-[0-9?]{6}$/.test(guess || '') ? 'Đối chiếu ' + guess : 'Chưa rõ mã';
+      line.append(text('span', label));
+      if (typeof entry?.preview === 'string' && entry.preview.startsWith('data:image/png;base64,')) {
+        const img = document.createElement('img');
+        img.src = entry.preview;
+        img.alt = 'Ảnh mã mẫu viết tay trên phiếu';
+        line.append(img);
+      }
+      samplePanel.append(line);
+    }
+  }
+
   function updateReadInfo(row) {
+    updateSamplePanel(row);
     const srcLabel = row.nameSource === 'manual'
       ? 'Tên: chỉnh tay'
       : row.nameSource === 'local-gemini'
@@ -255,7 +326,7 @@
           ? 'Tên: OCR trên máy (dự phòng)'
           : 'Tên: mẫu ' + (row.templateName || 'Vi sinh');
     el('microReadInfo').textContent = [srcLabel, row.fallbackReason || '', row.aiNote || ''].filter(Boolean).join(' · ');
-    el('microReadInfo').title = row.fallbackReason || '';
+    el('microReadInfo').title = [row.model, row.fallbackReason, row.aiNote].filter(Boolean).join(' · ');
   }
 
   function syncMissingHighlights() {
@@ -412,7 +483,7 @@
       if (!item?.path) return;
       const existing = rows.find(r => key(r.path) === key(item.path));
       if (existing) {
-        Object.assign(existing, { requiresReview: false }, item, { checked: existing.saved ? false : validName(item.name) && !item.requiresReview });
+        if (!existing.saved) updateScan(existing, item);
         return existing;
       }
       const row = { ...item, uid: crypto.randomUUID(), pdf: true, checked: validName(item.name) && !item.requiresReview };
@@ -423,11 +494,13 @@
     };
     await work('load', async token => {
       message(label);
+      const useGemini = await geminiEnabled();
+      if (token !== generation) return;
       const result = await scanner.run({
         operation: 'rename',
         microOnly: true,
-        useGemini: el('microUseGemini').checked,
-        ...payload
+        ...payload,
+        useGemini
       }, page => {
         if (token !== generation || !page) return;
         if (page.progress?.label) message(page.progress.label);
@@ -514,14 +587,14 @@
   };
 
   el('microSelectAll').onchange = () => {
+    const selecting = el('microSelectAll').checked;
     for (const r of rows) {
-      r.checked = el('microSelectAll').checked;
-      if (r.checked) r.saved = false;
+      if (!selecting || bulkReady(r)) r.checked = selecting;
     }
     renderList();
   };
 
-  function onFieldEdit() {
+  function onFieldEdit(fieldId) {
     const r = current();
     if (!r) return;
     r.fields = {
@@ -535,11 +608,12 @@
     const rebuilt = buildNameFromFields(r);
     r.name = rebuilt;
     el('microName').value = rebuilt;
-    if (rebuilt) {
+    if (fieldId === 'microFieldDate') r.dateNeedsReview = false;
+    r.requiresReview = !!r.dateNeedsReview;
+    if (rebuilt && !r.requiresReview) {
       r.warning = '';
       el('microWarning').hidden = true;
     }
-    r.requiresReview = false;
     r.nameSource = 'manual';
     r.fallbackReason = '';
     r.aiNote = '';
@@ -553,13 +627,14 @@
   }
 
   for (const id of ['microFieldMode', 'microFieldUnit', 'microFieldAnalyte', 'microFieldMethod', 'microFieldDate']) {
-    if (el(id)) el(id).addEventListener(id === 'microFieldMode' ? 'change' : 'input', onFieldEdit);
+    if (el(id)) el(id).addEventListener(id === 'microFieldMode' ? 'change' : 'input', () => onFieldEdit(id));
   }
 
   el('microName').oninput = () => {
     const r = current();
     if (!r) return;
     r.name = el('microName').value.trim();
+    r.dateNeedsReview = false;
     r.requiresReview = false;
     r.nameSource = 'manual';
     r.fallbackReason = '';
@@ -579,21 +654,22 @@
     let reloaded = false;
     await work('load', async token => {
       message('Đang đọc lại phiếu PDF Vi sinh…');
+      const useGemini = await geminiEnabled();
+      if (token !== generation) return;
       const d = await scanner.run({
         operation: 'rename',
         files: [r.path],
         microOnly: true,
         forceRefresh: true,
-        useGemini: el('microUseGemini').checked
+        useGemini
       }, () => {});
       if (token !== generation || !d) return;
       if (!d.ok) throw Error(d.error || 'Chưa đọc được file.');
-      Object.assign(r, { requiresReview: false, model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, d.items[0]);
-      r.checked = validName(r.name) && !r.requiresReview;
+      updateScan(r, d.items[0]);
       reloaded = true;
       renderList();
       renderEditor();
-      message(r.aiNote || 'Đã đọc lại phiếu Vi sinh. Gemini chỉ hỗ trợ phần OCR chưa rõ.');
+      message(r.aiNote || (r.nameSource === 'local-gemini' ? 'Đã đối chiếu vùng chưa rõ với Gemini.' : 'Đã đọc lại phiếu Vi sinh trên máy.'));
     });
     if (reloaded) await preview();
   };
@@ -605,12 +681,14 @@
       if (!targets.length) return;
       await work('load', async token => {
         message(`Đang đọc lại ${targets.length} phiếu Vi sinh…`);
+        const useGemini = await geminiEnabled();
+        if (token !== generation) return;
         const d = await scanner.run({
           operation: 'rename',
           files: targets.map(r => r.path),
           microOnly: true,
           forceRefresh: true,
-          useGemini: el('microUseGemini').checked
+          useGemini
         }, page => {
           if (token !== generation || !page) return;
           if (page.progress?.label) message(page.progress.label);
@@ -620,8 +698,7 @@
               for (const item of ev.items || []) {
                 const row = rows.find(r => key(r.path) === key(item.path));
                 if (row) {
-                  Object.assign(row, { requiresReview: false, model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, item);
-                  row.checked = validName(row.name) && !row.requiresReview;
+                  updateScan(row, item);
                   changed = true;
                 }
               }
@@ -637,8 +714,7 @@
         for (const item of d.items || []) {
           const row = rows.find(r => key(r.path) === key(item.path));
           if (row) {
-            Object.assign(row, { requiresReview: false, model: '', aiNote: '', fallbackReason: '', saved: false, savedPath: null, error: null }, item);
-            row.checked = validName(row.name) && !row.requiresReview;
+            updateScan(row, item);
           }
         }
         dedupePendingNames();
@@ -825,7 +901,7 @@
     const row = find();
     if (row && row.uid !== activeId && !operation) await select(row.uid);
   }
-  window.TentamusMicroRecords = { openFile, addPdf, scanFolder, current: () => current(), rows: () => rows };
+  window.TentamusMicroRecords = { geminiEnabled, openFile, addPdf, scanFolder, current: () => current(), rows: () => rows };
   renderList();
   undoState();
 })();

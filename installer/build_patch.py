@@ -25,6 +25,16 @@ def owned(name):
                                     'PDFRenamer/licenses/', 'PDFRenamer/local-ocr/', 'PDFRenamer/tesseract-ocr/')))
 
 
+def legacy_ocr_dll(name):
+    name = name.casefold().replace(chr(92), '/')
+    return name.startswith('pdfrenamer/tesseract-ocr/') and name.endswith('.dll')
+
+
+def is_notice(name):
+    return name.startswith(('NOTICES/', 'PDFRenamer/licenses/', 'PDFRenamer/local-ocr/licenses/',
+                            'PDFRenamer/tesseract-ocr/licenses/'))
+
+
 def get(url, api=False):
     headers = {'User-Agent': 'Tentamus-Patch-Builder'}
     if api and os.environ.get('GH_TOKEN'):
@@ -90,6 +100,8 @@ def build(payload, output, repo, prior=None):
     files = []
     for entry in source['files']:
         name = entry['path']
+        if legacy_ocr_dll(name):
+            raise ValueError('Unexpected DLL in static OCR package: ' + name)
         if not entry['install'] or not owned(name):
             continue
         if '\\' in name or any(part in ('', '.', '..') for part in name.split('/')):
@@ -102,23 +114,44 @@ def build(payload, output, repo, prior=None):
     required = {MAIN, UPDATER, 'Tentamus Lab Assistant Launcher.exe',
                 'Tentamus_Lab_Assistant_Extension/manifest.json', 'Tentamus_Lab_Assistant_Extension/update-state.json',
                 'Tentamus_Lab_Assistant_Extension/arito_hook.js', 'Tentamus_Lab_Assistant_Extension/m1a_dkkn.js'}
-    if not required.issubset({f['path'] for f in files}):
-        raise ValueError('Incomplete patch package')
+    paths = {f['path'] for f in files}
+    if 'PDFRenamer/pdfium.dll' in paths:
+        required.update({'NOTICES/Rust-dependencies.txt', 'NOTICES/RustyFiles-LICENSE.txt',
+                         'PDFRenamer/licenses/NATIVE_NOTICES.txt', 'PDFRenamer/licenses/PDFium-LICENSE.txt',
+                         'PDFRenamer/local-ocr/licenses/Apache-2.0.txt',
+                         'PDFRenamer/tesseract-ocr/tesseract.exe'})
+        required.update('PDFRenamer/tesseract-ocr/licenses/' + name + '.txt'
+                        for name in ('Tesseract-Apache-2.0', 'tessdata_fast-Apache-2.0', 'Leptonica',
+                                     'libpng', 'libpng-MIT', 'libpng-MIT-0', 'zlib'))
+    if not required.issubset(paths):
+        raise ValueError('Incomplete patch package: ' + ', '.join(sorted(required - paths)))
     output.mkdir(parents=True, exist_ok=True)
     previous_files = {f['path']: f for f in prior['files']} if prior else {}
     archives = {a['name']: a for a in prior['archives']} if prior else {}
+    # Rebase once: a previously unchanged model can share a ZIP with legacy
+    # DLLs. Normal installs still skip the new runtime when local hashes match.
+    rebase = any(legacy_ocr_dll(path) for path in previous_files)
+    notices = {f['path'] for f in files if is_notice(f['path'])}
     groups = {}
     for f in files:
         old = previous_files.get(f['path'])
-        if old and old['sha256'] == f['sha256'] and old['bytes'] == f['bytes']:
+        if (old and not rebase and f['path'] not in notices
+                and old['sha256'] == f['sha256'] and old['bytes'] == f['bytes']):
             f['archive'] = old['archive']
         else:
-            role = 'App' if f['path'] in (MAIN, UPDATER, 'Tentamus Lab Assistant Launcher.exe') or f['path'].startswith(('Tentamus_Lab_Assistant_Extension/', 'NOTICES/')) else 'Runtime'
+            # Include the changed static executable in the offline patch. Retain
+            # large traineddata and ONNX files in the on-demand repair archive.
+            app = (f['path'] in (MAIN, UPDATER, 'Tentamus Lab Assistant Launcher.exe',
+                                 'PDFRenamer/tesseract-ocr/tesseract.exe')
+                   or f['path'] in notices or f['path'].startswith('Tentamus_Lab_Assistant_Extension/'))
+            role = 'App' if app else 'Runtime'
             name = f'Tentamus_Lab_Assistant_v{target}_{role}_Files.zip'
             groups.setdefault(name, []).append(f['path'])
             f['archive'] = name
     for name, paths in groups.items():
-        raw = zip_files(paths, lambda p: (payload / p).read_bytes())
+        # Keep independent ZIP downloads self-contained as well.
+        extra = {p for p in notices if p.startswith('PDFRenamer/')} if name.endswith('_Runtime_Files.zip') else set()
+        raw = zip_files(set(paths) | extra, lambda p: (payload / p).read_bytes())
         (output / name).write_bytes(raw)
         archives[name] = dict(name=name, url=f'https://github.com/{repo}/releases/download/v{target}/{name}',
                               bytes=len(raw), sha256=digest(raw))

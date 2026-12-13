@@ -53,6 +53,44 @@ with tempfile.TemporaryDirectory(prefix='tentamus-patch-builder-test-') as temp:
     app = root / 'second/Tentamus_Lab_Assistant_v99.0.1_App_Files.zip'
     with zipfile.ZipFile(app) as z:
         assert z.namelist() == [builder.MAIN], 'The next archive must contain only changed files'
+    # Legacy installations may have acquired an unchanged model from an archive
+    # also containing obsolete OCR DLLs. That archive must never be reused.
+    from copy import deepcopy
+    legacy = deepcopy(first)
+    old_runtime = model['archive']
+    retired = 'PDFRenamer/tesseract-ocr/libjbig-0.dll'
+    legacy['files'].append(dict(path=retired, archive=old_runtime))
+    docs = ('NOTICES/Rust-dependencies.txt', 'PDFRenamer/tesseract-ocr/licenses/Leptonica.txt')
+    for path in docs:
+        file = payload / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b'notice')
+        entries.append(dict(path=path, bytes=6, sha256=builder.digest(b'notice'), install=True))
+    engine = 'PDFRenamer/tesseract-ocr/tesseract.exe'
+    (payload / engine).write_bytes(b'static')
+    next(e for e in entries if e['path'] == engine).update(bytes=6, sha256=builder.digest(b'static'))
+    (payload / 'package-manifest.json').write_text(json.dumps(package))
+    clean = builder.build(payload, root / 'clean', 'test/repo', legacy)
+    assert old_runtime not in json.dumps(clean) and retired not in json.dumps(clean)
+    assert all('v99.0.1' in a['name'] for a in clean['archives'])
+    for a in clean['archives']:
+        if 'v99.0.1' in a['name']:
+            with zipfile.ZipFile(root / 'clean' / a['name']) as z:
+                assert z.read(docs[1]) == b'notice'
+                if '_App_' in a['name']:
+                    assert z.read(docs[0]) == b'notice' and z.read(engine) == b'static'
+                else:
+                    assert z.read(model['path']) == content[model['path']]
+    entries.append(dict(path=retired, install=True))
+    (payload / 'package-manifest.json').write_text(json.dumps(package))
+    try:
+        builder.build(payload, root / 'invalid', 'test/repo')
+    except ValueError as err:
+        assert 'Unexpected DLL' in str(err)
+    else:
+        raise AssertionError('Retired DLL was accepted')
+    entries.pop()
+    (payload / 'package-manifest.json').write_text(json.dumps(package))
     (payload / builder.MAIN).write_bytes(b'tampered')
     try:
         builder.build(payload, root / 'tampered', 'test/repo', first)

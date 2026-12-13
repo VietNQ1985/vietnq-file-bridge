@@ -3,8 +3,9 @@ $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $nativeRoot = Join-Path $root 'target/native'
 $app = [IO.Path]::GetFullPath((Join-Path $nativeRoot 'PDFRenamer'))
 if (-not $app.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid native output directory.' }
+. (Join-Path $PSScriptRoot 'check_tesseract.ps1')
 $archives = @{
-    'tesseract-ocr.zip' = '20CBACCB641D69EF8F2605618C2F56C3C18A570396EBCC63D784E06F59C25220'
+    'tesseract-ocr.zip' = $TesseractSha256
     'pdfium-win-x64.tgz' = '7AF887B8D1644395B5B2F536C67E58C8901E6CD5D3AE78B6D1AA94E6CB92017F'
 }
 foreach ($name in $archives.Keys) {
@@ -17,6 +18,7 @@ $pdfium = Join-Path $stage 'pdfium'
 $package = Join-Path $stage 'PDFRenamer'
 New-Item -ItemType Directory -Force -Path $pdfium,$package | Out-Null
 Expand-Archive -LiteralPath (Join-Path $PSScriptRoot 'tesseract-ocr.zip') -DestinationPath $package
+Assert-TesseractPackage $package
 & tar.exe -xzf (Join-Path $PSScriptRoot 'pdfium-win-x64.tgz') -C $pdfium
 if ($LASTEXITCODE -ne 0) { throw 'Cannot unpack PDFium.' }
 Copy-Item -LiteralPath (Join-Path $pdfium 'bin/pdfium.dll') -Destination $package

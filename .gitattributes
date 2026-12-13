@@ -1,5 +1,9 @@
 # PDF cross-reference offsets must survive Windows checkout byte for byte.
 tests/fixtures/*.pdf binary
+tests/fixtures/*.png binary
+# Preserve upstream license formatting and keep generated notices stable on Windows.
+assets/Rust-licenses.txt -text whitespace=-blank-at-eol,-blank-at-eof
+installer/WebView2-rs-MIT.txt -text
 # The embedded gzip must match the HTML source byte for byte.
 assets/viewer_v2.html -text whitespace=cr-at-eol
 

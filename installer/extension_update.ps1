@@ -138,7 +138,7 @@ function Update-TentamusExtension {
 }
 function Complete-TentamusExtensionUpdate($Transaction,[switch]$Rollback) {
     foreach($target in $Transaction.targets){
-        $bytes=[Text.Encoding]::UTF8.GetBytes((@{ready=$true;version=$Transaction.version;rollback=[bool]$Rollback} | ConvertTo-Json -Compress))
+        $bytes=[Text.Encoding]::UTF8.GetBytes(([ordered]@{ready=$true;rollback=[bool]$Rollback;version=$Transaction.version} | ConvertTo-Json -Compress))
         Write-ExtensionFileAtomic (Join-Path $target 'update-state.json') $bytes
     }
 }

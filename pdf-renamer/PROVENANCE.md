@@ -17,10 +17,22 @@ reference for synthetic text. It includes 75 field/name cases plus helper cases.
 No reference bytecode or interpreter is included in source or release packages.
 Synthetic embedded/scanned PDFs also exercise native rendering and OCR.
 
-Native dependencies are pinned by SHA256 in build.ps1. PDFium is the Windows x64
-binary from bblanchon/pdfium-binaries, chromium/8193. Portable Tesseract and
-vie/eng/osd data are retained from the owner's v13 archive. License notices
-are packaged under PDFRenamer/licenses. See NATIVE_NOTICES.txt.
+Native dependencies are pinned by SHA256 in build.ps1 and check_tesseract.ps1. PDFium is the Windows x64
+binary from bblanchon/pdfium-binaries, chromium/8193. Tesseract is built from pinned upstream sources with static MSVC, Leptonica,
+libpng and zlib. PDFium renders PDF pages to PNG before OCR. This is not a
+general TIFF or JPEG CLI. The three tessdata_fast 4.1.0 models match v13
+byte for byte. See PDFRenamer/licenses and PDFRenamer/tesseract-ocr/licenses.
+
+To refresh the committed archive only, run in an x64 VS 2022 developer shell
+with CMake, Ninja and Python 3 (tested with MSVC 19.44 and CMake 4.4.4):
+
+    python pdf-renamer/build_tesseract.py --output new-ocr.zip
+
+For an offline rebuild, add --cache pointing to the four .tgz files named
+zlib, png, lept and tess, the three .traineddata files and tessdata_fast LICENSE.
+Check dumpbin imports, notices and OCR tests before replacing the archive
+and updating the SHA-256 pin in check_tesseract.ps1. Compiler versions and embedded
+build dates can change the output hash.
 
 Build with Rust/Cargo and PowerShell only:
 ./pdf-renamer/build.ps1

@@ -3,6 +3,9 @@ use parking_lot::Mutex;
 use rapidocr_core::{model::PPOCRV5_EN_MOBILE, OcrRuntime, RapidOcr};
 use std::{collections::HashMap, sync::OnceLock};
 
+#[path = "micro_column.rs"]
+mod micro_column;
+
 static PAGES: OnceLock<Mutex<HashMap<String, LocalPage>>> = OnceLock::new();
 
 static ENGINE: OnceLock<Mutex<Option<RapidOcr>>> = OnceLock::new();
@@ -15,7 +18,10 @@ pub struct LocalPage {
     pub header_only: bool,
     pub date: Option<crate::handwritten_date::DateRead>,
     pub text: String,
+    pub regions: crate::micro_regions::Regions,
     pub date_png: Option<Vec<u8>>,
+    pub printed_codes: Vec<String>,
+    pub pen_samples: Vec<micro_column::PenSample>,
 }
 
 #[derive(Clone, Copy)]
@@ -127,7 +133,10 @@ pub(crate) fn micro_header(text: &str) -> String {
         .nth(24)
         .map_or(text.len(), |(n, _)| n);
     let (head, tail) = text.split_at(end);
-    let head = SPLIT_TITLE.replace_all(head, "$1 $2");
+    static MODE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?im)^(?:Đ|D)INH[ \t]+LU[Q0]NG\b").unwrap());
+    let head = MODE.replace_all(head, "DINH LUONG");
+    let head = SPLIT_TITLE.replace_all(&head, "$1 $2");
     let head = ISO.replace_all(&head, |m: &regex::Captures<'_>| {
         let mut method = format!("ISO {}", &m[1]);
         if let Some(part) = m.get(2) {
@@ -189,6 +198,7 @@ pub fn text_page_refresh(
     let (image, _, _) = native_pdf::render_rgb(path, 0, 2.1, 0., 1., token)?;
     let mut header_only = false;
     let mut first = None;
+    let mut table_unit = None;
     if let Some(template) = template {
         let region = image::imageops::crop_imm(
             &image,
@@ -209,7 +219,15 @@ pub fn text_page_refresh(
             let fields =
                 crate::record_templates::extract_pdf_fields(&micro_header(&text), template);
             if !fields.analyte.is_empty()
-                && (fields.mode == "DT" || (fields.mode == "DL" && !fields.unit.is_empty()))
+                && fields.mode == "DL"
+                && fields.unit.is_empty()
+                && fields.method.chars().any(|c| c.is_ascii_digit())
+            {
+                table_unit = micro_column::repeated_unit(&image, token);
+            }
+            if !fields.analyte.is_empty()
+                && (fields.mode == "DT"
+                    || (fields.mode == "DL" && (!fields.unit.is_empty() || table_unit.is_some())))
                 && fields.method.chars().any(|c| c.is_ascii_digit())
                 && output.lines.iter().any(|line| date_label(&line.text))
             {
@@ -246,6 +264,7 @@ pub fn text_page_refresh(
     ];
     let (header, _, _) = native_pdf::render_rgb(path, 0, 4.2, 0., 0.3, token)?;
     let mut date = None;
+    let mut regions = crate::micro_regions::Regions::locate(&result, &image);
     let date_png = (|| {
         let points = date_line.map(|line| &line.bbox.points).unwrap_or(&fallback);
         let x0 = (points
@@ -295,13 +314,26 @@ pub fn text_page_refresh(
                 d.requires_review = true;
             }
         }
+        // Keep the wide local fallback for manual review only.
+        let localized = !missing_label && crop.width() <= header.width()/2
+            && crop.height() <= header.height()/5 && crop.width() >= crop.height();
         let mut encoded = std::io::Cursor::new(Vec::new());
         image::DynamicImage::ImageRgb8(crop)
             .write_to(&mut encoded, image::ImageFormat::Png)
             .ok()?;
+        if localized {
+            regions.date = Some(encoded.get_ref().clone());
+        }
         Some(encoded.into_inner())
     })();
+    token.check()?;
+    if header_only && (date.is_none() || missing_label) {
+        return text_page_refresh(path, fingerprint, false, None, token);
+    }
+    let samples = micro_column::scan(&image, token)?;
     let page = LocalPage {
+        printed_codes: samples.printed,
+        pen_samples: samples.pen,
         cache_hit: false,
         header_only,
         date,
@@ -310,8 +342,10 @@ pub fn text_page_refresh(
             .into_iter()
             .filter(|line| line.score >= 0.8)
             .map(|line| line.text)
+            .chain(table_unit.filter(|_| header_only).map(str::to_owned))
             .collect::<Vec<_>>()
             .join("\n"),
+        regions,
         date_png,
     };
     token.check()?;
@@ -321,9 +355,6 @@ pub fn text_page_refresh(
         != fingerprint
     {
         return Err("PDF đã thay đổi khi đang đọc".into());
-    }
-    if header_only && (page.date.is_none() || missing_label) {
-        return text_page_refresh(path, fingerprint, false, None, token);
     }
     let mut pages = cache.lock();
     if pages.len() >= 32 {
@@ -365,6 +396,11 @@ mod tests {
             assert_eq!(fields.analyte, analyte);
             assert_eq!(fields.method, method);
         }
+        let fragmented = micro_header("DINH LUQNG BACILLUS\nCEREUS (CFU)\nAOAC 980 . 31");
+        let repaired = crate::record_templates::extract_pdf_fields(&fragmented, pdf);
+        assert_eq!(repaired.mode, "DL");
+        assert_eq!(repaired.method, "AOAC 980.31");
+        assert_eq!(repaired.analyte, "Bacillus cereus");
         let body = format!("{}IS0 4831 : 2006\n26-084883", "dòng\n".repeat(25));
         assert_eq!(micro_header(&body), body);
         assert!(date_label("Ngày kiểm:"));

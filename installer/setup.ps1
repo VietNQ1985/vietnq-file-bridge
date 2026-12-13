@@ -177,9 +177,13 @@ try {
             if($fresh -or $existing -or $branded){New-Item -Path $key -Force | Out-Null;Set-ItemProperty -LiteralPath $key -Name 'Tentamus Lab Assistant' -Value ('"'+$targetExe+'" --background') -ErrorAction Stop;Remove-ItemProperty -LiteralPath $key -Name VietNQFileBridge -ErrorAction SilentlyContinue}
         } catch {$warnings.Add('Windows startup was not changed (policy/permission): '+$_.Exception.Message)}
     }
-    $phase='Archiving obsolete installer and extension files from the previous installation'
+    $phase='Archiving obsolete installer, OCR and extension files'
     $obsolete=@('1_Chay_Cai_Dat.bat','2_Cai_Extension_Chrome_Edge.bat','Go_Cai_Dat.bat','setup.ps1','desktop_integration.ps1','uninstall.ps1','ensure_webview2.ps1','install_native.ps1','config.ini.sample','HUONG_DAN_CAI_DAT.txt','PDFRenamer/HUONG_DAN_WEB.txt','PDFRenamer/README_V13.md')
-    if($oldReceipt){$obsolete+=@($oldReceipt.files | Where-Object {$_ -like 'VietNQ_Arito_Extension/*'})}
+    if($oldReceipt){
+        $obsolete+=@($oldReceipt.files | Where-Object {
+            $_ -like 'VietNQ_Arito_Extension/*' -or $_ -match '^PDFRenamer/tesseract-ocr/[^/\\:]+\.dll$'
+        })
+    }
     foreach($relative in $obsolete){
         if(-not $oldReceipt -or $oldReceipt.files -notcontains $relative -or $installedFiles -contains $relative){continue}
         $oldFile=Get-ChildPath $destination $relative

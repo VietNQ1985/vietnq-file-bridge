@@ -833,8 +833,9 @@ pub fn extract_pdf_fields(text: &str, pdf_cfg: &Pdf) -> ExtractedFields {
         }
     }
 
+    // An optional letter belongs to the method only on the same line.
     let method_re = Regex::new(
-        r"(?i)\b((?:EN\s+ISO|ISO(?:/TS|/IEC)?|TCVN|AOAC(?:\s+Official\s+Method)?|FDA\s*[/\\|.\-]?\s*BAM|BAM|SMEWW|NMKL|ASTM|APHA)\s+(?:Chapter\s+\d+[A-Za-z0-9.\-/]*|[A-Za-z0-9][A-Za-z0-9.\-/]*(?:\s+[A-Z]\b)?)(?:\s*[:\-]\s*\d{2,4})*)",
+        r"(?i)\b((?:EN\s+ISO|ISO(?:/TS|/IEC)?|TCVN|AOAC(?:\s+Official\s+Method)?|FDA\s*[/\\|.\-]?\s*BAM|BAM|SMEWW|NMKL|ASTM|APHA)\s+(?:Chapter\s+\d+[A-Za-z0-9.\-/]*|[A-Za-z0-9][A-Za-z0-9.\-/]*(?:[ \t]+[A-Z]\b)?)(?:\s*[:\-]\s*\d{2,4})*)",
     )
     .unwrap();
     let mut method = method_re
@@ -1321,6 +1322,9 @@ Ngày thẩm tra: 05.12.26   Ngày ban hành: 03/01/2022";
         assert_eq!(plan.fields.analyte, "Coliforms");
         assert_eq!(plan.fields.unit, "MPN");
         assert_eq!(plan.fields.method, "ISO 4831-2006");
+        let cfg = plan.template.pdf.as_ref().unwrap();
+        assert_eq!(extract_pdf_fields("AOAC 980.31\nI.LC", cfg).method, "AOAC 980.31");
+        assert_eq!(extract_pdf_fields("SMEWW 4500 B", cfg).method, "SMEWW 4500 B");
         assert_eq!(plan.fields.date, "01122026");
 
         let ecoli_text = "\

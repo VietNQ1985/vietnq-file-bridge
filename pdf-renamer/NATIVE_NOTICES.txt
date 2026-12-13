@@ -5,11 +5,17 @@ included under licenses/pdfium-third-party. Windows x64 binary supplied by
 https://github.com/bblanchon/pdfium-binaries/releases/tag/chromium%2F8193
 SHA256: 7AF887B8D1644395B5B2F536C67E58C8901E6CD5D3AE78B6D1AA94E6CB92017F
 
-Tesseract OCR: Apache License 2.0, https://github.com/tesseract-ocr/tesseract
-Portable binaries and eng/vie/osd data retained from the owner's v13 package.
-Tesseract Windows build: https://github.com/UB-Mannheim/tesseract/wiki
-Leptonica: BSD 2-clause, http://www.leptonica.org/about-the-license.html
-The portable distribution also includes native dependencies from MSYS2.
-Their corresponding licenses and source are available through
-https://packages.msys2.org/ (match the DLL names and version information).
-These native PDF and OCR components do not include a Python interpreter.
+Tesseract 5.5.5 (Apache-2.0), static Windows x64 build for PNG pages.
+https://github.com/tesseract-ocr/tesseract/tree/5.5.5
+Training data eng, vie and osd (Apache-2.0) from tessdata_fast 4.1.0.
+https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0
+Leptonica 1.87.0 (BSD-2-Clause, PNG enabled, TIFF disabled).
+https://github.com/DanBloomberg/leptonica/tree/1.87.0
+libpng 1.6.59 (PNG Reference Library License version 2).
+https://github.com/pnggroup/libpng/tree/v1.6.59
+zlib 1.4 (zlib license).
+https://github.com/madler/zlib/tree/v1.4
+
+Copyright and license texts are included in PDFRenamer/tesseract-ocr/licenses.
+Upstream source files are used as published. Build options and input hashes
+are recorded in pdf-renamer/build_tesseract.py in the application sources.

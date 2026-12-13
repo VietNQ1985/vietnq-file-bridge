@@ -6,6 +6,9 @@ use parking_lot::Mutex;
 use rapidocr_core::OcrRuntime;
 use std::{collections::HashMap, sync::OnceLock};
 
+#[path = "mono_date.rs"]
+mod mono_date;
+
 static MODEL: OnceLock<Mutex<Option<Session>>> = OnceLock::new();
 
 #[derive(Clone, Debug)]
@@ -96,6 +99,19 @@ fn components(mask: &Mask) -> Vec<Blob> {
 }
 
 fn pen_mask(image: &RgbImage, blue_delta: i16) -> Option<(Mask, bool)> {
+    pen_channels(image, blue_delta, 3)
+}
+
+fn pen_channels(image: &RgbImage, blue_delta: i16, green_delta: i16) -> Option<(Mask, bool)> {
+    ink_mask(image, blue_delta, green_delta, None)
+}
+
+fn ink_mask(
+    image: &RgbImage,
+    blue_delta: i16,
+    green_delta: i16,
+    max_ink: Option<u8>,
+) -> Option<(Mask, bool)> {
     let (w, h) = (image.width() as usize, image.height() as usize);
     if w == 0 || h == 0 || w * h > 4_000_000 {
         return None;
@@ -104,7 +120,10 @@ fn pen_mask(image: &RgbImage, blue_delta: i16) -> Option<(Mask, bool)> {
         .pixels()
         .map(|p| {
             let [r, g, b] = p.0;
-            if b as i16 - r as i16 > blue_delta && b as i16 - g as i16 > 3 && r < 245 {
+            if b as i16 - r as i16 > blue_delta
+                && b as i16 - g as i16 > green_delta
+                && max_ink.map_or(r < 245, |limit| r.min(g) <= limit)
+            {
                 255
             } else {
                 0
@@ -226,6 +245,21 @@ fn normalize(mask: &Mask) -> Option<Vec<f32>> {
         }
     }
     Some(normalized)
+}
+
+pub(crate) fn digit_scores(
+    images: Vec<image::GrayImage>,
+    token: &Cancellation,
+) -> Result<Vec<[f32; 10]>, String> {
+    let masks = images
+        .into_iter()
+        .map(|img| Mask {
+            w: img.width() as usize,
+            h: img.height() as usize,
+            pixels: img.into_raw(),
+        })
+        .collect::<Vec<_>>();
+    infer(&masks, token)
 }
 
 fn infer(crops: &[Mask], token: &Cancellation) -> Result<Vec<[f32; 10]>, String> {
@@ -399,6 +433,15 @@ fn decode(
     // A year written as dd/mm/yy is a suggestion only. Never infer a
     // shortened year from six undelimited digits or from a partial segment.
     let short_year = separators.len() >= 2 && groups[2].len() == 2;
+    decode_groups(&groups, is_blue, short_year, token)
+}
+
+fn decode_groups(
+    groups: &[&[Blob]],
+    is_blue: bool,
+    short_year: bool,
+    token: &Cancellation,
+) -> Result<Option<(f64, DateRead)>, String> {
     let mut reads = Vec::new();
     for (i, group) in groups.iter().enumerate() {
         let masks: Vec<_> = group.iter().map(|b| b.mask.clone()).collect();
@@ -507,19 +550,88 @@ fn consensus(primary: Option<DateRead>, alternatives: Vec<DateRead>) -> Option<D
     Some(fallback)
 }
 
+// JPEG chroma bleed can connect adjacent digits even when the classifier is
+// confident. Check darker ink independently of the blue-channel thresholds.
+fn reconcile_ink(mut primary: Option<DateRead>, readings: &[DateRead]) -> Option<DateRead> {
+    let strong = readings
+        .iter()
+        .filter(|r| !r.requires_review)
+        .collect::<Vec<_>>();
+    let best = strong
+        .iter()
+        .copied()
+        .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
+    if let Some(candidate) = best {
+        let support = readings.iter().filter(|r| r.date == candidate.date).count();
+        let replacing_strong = primary.as_ref().is_some_and(|d| !d.requires_review);
+        if primary.as_ref().is_none_or(|d| d.date != candidate.date)
+            && support >= 2
+            && (!replacing_strong || strong.len() >= 2)
+            && strong.iter().all(|r| r.date == candidate.date)
+        {
+            // The two methods disagree, or there was no original reading.
+            // Show the corroborated alternative, but never preselect it.
+            let mut proposed = candidate.clone();
+            proposed.requires_review = true;
+            return Some(proposed);
+        }
+    }
+    if let Some(d) = &mut primary {
+        if readings
+            .iter()
+            .any(|r| r.date != d.date && !r.requires_review)
+            || readings.iter().filter(|r| r.date != d.date).count() >= 2
+        {
+            d.requires_review = true;
+        }
+    }
+    primary
+}
+
+fn check_ink(
+    image: &RgbImage,
+    primary: Option<DateRead>,
+    token: &Cancellation,
+) -> Result<Option<DateRead>, String> {
+    let mut checks = Vec::new();
+    for level in [215, 225, 190, 205, 235] {
+        token.check()?;
+        let Some((mask, true)) = ink_mask(image, 4, 2, Some(level)) else {
+            continue;
+        };
+        if let Some((_, d)) = decode(&components(&mask), true, token)? {
+            if checks.is_empty()
+                && primary
+                    .as_ref()
+                    .is_some_and(|p| p.date == d.date && !p.requires_review && !d.requires_review)
+            {
+                return Ok(primary);
+            }
+            checks.push(d);
+        }
+    }
+    Ok(reconcile_ink(primary, &checks))
+}
+
 pub fn read(image: &RgbImage, token: &Cancellation) -> Result<Option<DateRead>, String> {
     token.check()?;
     let Some((mask, is_blue)) = pen_mask(image, 12) else {
-        return Ok(None);
+        return mono_date::read(image, token);
     };
+    if !is_blue {
+        let (date, ruled) = mono_date::read_form(image, token)?;
+        if ruled || date.is_some() {
+            return Ok(date);
+        }
+    }
     let blobs = components(&mask);
     if is_blue {
         let primary = decode(&blobs, true, token)?.map(|(_, value)| value);
-        if primary.as_ref().is_some_and(|d| !d.requires_review)
-            || image.width() > 1400
-            || image.height() > 240
-        {
+        if image.width() > 1400 || image.height() > 240 {
             return Ok(primary);
+        }
+        if primary.as_ref().is_some_and(|d| !d.requires_review) {
+            return check_ink(image, primary, token);
         }
         // Only retry a small uncertain crop. A stronger reading must pass
         // the original per-digit checks and agree with all other readings.
@@ -538,7 +650,33 @@ pub fn read(image: &RgbImage, token: &Cancellation) -> Result<Option<DateRead>, 
                 alternatives.push(value);
             }
         }
-        return Ok(consensus(primary, alternatives));
+        // A blue pen can have stronger separation from green than from red.
+        // Re-read only uncertain crops. Never count a weak vote as a strong one.
+        if alternatives.iter().all(|d| d.requires_review) {
+            let mut extra = Vec::new();
+            for level in [6, 8, 10, 12] {
+                token.check()?;
+                let Some((retry, true)) = pen_channels(image, 3, level) else {
+                    continue;
+                };
+                if let Some((_, value)) = decode(&components(&retry), true, token)? {
+                    extra.push(value);
+                }
+            }
+            if extra.iter().filter(|d| !d.requires_review).count() >= 2 {
+                alternatives.extend(extra);
+            }
+        }
+        let checked = check_ink(image, consensus(primary, alternatives), token)?;
+        if checked
+            .as_ref()
+            .is_none_or(|d| d.requires_review && d.confidence < 0.80)
+        {
+            if let Some(date) = mono_date::read(image, token)? {
+                return Ok(Some(date));
+            }
+        }
+        return Ok(checked);
     }
     // With black ink, printed labels can precede the date. Evaluate suffixes;
     // uncertain readings remain visible for review, never silently corrected.
@@ -557,6 +695,55 @@ pub fn read(image: &RgbImage, token: &Cancellation) -> Result<Option<DateRead>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn disagreement_never_auto_selects_a_date() {
+        let read = |date: &str, review| DateRead {
+            date: date.into(),
+            requires_review: review,
+            confidence: 0.93,
+        };
+        let first = read("15052021", false);
+        let other = read("15052027", false);
+        let single = reconcile_ink(Some(first.clone()), std::slice::from_ref(&other)).unwrap();
+        assert!(single.requires_review);
+        assert_eq!(single.date, first.date);
+        let double = reconcile_ink(Some(first.clone()), &[other.clone(), other.clone()]).unwrap();
+        assert!(double.requires_review);
+        assert_eq!(double.date, other.date);
+        assert!(reconcile_ink(None, std::slice::from_ref(&other)).is_none());
+        assert!(
+            reconcile_ink(Some(read("15052021", true)), std::slice::from_ref(&first))
+                .unwrap()
+                .requires_review
+        );
+        assert!(
+            !reconcile_ink(Some(first.clone()), &[first])
+                .unwrap()
+                .requires_review
+        );
+    }
+
+    #[test]
+    fn synthetic_pen_dates_use_the_packaged_digit_model() {
+        // Two generated blue stroke samples. No real records or external services.
+        for expected in ["01122026", "28112026"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("tests/fixtures/pen-{expected}.png"));
+            let image = image::open(path).unwrap().to_rgb8();
+            let value = read(&image, &Cancellation::default()).unwrap().unwrap();
+            assert_eq!(value.date, expected);
+            let (mask, blue) = pen_mask(&image, 12).unwrap();
+            let mut blobs = components(&mask);
+            assert_eq!(blobs.len(), 10);
+            blobs.drain(6..8);
+            let (_, short) = decode(&blobs, blue, &Cancellation::default())
+                .unwrap()
+                .unwrap();
+            assert_eq!(short.date, expected);
+            assert!(short.requires_review);
+        }
+    }
+
     #[test]
     fn uncertain_date_needs_concordant_ink_and_a_strong_read() {
         let weak = DateRead {

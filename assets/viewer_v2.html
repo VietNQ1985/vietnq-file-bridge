@@ -1419,7 +1419,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         </div>
       </div>
       <div class="record-ai-options">
-        <label title="OCR trên máy đọc trước. Chỉ gửi vùng cần thiết cho Gemini khi còn thiếu hoặc chưa chắc chắn."><input type="checkbox" id="microUseGemini" checked> Gemini hỗ trợ phần chưa rõ</label>
+        <label title="Lưu riêng theo tài khoản Windows. OCR trên máy trước. Chỉ gửi cho Gemini Flash Lite ảnh cắt vùng chưa rõ để đặt tên, không gửi cả PDF."><input type="checkbox" id="microUseGemini" disabled> Gemini hỗ trợ phần chưa rõ</label>
         <button type="button" id="microAnalyzeAll" disabled title="Đọc lại toàn bộ các file chưa đổi tên trong danh sách bằng OCR trong phần mềm">↻ Đọc lại tất cả</button>
         <button type="button" id="microQuickLearn" class="record-primary">✨ Học mẫu Vi sinh</button>
         <button type="button" id="microTemplates">Quản lý mẫu…</button>
@@ -1427,7 +1427,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       </div>
       <div id="microSplit" class="record-split micro-split">
         <aside id="microSidebar" class="record-sidebar" aria-label="Danh sách và chỉnh sửa PDF Vi sinh">
-          <div class="record-list-head"><label><input type="checkbox" id="microSelectAll" disabled> Chọn tất cả</label><button type="button" id="microToggleEditor" class="micro-mini-btn" title="Thu gọn hoặc mở khung chỉnh sửa để xem được nhiều file hơn" disabled>Thu gọn ô sửa</button><span id="microCount">0 file</span></div>
+          <div class="record-list-head"><label><input type="checkbox" id="microSelectAll" disabled> Chọn file sẵn sàng</label><button type="button" id="microToggleEditor" class="micro-mini-btn" title="Thu gọn hoặc mở khung chỉnh sửa để xem được nhiều file hơn" disabled>Thu gọn ô sửa</button><span id="microCount">0 file</span></div>
           <div class="record-list"><div id="microEmpty"><strong>Chọn PDF phiếu thử nghiệm Vi sinh</strong><p>OCR trong phần mềm nhận diện DL/DT, tên chỉ tiêu chuẩn, ĐVT (MPN/CFU), phương pháp (đổi ':' thành '-'). Tự đọc ngày viết tay góc trên trái; Gemini chỉ hỗ trợ khi OCR chưa rõ.</p></div><div id="microRows"></div></div>
           <div id="microVDivider" class="micro-vdivider" role="separator" aria-orientation="horizontal" title="Kéo lên/xuống để mở rộng khung danh sách file (nhấp đúp đặt lại)" hidden></div>
           <section id="microEditor" class="record-editor" hidden>

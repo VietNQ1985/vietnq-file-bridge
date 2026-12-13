@@ -85,6 +85,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'M1A command polling checks failed.' }
           node ./tests/updates-client.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Patch update UI checks failed.' }
+          python -X utf8 ./installer/collect_notices.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'Rust dependency notices are stale.' }
           python ./tests/patch-packaging.py
           if ($LASTEXITCODE -ne 0) { throw 'Patch packaging checks failed.' }
           node ./tests/scan-client.cjs

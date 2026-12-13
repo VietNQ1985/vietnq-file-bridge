@@ -466,7 +466,9 @@ pub(crate) fn process_rename_file(
         } else {
             build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?
         };
+        let mut regions = crate::micro_regions::Regions::default();
         let mut date_png = None;
+        let mut column_codes = Vec::new();
         let mut read_date = None;
         let mut ocr_info = None;
         let mut used_ocr = false;
@@ -488,9 +490,12 @@ pub(crate) fn process_rename_file(
                     } else {
                         format!("{}\n{}", page.text, effective_text)
                     };
+                    regions = page.regions;
                     date_png = page.date_png;
                     read_date = page.date;
-                    ocr_info = Some(json!({"engine":"RapidOCR", "cacheHit":page.cache_hit, "headerOnly":page.header_only}));
+                    column_codes = page.printed_codes;
+                    ocr_info = Some(json!({"engine":"RapidOCR", "cacheHit":page.cache_hit, "headerOnly":page.header_only,
+                        "printedCodes":column_codes,"penSamples":page.pen_samples}));
                 }
                 Err(_) => {
                     token.check().map_err(anyhow::Error::msg)?;
@@ -514,6 +519,12 @@ pub(crate) fn process_rename_file(
             plan =
                 build_micro_plan_from_text(effective_templates, &effective_text, &effective_text)?;
             if let Some(plan) = &mut plan {
+                if plan.template.code_pattern == crate::record_templates::CODE_PATTERN
+                    && !plan.template.filename_template.contains("{codes}") {
+                    for code in column_codes {
+                        if !plan.codes.contains(&code) { plan.codes.push(code); }
+                    }
+                }
                 plan.fields.date = read_date
                     .as_ref()
                     .map(|d| d.date.clone())
@@ -576,7 +587,7 @@ pub(crate) fn process_rename_file(
         if let Some(error) = ocr_error {
             item["aiNote"] = json!(error);
         }
-        crate::micro_repair::supplement(body, path, &mut item, date_png.as_deref(), token)?;
+        crate::micro_repair::supplement(body, path, &mut item, &regions, token)?;
         ensure!(
             crate::version_store::hash_file(path)?.1 == source_fingerprint,
             "PDF đã thay đổi khi đang đọc"
@@ -1043,7 +1054,18 @@ mod tests {
             let mut item = process_rename_file(
                 path, &json!({"microOnly":true,"useGemini":false}), &templates, true, &Default::default()
             ).unwrap();
-            println!("headerOnly={}",item["ocrInfo"]["headerOnly"]);
+            if let (Some(printed),Some(pen)) = (case["printed"].as_array(),case["handwritten"].as_array()) {
+                assert_eq!(item["ocrInfo"]["printedCodes"], case["printed"]);
+                let suggestions: Vec<_> = item["ocrInfo"]["penSamples"].as_array().unwrap().iter()
+                    .map(|entry| {
+                        assert!(entry["preview"].as_str().unwrap().starts_with("data:image/png;base64,"));
+                        entry["suggestion"].clone()
+                    }).collect();
+                assert_eq!(&suggestions, pen);
+                assert_eq!(item["codes"], case["printed"], "Never mix pen suggestions into verified codes");
+                println!("case={} printed={} pen={} headerOnly={}",case["label"], printed.len(),pen.len(),item["ocrInfo"]["headerOnly"]);
+            }
+            let original_ocr = item["ocrInfo"].clone();
             assert_eq!(item["nameSource"], "local-ocr", "{item}");
             assert_eq!(item["name"], case["expected"], "Automatic date and printed fields: {item}");
             assert!(!item["fields"]["date"].as_str().unwrap_or("").is_empty());
@@ -1059,6 +1081,9 @@ mod tests {
             )
             .unwrap();
             assert_eq!(item["ocrInfo"]["cacheHit"], true);
+            for key in ["penSamples", "printedCodes"] {
+                assert_eq!(item["ocrInfo"][key],original_ocr[key]);
+            }
             println!(
                 "{} cached {} ms",
                 case["label"],

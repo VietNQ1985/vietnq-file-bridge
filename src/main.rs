@@ -14,6 +14,8 @@ mod document_input;
 mod ocr_opt;
 mod local_ocr;
 mod handwritten_date;
+mod micro_preference;
+mod micro_regions;
 mod micro_repair;
 mod document_ocr;
 mod checkbox_ocr;
@@ -1049,6 +1051,11 @@ fn handle_request(mut req: Request) {
             let mut response=Response::from_data(include_bytes!("../assets/records.css").to_vec());
             response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());
             response.add_header(Header::from_bytes("Content-Type","text/css; charset=utf-8").unwrap());let _=req.respond(response);
+        }
+        (Method::Get, "/api/records/micro-preference") => respond_json(req,200,json!({"ok":true,"enabled":micro_preference::enabled()})),
+        (Method::Post, "/api/records/micro-preference") => {
+            let result=read_config_body(&mut req).and_then(|body|micro_preference::save(&body));
+            respond_json(req,200,result.unwrap_or_else(|error|json!({"ok":false,"error":error})));
         }
         (Method::Get, "/api/records/templates") => respond_json(req,200,record_templates::get()),
         (Method::Post, "/api/records/templates") => {let result=read_config_body(&mut req).and_then(|body|record_templates::save(&body));respond_json(req,200,result.unwrap_or_else(|error|json!({"ok":false,"error":error})));}
