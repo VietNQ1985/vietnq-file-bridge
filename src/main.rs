@@ -11,6 +11,7 @@ mod gemini;
 mod gemini_jobs;
 mod cancellable_http;
 mod document_input;
+mod standalone_ocr;
 mod ocr_opt;
 mod local_ocr;
 mod handwritten_date;
@@ -442,8 +443,51 @@ fn handle_tool(mut req: Request) {
     respond_json(req, 200, json!({ "ok": true, "success": success, "error": error, "skip": skip, "logs": logs }));
 }
 
+// This route must receive an explicit POST from this installed application's origin.
+fn handle_standalone_ocr(mut req: Request, q: &HashMap<String, String>) {
+    let header = |name: &'static str| req.headers().iter()
+        .find(|h| h.field.equiv(name)).map(|h| h.value.as_str()).unwrap_or("");
+    let origin = header("Origin");
+    let host = header("Host");
+    let local_host = [format!("127.0.0.1:{}", config::PORT), format!("localhost:{}", config::PORT)];
+    let allowed = local_host.iter().any(|local| local.as_str() == host && origin == format!("http://{local}"))
+        && local_settings_origin(req.headers())
+        && header("Content-Type").eq_ignore_ascii_case("application/octet-stream");
+    let (status, data) = if !allowed {
+        (403, json!({"ok":false,"error":"Chỉ dùng OCR từ giao diện Tentamus trên máy này."}))
+    } else if req.body_length().is_some_and(|n| n > standalone_ocr::MAX_BYTES) {
+        (413, json!({"ok":false,"error":"File vượt giới hạn 32 MiB."}))
+    } else {
+        let mut bytes = Vec::new();
+        let read = req.as_reader().take((standalone_ocr::MAX_BYTES + 1) as u64).read_to_end(&mut bytes);
+        if read.is_err() {
+            (400, json!({"ok":false,"error":"Không đọc được file đã chọn."}))
+        } else if bytes.len() > standalone_ocr::MAX_BYTES {
+            (413, json!({"ok":false,"error":"File vượt giới hạn 32 MiB."}))
+        } else {
+            let ext = q.get("ext").map(String::as_str).unwrap_or("");
+            let language = q.get("lang").map(String::as_str).unwrap_or("vie+eng");
+            let force = q.get("force").is_some_and(|v| v == "1");
+            match standalone_ocr::process(ext, language, force, &bytes) {
+                Ok(value) => (200, value),
+                Err(error) => (422, json!({"ok":false,"error":error})),
+            }
+        }
+    };
+    // No CORS or application log on this route; never persist document text.
+    let mut response = Response::from_data(serde_json::to_vec(&data).unwrap_or_default())
+        .with_status_code(StatusCode(status));
+    response.add_header(Header::from_bytes("Content-Type","application/json; charset=utf-8").unwrap());
+    response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());
+    let _ = req.respond(response);
+}
+
 fn handle_request(mut req: Request) {
     if *req.method() == Method::Options {
+        if parse_query(req.url()).0 == "/api/standalone-ocr" {
+            let _ = req.respond(Response::empty(StatusCode(403)));
+            return;
+        }
         let mut res = Response::empty(StatusCode(204));
         for h in cors_headers() {
             res.add_header(h);
@@ -1066,6 +1110,13 @@ fn handle_request(mut req: Request) {
         (Method::Get, "/api/records/job") => respond_json(req,200,testing_records::status(q.get("id").map(String::as_str).unwrap_or(""),q.get("cursor").and_then(|s|s.parse().ok()))),
         (Method::Post, "/api/records/cancel") => {let body=read_json_body(&mut req);respond_json(req,200,testing_records::cancel(&body));}
         (Method::Post, "/api/records/save") => {let body=read_json_body(&mut req);respond_json(req,200,testing_records::save(&body));}
+        (Method::Get, "/assets/standalone-ocr.js") => {
+            let mut response=Response::from_data(include_bytes!("../assets/standalone_ocr.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());
+            let _=req.respond(response);
+        }
+        (Method::Post, "/api/standalone-ocr") => handle_standalone_ocr(req, &q),
         (Method::Get, "/assets/workspace.js") => {
             let mut response=Response::from_data(include_bytes!("../assets/workspace.js").to_vec());
             response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
