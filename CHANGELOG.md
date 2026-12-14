@@ -6,6 +6,14 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.29] — 2026-12-14
+
+- **Đổi tên PDF Vi sinh** Cải thiện nhận diện ngày viết tay trên bản quét màu và đen trắng. Có thể xem lại ảnh và gợi ý mã mẫu viết tay trước khi đổi tên.
+- **Gemini hỗ trợ phần chưa rõ** OCR luôn chạy trên máy trước. Tùy chọn này mặc định tắt và lưu riêng theo tài khoản Windows. Khi bật, phần mềm chỉ gửi ảnh cắt vùng chưa rõ cần cho tên file. Nếu không khoanh được vùng hoặc ngày Gemini khác ngày trên máy, phần mềm giữ kết quả trên máy để người dùng kiểm tra.
+- **Explorer** Cải thiện việc mở lại thư mục và chuyển tab. Khi mất kết nối, danh sách đã lưu tạm được hiển thị ở chế độ chỉ đọc và có cảnh báo. Nhấn **F5** để tải lại.
+- **Bộ OCR** Thay gói Tesseract bằng bản gọn hơn, loại bỏ phụ thuộc JBIG và bổ sung thông báo giấy phép thư viện.
+- Máy đã cài v4.20.20 trở lên dùng **Cấu hình & Cập nhật** hoặc chạy **Tentamus_Lab_Assistant_v4.20.29_Patch.exe**. Máy mới cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.28] — 2026-12-12
 
 - **Explorer · Tìm mã mẫu** Khi thư mục Sample Code theo năm đang tải, nhập đủ mã dạng `26-123456` vào ô tìm kiếm. Explorer kiểm tra trực tiếp thư mục đó để anh chị có thể mở mẫu sớm. Tìm một phần tên vẫn sử dụng các mục đã tải.

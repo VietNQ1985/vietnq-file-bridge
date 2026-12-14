@@ -3,20 +3,26 @@
 Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` ↔ `Y:\`), xem trước nhanh với Local SSD Cache, tích hợp **Gemini AI** (tự nhận model mới, đối chiếu từng chỉ tiêu, đối chiếu tất cả file của mã mẫu, soát lỗi hàng loạt cả lưới, tự điền kết quả an toàn), đồng bộ **2 màn hình hai chiều** với Arito ERP (không cần sửa XML trên server) và **tự động cập nhật qua GitHub Releases**.
 
 ## Cài đặt nhanh cho người dùng cuối
-Máy đã cài v4.20.20 trở lên có thể dùng **Cấu hình & Cập nhật** hoặc chạy [Patch v4.20.28](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.28/Tentamus_Lab_Assistant_v4.20.28_Patch.exe).
+Máy đã cài v4.20.20 trở lên có thể dùng **Cấu hình & Cập nhật** hoặc chạy [Patch v4.20.29](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.29/Tentamus_Lab_Assistant_v4.20.29_Patch.exe).
 
 1. Với máy mới, tải [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe). Bộ cài chứa ứng dụng, PDF/OCR và extension. Bản Lite không gộp Runtime: máy đã có WebView2 thì dùng ngay; nếu thiếu, tự tải và cài từ Microsoft (cần Internet).
 2. Chạy Setup bằng tài khoản Windows đang sử dụng và **chọn thư mục cài đặt** (mặc định `C:\Tentamus Lab Assistant`). Chạy bản vá ở trên sau khi cài xong.
 3. Nạp Extension từ thư mục con `Tentamus_Lab_Assistant_Extension` trong nơi đã chọn một lần trên Chrome/Edge theo hướng dẫn trong ứng dụng.
 4. Mở **`Tentamus Lab Assistant.exe` trên Desktop** hoặc nhấp đúp **logo Tentamus** dưới khay để mở cửa sổ EXE WebView. Vào **Cấu hình & Cập nhật** để sửa Folder mẫu & Gemini API Key.
 
-## Hồ sơ & Kết quả và Explorer (v4.20.28)
+## Đổi tên PDF Vi sinh (v4.20.29)
+
+Vào **Công cụ PDF → Đổi tên PDF Vi sinh** để chọn file hoặc quét thư mục. Phần mềm đọc trên máy trước, hiển thị ảnh ngày và gợi ý mã mẫu viết tay để đối chiếu. Kiểm tra các dòng cần xác nhận trước khi đổi tên hàng loạt.
+
+**Gemini hỗ trợ phần chưa rõ** mặc định tắt và lưu riêng theo tài khoản Windows. Khi bật và đã cấu hình khóa API, phần mềm chỉ gửi cho Gemini Flash Lite ảnh cắt vùng chưa rõ cần cho tên file. Nếu chưa xác định được vùng, mất kết nối hoặc hai nguồn đọc ngày khác nhau, phần mềm giữ kết quả trên máy và đánh dấu cần kiểm tra. Bấm **Đọc lại tất cả** để áp dụng lựa chọn mới cho các file đang chờ.
+
+## Hồ sơ & Kết quả và Explorer (v4.20.29)
 
 Trong **Hồ sơ & Kết quả**, kéo mép phải tiêu đề từng cột để chỉnh độ rộng. Nhấp đúp để đặt lại cả 7 cột. Ứng dụng lưu độ rộng theo tài khoản Windows, tách biệt với bố cục Explorer.
 
 Trong **Explorer**, nhập đủ mã như `26-123456` vào ô tìm kiếm để kiểm tra ngay thư mục tương ứng khi danh sách Sample Code theo năm vẫn đang tải. Nếu chỉ nhập một phần tên, kết quả sẽ bổ sung dần trong lúc đọc. Chọn một thư mục ở khung giữa để xem file trong đó và các thư mục con liền kề. Explorer đọc tối đa 3 thư mục con cùng lúc.
 
-Khung giữa và khung bên phải dùng chung danh sách thư mục nhỏ trong 8 giây. Explorer giữ một danh sách lớn đã đọc xong trong tối đa 2 phút. Nhấn **F5** để lấy thay đổi mới từ ổ mạng.
+Khung giữa và khung bên phải dùng chung danh sách thư mục nhỏ trong 8 giây. Explorer dùng lại danh sách lớn vừa đọc trong tối đa 2 phút. Nếu mất kết nối, Explorer có thể hiển thị danh sách cũ ở chế độ chỉ đọc kèm cảnh báo. Nhấn **F5** để lấy thay đổi mới từ ổ mạng.
 
 Bấm **Đổi tên** ở danh sách file bên phải hoặc dưới bản xem trước để mở công cụ đổi tên PDF theo bộ phận. Kiểm tra ngày viết tay, chỉ tiêu và phương pháp trước khi lưu. Với shortcut, chỉ tên shortcut thay đổi.
 
@@ -123,7 +129,7 @@ hội thoại chỉ hiện tên thao tác. Các prompt tùy chỉnh cũ được
 **Ẩn xem file** giữ danh sách và Gemini; bấm **Hiện xem file** ở đầu khung Gemini
 để khôi phục. App nhớ cách bố trí đã chọn.
 
-- Máy đã có phần mềm: tải `Tentamus_Lab_Assistant_v4.20.20_Patch.exe` ở GitHub
+- Máy đã có phần mềm: tải `Tentamus_Lab_Assistant_v4.20.29_Patch.exe` ở GitHub
   Release và chạy một lần để chuyển sang cơ chế cập nhật mới. Gói này dùng lại
   mô hình OCR trên máy, không mở trình cài Setup. Lưu công việc trước khi xác nhận;
   phần mềm sẽ tự mở lại.
