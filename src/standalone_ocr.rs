@@ -1,10 +1,11 @@
 //! User-selected bytes only. No path supplied by the browser is opened.
-use crate::{document_input, local_ocr, native_pdf, scan_task::Cancellation};
-use image::{DynamicImage, ImageFormat, ImageReader, RgbImage};
+use crate::{document_input, document_ocr::{Report, StandaloneRepair}, local_ocr, native_pdf, scan_task::Cancellation};
+use image::{ImageEncoder, ImageFormat, ImageReader, RgbImage};
 use serde_json::{json, Value};
 use std::{fs, io::Cursor, path::{Path, PathBuf}, sync::Mutex};
 pub const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_PDF_PAGES: usize = 100;
+const MAX_GEMINI_SCAN_PAGES: usize = 12;
 const MAX_PIXELS: u64 = 20_000_000;
 const INPUT_LIMIT: &str = "File vượt giới hạn 32 MiB.";
 static OCR_BUSY: Mutex<()> = Mutex::new(());
@@ -48,22 +49,68 @@ fn read_photo(bytes: &[u8], ext: &str) -> Result<RgbImage, String> {
 }
 fn has_words(text: &str) -> bool { text.chars().any(char::is_alphanumeric) }
 
-fn ocr_photo(image: RgbImage, language: &str, token: &Cancellation) -> Result<String, String> {
-    let mut output = Cursor::new(Vec::new());
-    let rgb = DynamicImage::ImageRgb8(image);
-    rgb.write_to(&mut output, ImageFormat::Png)
+fn ocr_photo(image: &RgbImage, language: &str, token: &Cancellation) -> Result<String, String> {
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(image.as_raw(), image.width(), image.height(), image::ExtendedColorType::Rgb8)
         .map_err(|_| "Không chuẩn bị được ảnh OCR.")?;
-    match native_pdf::ocr_cancelled(output.get_ref(), language, "--psm 3", 300, token) {
+    match native_pdf::ocr_cancelled(&png, language, "--psm 3", 300, token) {
         Ok(text) if has_words(&text) => Ok(text),
-        // RapidOCR ships with the existing app; no Gemini or new model is used.
-        result => match local_ocr::recognize(rgb.as_rgb8().expect("constructed from RGB image"), token) {
+        result => match local_ocr::recognize(image, token) {
             Ok(ocr) => Ok(ocr.lines.into_iter().map(|line| line.text).collect::<Vec<_>>().join("\n")),
             Err(_) => result.map_err(|_| "Không chạy được OCR trên máy. Kiểm tra bộ PDF/OCR của Tentamus.".into()),
         },
     }
 }
 
-fn read_pdf(bytes: &[u8], language: &str, force: bool, token: &Cancellation) -> Result<(String, &'static str, Vec<String>), String> {
+fn verified_repair(
+    result: Result<(String, Report), String>,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> Option<String> {
+    match result {
+        Ok((text, report)) if !report.models.is_empty() && has_words(&text) => {
+            if report.unresolved > 0 {
+                warnings.push(format!("{label}: còn {} vùng chưa đọc rõ. Đối chiếu với ảnh gốc.", report.unresolved));
+            }
+            Some(text)
+        }
+        Ok((_, report)) if report.cloud_calls == 0 => None,
+        _ => {
+            warnings.push(format!("{label}: Gemini không trả được kết quả dùng được; giữ OCR trên máy."));
+            None
+        }
+    }
+}
+
+#[derive(Default)]
+struct ScanMode {
+    repair: Option<StandaloneRepair>,
+    inspected: usize,
+    repaired: usize,
+    warnings: Vec<String>,
+}
+impl ScanMode {
+    fn scan(&mut self, image: &RgbImage, language: &str, index: usize, pdf: bool, token: &Cancellation) -> Result<String, String> {
+        let label = if pdf { format!("Trang {}", index + 1) } else { "Ảnh".into() };
+        if let Some(repair) = &self.repair {
+            if self.inspected < MAX_GEMINI_SCAN_PAGES {
+                self.inspected += 1;
+                if let Some(text) = verified_repair(repair.page(image, index, token), &label, &mut self.warnings) {
+                    self.repaired += 1;
+                    return Ok(text);
+                }
+            } else if self.inspected == MAX_GEMINI_SCAN_PAGES {
+                self.inspected += 1;
+                self.warnings.push("Gemini hỗ trợ tối đa 12 trang scan mỗi file; các trang còn lại được OCR trên máy.".into());
+            }
+        }
+        token.check()?;
+        ocr_photo(image, language, token)
+    }
+}
+
+fn read_pdf(bytes: &[u8], language: &str, force: bool, scan_mode: &mut ScanMode, token: &Cancellation) -> Result<(String, &'static str), String> {
     if document_input::validate_binary("pdf", bytes).is_err() {
         return Err("Nội dung file không phải PDF hợp lệ.".into());
     }
@@ -73,14 +120,13 @@ fn read_pdf(bytes: &[u8], language: &str, force: bool, token: &Cancellation) -> 
         return Err("PDF quá 100 trang. Anh tách file thành các phần rồi thử lại.".into());
     }
     let mut out = String::new();
-    let mut warnings = Vec::new();
     let mut extracted = false;
     let mut scanned = false;
     let count = pages.len();
     for (idx, native) in pages.into_iter().enumerate() {
         token.check()?;
         if out.len() > document_input::MAX_CHARS * 4 {
-            warnings.push("Kết quả quá dài; chưa đọc hết PDF. Hãy tách nhỏ để đọc phần còn lại.".into());
+            scan_mode.warnings.push("Kết quả quá dài; chưa đọc hết PDF. Hãy tách nhỏ để đọc phần còn lại.".into());
             break;
         }
         let text = if !force && has_words(&native) {
@@ -89,10 +135,10 @@ fn read_pdf(bytes: &[u8], language: &str, force: bool, token: &Cancellation) -> 
         } else {
             scanned = true;
             let (img, _, _) = native_pdf::render_rgb(&temp.0, idx, 3.0, 2350., 1., token)?;
-            match ocr_photo(img, language, token) {
+            match scan_mode.scan(&img, language, idx, true, token) {
                 Ok(text) if has_words(&text) => text,
-                Ok(_) => { warnings.push(format!("Trang {}: không thấy chữ.", idx + 1)); continue; }
-                Err(_) => { warnings.push(format!("Trang {}: OCR chưa đọc được.", idx + 1)); continue; }
+                Ok(_) => { scan_mode.warnings.push(format!("Trang {}: không thấy chữ.", idx + 1)); continue; }
+                Err(_) => { scan_mode.warnings.push(format!("Trang {}: OCR chưa đọc được.", idx + 1)); continue; }
             }
         };
         if count > 1 {
@@ -101,14 +147,14 @@ fn read_pdf(bytes: &[u8], language: &str, force: bool, token: &Cancellation) -> 
         out.push_str(text.trim());
         out.push_str("\n\n");
     }
-    if out.trim().is_empty() && !warnings.is_empty() {
+    if out.trim().is_empty() && !scan_mode.warnings.is_empty() {
         return Err("Không đọc được chữ trong PDF. Kiểm tra chất lượng bản scan hoặc bộ OCR.".into());
     }
     let mode = match (extracted, scanned) { (true, true) => "mixed", (_, true) => "ocr", _ => "text" };
-    Ok((out, mode, warnings))
+    Ok((out, mode))
 }
 
-pub fn process(ext: &str, language: &str, force: bool, bytes: &[u8]) -> Result<Value, String> {
+pub fn process(ext: &str, language: &str, force: bool, use_gemini: bool, bytes: &[u8]) -> Result<Value, String> {
     if bytes.is_empty() { return Err("File rỗng.".into()); }
     if bytes.len() > MAX_BYTES { return Err(INPUT_LIMIT.into()); }
     let language = match language {
@@ -118,9 +164,19 @@ pub fn process(ext: &str, language: &str, force: bool, bytes: &[u8]) -> Result<V
     let ext = format_extension(ext)?;
     let _guard = OCR_BUSY.try_lock().map_err(|_| "OCR đang đọc một file khác. Thử lại sau khi file đó xong.")?;
     let token = Cancellation::default();
-    let (text, mode, mut warnings) = match ext.as_str() {
-        "pdf" => read_pdf(bytes, language, force, &token)?,
-        "png" | "jpg" | "jpeg" => (ocr_photo(read_photo(bytes, &ext)?, language, &token)?, "ocr", Vec::new()),
+    let mut scan_mode = ScanMode::default();
+    if use_gemini && matches!(ext.as_str(), "pdf" | "png" | "jpg" | "jpeg") {
+        scan_mode.repair = StandaloneRepair::configured();
+        if scan_mode.repair.is_none() {
+            scan_mode.warnings.push("Chưa có API key Gemini trong Cấu hình; lượt này không dùng Gemini.".into());
+        }
+    }
+    let (text, mode) = match ext.as_str() {
+        "pdf" => read_pdf(bytes, language, force, &mut scan_mode, &token)?,
+        "png" | "jpg" | "jpeg" => {
+            let image = read_photo(bytes, &ext)?;
+            (scan_mode.scan(&image, language, 0, false, &token)?, "ocr")
+        },
         _ => {
             let file = if ext.is_empty() { "input".to_string() } else { format!("input.{ext}") };
             let text = document_input::read_text(Path::new(&file), bytes).map_err(|error| {
@@ -129,8 +185,9 @@ pub fn process(ext: &str, language: &str, force: bool, bytes: &[u8]) -> Result<V
                 }
             })?;
             if document_input::is_office(&ext) {
-                (text, "text", vec!["Chỉ trích chữ có sẵn trong tài liệu Office; muốn OCR ảnh bên trong, hãy xuất tài liệu sang PDF.".into()])
-            } else { (text, "text", Vec::new()) }
+                scan_mode.warnings.push("Chỉ trích chữ có sẵn trong tài liệu Office; muốn OCR ảnh bên trong, hãy xuất tài liệu sang PDF.".into());
+            }
+            (text, "text")
         }
     };
     if !has_words(&text) && mode != "text" {
@@ -138,35 +195,46 @@ pub fn process(ext: &str, language: &str, force: bool, bytes: &[u8]) -> Result<V
     }
     let text = document_input::nonempty_text(&text)?;
     if text.chars().count() >= document_input::MAX_CHARS {
-        warnings.push("Kết quả đạt giới hạn 120.000 ký tự. Chia nhỏ file nếu cần phần còn lại.".into());
+        scan_mode.warnings.push("Kết quả đạt giới hạn 120.000 ký tự. Chia nhỏ file nếu cần phần còn lại.".into());
     }
-    Ok(json!({"ok":true,"text":text,"mode":mode,"warnings":warnings}))
+    Ok(json!({"ok":true,"text":text,"mode":mode,"warnings":scan_mode.warnings,"geminiPages":scan_mode.repaired}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
+    fn hybrid_result_never_replaces_local_text_with_errors() {
+        let mut warnings = Vec::new();
+        let text = verified_repair(Err("simulated rate limit".into()), "Trang 1", &mut warnings);
+        assert!(text.is_none() && warnings[0].contains("giữ OCR trên máy"));
+        let report = Report { models: vec!["fake".into()], unresolved: 1, cloud_calls: 1, ..Default::default() };
+        assert_eq!(verified_repair(Ok(("Mã mẫu 01, kết quả <0.10 mg/kg".into(), report)), "Ảnh", &mut warnings).as_deref(),
+            Some("Mã mẫu 01, kết quả <0.10 mg/kg"));
+        assert!(warnings[1].contains("1 vùng"));
+    }
+
+    #[test]
     fn reads_selected_bytes_and_rejects_unsupported_inputs() {
-        let r = process("SQL", "vie+eng", false, "Mã mẫu 01: 0.10 mg/kg".as_bytes()).unwrap();
+        let r = process("SQL", "vie+eng", false, false, "Mã mẫu 01: 0.10 mg/kg".as_bytes()).unwrap();
         assert_eq!(r["text"], "Mã mẫu 01: 0.10 mg/kg");
         assert_eq!(r["mode"], "text");
-        assert!(process("exe", "vie", false, b"MZ\0\x00\x01").is_err());
-        assert!(process("../txt", "vie", false, b"not a path").is_err());
-        assert!(process("txt", "--help", false, b"no arguments").is_err());
-        assert!(process("pdf", "eng", false, b"fake").is_err());
-        assert!(process("png", "eng", false, b"fake").is_err());
-        assert!(process("txt", "eng", false, b"").is_err());
+        assert!(process("exe", "vie", false, false, b"MZ\0\x00\x01").is_err());
+        assert!(process("../txt", "vie", false, false, b"not a path").is_err());
+        assert!(process("txt", "--help", false, false, b"no arguments").is_err());
+        assert!(process("pdf", "eng", false, false, b"fake").is_err());
+        assert!(process("png", "eng", false, false, b"fake").is_err());
+        assert!(process("txt", "eng", false, false, b"").is_err());
         if native_pdf::resources().join("pdfium.dll").is_file() {
             let pdf = include_bytes!("../tests/fixtures/embedded.pdf");
-            let result = process("pdf", "vie+eng", false, pdf).unwrap();
+            let result = process("pdf", "vie+eng", false, false, pdf).unwrap();
             let content = result["text"].as_str().unwrap();
             assert_eq!(result["mode"], "text");
             assert!(content.contains("123456-01") && content.contains("123456-02"));
             assert!(content.contains("=== Trang 2 ==="));
             if native_pdf::resources().join("tesseract-ocr/tesseract.exe").is_file() {
                 let scan = include_bytes!("../tests/fixtures/scanned.pdf");
-                let result = process("pdf", "vie+eng", false, scan).unwrap();
+                let result = process("pdf", "vie+eng", false, false, scan).unwrap();
                 assert_eq!(result["mode"], "ocr");
                 assert!(result["text"].as_str().unwrap().contains("123456-01"));
             }

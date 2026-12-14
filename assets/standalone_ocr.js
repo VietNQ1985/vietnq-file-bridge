@@ -5,6 +5,7 @@
   if (!root) return;
   const files = get('standOcrFiles'), start = get('standOcrStart'), stop = get('standOcrStop');
   const language = get('standOcrLang'), force = get('standOcrForce'), output = get('standOcrOutput');
+  const gemini = get('standOcrGemini'), geminiHelp = get('standOcrGeminiHelp');
   const status = get('standOcrStatus'), list = get('standOcrList');
   const copy = get('standOcrCopy'), save = get('standOcrSave'), clear = get('standOcrClear');
   const maxFiles = 30, maxBytes = 32 * 1024 * 1024;
@@ -14,7 +15,7 @@
   let busy = false, stopping = false;
 
   function updateControls() {
-    files.disabled = language.disabled = force.disabled = busy;
+    files.disabled = language.disabled = force.disabled = gemini.disabled = busy;
     start.disabled = busy || files.files.length === 0;
     stop.hidden = !busy;
     stop.disabled = stopping;
@@ -68,7 +69,7 @@
     } finally { bitmap.close(); }
   }
 
-  async function convert(file, lang, reOcr) {
+  async function convert(file, lang, reOcr, assist) {
     if (!file.size) throw new Error('File rỗng.');
     if (file.size > maxBytes) throw new Error('File vượt giới hạn 32 MiB.');
     const suffix = file.name.match(/\.([A-Za-z0-9]{1,12})$/)?.[1]?.toLowerCase();
@@ -77,6 +78,7 @@
     if (!imageExt.has(ext) && ext !== 'pdf' && mimeHints[file.type]) ext = mimeHints[file.type];
     const input = await payloadFor(file, ext);
     const query = new URLSearchParams({ext:input.ext, lang, force:reOcr ? '1' : '0'});
+    if (assist && ['pdf','png','jpg','jpeg'].includes(input.ext)) query.set('gemini','1');
     const response = await fetch('/api/standalone-ocr?' + query, {
       method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:input.blob,
       mode:'same-origin', cache:'no-store'
@@ -86,13 +88,15 @@
     if (!response.ok || !data.ok || typeof data.text !== 'string') {
       throw new Error(data.error || 'Không đọc được file.');
     }
-    return {text:data.text, mode:modeNames[data.mode] || 'Đã đọc', warnings:Array.isArray(data.warnings) ? data.warnings : []};
+    const helped = Number.isInteger(data.geminiPages) && data.geminiPages > 0;
+    const mode = (modeNames[data.mode] || 'Đã đọc') + (helped ? ' + Gemini ('+data.geminiPages+' trang/ảnh)' : '');
+    return {text:data.text, mode, warnings:Array.isArray(data.warnings) ? data.warnings : []};
   }
 
   start.addEventListener('click', async () => {
     const selected = [...files.files];
     if (busy || !selected.length || selected.length > maxFiles) return;
-    const lang = language.value, reOcr = force.checked;
+    const lang = language.value, reOcr = force.checked, assist = gemini.checked;
     resetResults();
     busy = true;
     stopping = false;
@@ -107,7 +111,7 @@
         list.append(row);
         status.textContent = 'Đang đọc ' + (done + 1) + '/' + selected.length + ' file…';
         try {
-          const result = await convert(file, lang, reOcr);
+          const result = await convert(file, lang, reOcr, assist);
           results.push(selected.length === 1 ? result.text : '=== ' + file.name + ' ===\n' + result.text);
           row.textContent = file.name + ' · ' + result.mode + (result.warnings.length ? ' · ' + result.warnings.join(' ') : '');
           readCount++;
@@ -127,6 +131,7 @@
       updateControls();
     }
   });
+  gemini.addEventListener('change', () => { geminiHelp.hidden = !gemini.checked; });
   stop.addEventListener('click', () => {
     stopping = true;
     status.textContent = 'Sẽ dừng sau khi đọc xong file đang chạy…';
