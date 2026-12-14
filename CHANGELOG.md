@@ -6,6 +6,11 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.33] — 2026-12-14
+
+- **Sửa bố cục OCR độc lập.** Chọn file và tùy chọn ở trên, vùng kết quả rộng ở dưới. Nút thao tác không bị kéo dãn; danh sách hiện tên file ngay khi chọn.
+- Không thay đổi cách OCR trên máy hoặc dữ liệu Arito.
+
 ## [v4.20.32] — 2026-12-14
 
 - **OCR độc lập (Alt+8).** Chọn nhiều file không lọc đuôi, OCR ảnh và PDF scan ngay trên máy. Với PDF có chữ, Office và file văn bản, ứng dụng trích chữ có sẵn; có tùy chọn ép OCR mọi trang PDF.
