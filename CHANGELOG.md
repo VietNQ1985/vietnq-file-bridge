@@ -6,6 +6,12 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.32] — 2026-12-14
+
+- **OCR độc lập (Alt+8).** Chọn nhiều file không lọc đuôi, OCR ảnh và PDF scan ngay trên máy. Với PDF có chữ, Office và file văn bản, ứng dụng trích chữ có sẵn; có tùy chọn ép OCR mọi trang PDF.
+- **Kết quả dạng chữ.** Có thể sửa, sao chép hoặc tải TXT. File chưa hỗ trợ báo riêng, không chặn các file còn lại. Không gửi file tới Gemini và không ghi vào Arito.
+- Máy đã cài v4.20.20 trở lên dùng **Cấu hình & Cập nhật** hoặc chạy **Tentamus_Lab_Assistant_v4.20.32_Patch.exe**. Máy mới cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi cập nhật.
+
 ## [v4.20.31] — 2026-12-14
 
 - **Explorer mở thư mục nhanh hơn.** Danh sách Sample Code được gửi theo từng nhóm lớn sau khi hiện các dòng đầu. Khi mở một nhánh ở khung trái, Explorer chỉ đọc đủ số mục cần hiển thị.
