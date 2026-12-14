@@ -655,6 +655,13 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
         </span>
         <span id="m1aNavDot" title="Arito Màn hình 1 đang mở M1A/ĐKKN"></span>
       </button>
+      <button class="nav-item tab-btn" data-tab="standalone-ocr" role="tab" aria-controls="tab-standalone-ocr" aria-selected="false" title="OCR độc lập (Alt+8)">
+        <span class="nav-ico" aria-hidden="true">🔎</span>
+        <span class="nav-text">
+          <span class="nav-title">OCR độc lập</span>
+          <span class="nav-desc">Ảnh · PDF · Tài liệu ra chữ</span>
+        </span>
+      </button>
       <button class="nav-item tab-btn" data-tab="tool" role="tab" aria-selected="false" title="Công cụ File hàng loạt (Alt+4)">
         <span class="nav-ico">🗂</span>
         <span class="nav-text">
@@ -1103,6 +1110,30 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 </section>
 
 <!-- ================= TAB: M1A <-> DKKN (SCREEN 2) ================= -->
+<section id="tab-standalone-ocr" class="panel" role="tabpanel" aria-label="OCR độc lập" style="overflow:auto;padding:16px;gap:12px">
+  <header>
+    <h2>OCR độc lập</h2>
+    <p>Chọn file từ máy để đọc thành chữ. Không cần hồ sơ, không gửi lên Gemini, không ghi vào Arito.</p>
+  </header>
+  <label for="standOcrFiles"><strong>Chọn file</strong> (có thể chọn nhiều, không lọc đuôi file)</label>
+  <input id="standOcrFiles" type="file" multiple>
+  <small>Tối đa 30 file mỗi lượt, 32 MiB mỗi file, 100 trang mỗi PDF. Hỗ trợ PDF, ảnh WebView đọc được, DOCX/PPTX/ODT, Excel/ODS và văn bản UTF-8 hoặc UTF-16 có BOM. Đuôi chưa đọc được sẽ báo riêng từng file.</small>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px">
+    <label>Ngôn ngữ OCR <select id="standOcrLang"><option value="vie+eng">Việt + Anh</option><option value="vie">Tiếng Việt</option><option value="eng">Tiếng Anh</option></select></label>
+    <label><input id="standOcrForce" type="checkbox"> Ép OCR mọi trang PDF (kể cả trang đã có chữ)</label>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px">
+    <button id="standOcrStart" class="btn primary" type="button" disabled>Đọc thành chữ</button>
+    <button id="standOcrStop" class="btn" type="button" hidden>Dừng sau file hiện tại</button>
+    <button id="standOcrCopy" class="btn" type="button" disabled>Sao chép</button>
+    <button id="standOcrSave" class="btn" type="button" disabled>Tải .txt</button>
+    <button id="standOcrClear" class="btn" type="button" disabled>Xóa kết quả</button>
+  </div>
+  <div id="standOcrStatus" role="status" aria-live="polite">Chưa chọn file.</div>
+  <ul id="standOcrList" style="margin:0;max-height:120px;overflow:auto"></ul>
+  <label for="standOcrOutput"><strong>Kết quả</strong> (có thể sửa trước khi sao chép hoặc tải)</label>
+  <textarea id="standOcrOutput" rows="14" spellcheck="false" style="width:100%;min-height:210px;flex:1;resize:vertical" placeholder="Chữ đọc được hiện ở đây"></textarea>
+</section>
 <section id="tab-m1a" class="panel">
   <div class="m1a-bar">
     <div class="m1a-bar-group">
@@ -1798,7 +1829,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   }
   document.addEventListener('keydown', e => {
     if (!e.altKey || e.ctrlKey || e.shiftKey) return;
-    const map = { '1': 'search', '2': 'rawobs', '3': 'm1a', '4': 'tool', '5': 'esign', '6': 'settings', '7':'explorer' };
+    const map = { '1': 'search', '2': 'rawobs', '3': 'm1a', '4': 'tool', '5': 'esign', '6': 'settings', '7':'explorer', '8':'standalone-ocr' };
     if (map[e.key]) {
       const btn = document.querySelector(`.tab-btn[data-tab="${map[e.key]}"]`);
       if (btn) { e.preventDefault(); btn.click(); }
@@ -4518,6 +4549,10 @@ if (settingsDlg) {
     if (eb) setTimeout(() => eb.click(), 80);
   }
 
+  if (reqTab === 'standalone-ocr') {
+    document.querySelector('.tab-btn[data-tab="standalone-ocr"]')?.click();
+  }
+
   // Mở sẵn Tab M1A <-> DKKN khi gọi ?tab=m1a (từ nút Màn hình 2 bên Arito)
   if (sp.get('tab') === 'm1a') {
     const m1aBtn = document.querySelector('.tab-btn[data-tab="m1a"]');
@@ -5250,6 +5285,7 @@ if (settingsDlg) {
 <script src="/assets/raw-obs.js"></script>
 <script src="/assets/help.js"></script>
 <script src="/assets/explorer.js"></script>
+<script src="/assets/standalone-ocr.js"></script>
 <script src="/assets/workspace.js"></script>
 </body>
 </html>

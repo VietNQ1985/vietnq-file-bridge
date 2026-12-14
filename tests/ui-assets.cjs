@@ -8,5 +8,6 @@ for(const match of html.toString('utf8').matchAll(/<script(?:\s[^>]*)?>([\s\S]*?
 for(const name of ['record_templates.js','pdf_picker.js','workspace.js','records.js','micro_records.js','preferences.js','updates.js','scan_client.js','status_bar.js','gemini_client.js','explorer.js'])new vm.Script(fs.readFileSync(path.join(root,'assets',name),'utf8'),{filename:name});
 console.log('PASS embedded UI matches source; inline/preferences/scan client JavaScript syntax');
 require('./file-link.cjs');
+require('./standalone-ocr.cjs');
 require('./gemini-markdown.cjs');
 require('./gemini-ui.cjs');

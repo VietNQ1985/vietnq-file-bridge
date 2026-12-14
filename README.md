@@ -94,6 +94,15 @@ Trong thanh bên, chọn **Xem thay đổi** để đọc changelog GitHub trư�
   phiên, so thời gian lần trước cùng tác vụ/tab, xuất JSON để phân tích. Lượt lỗi,
   bị chặn và hủy có trạng thái riêng; health/sync polling không làm nhiễu lịch sử.
 
+## OCR độc lập
+
+Trong thanh bên, mở **OCR độc lập** (Alt+8), chọn một hoặc nhiều file rồi bấm **Đọc thành chữ**. Có thể sửa kết quả, sao chép hoặc tải TXT UTF-8. Không cần mở hồ sơ hay bật Gemini. File được xử lý trên máy; không đổi file gốc, không lưu nội dung vào lịch sử Gemini và không ghi Arito.
+
+- **PDF:** ưu tiên chữ có sẵn, OCR trang không có chữ. Nếu trang có vài dòng chữ nhưng phần còn lại là ảnh scan, bật **Ép OCR mọi trang PDF**. Tối đa 100 trang mỗi file.
+- **Ảnh:** PNG, JPEG và các ảnh đọc được bằng WebView (thường có BMP, WebP, GIF khung đầu, AVIF). Nếu Windows không đọc được TIFF/HEIC, đổi sang PNG/JPG hoặc PDF trước.
+- **Tài liệu:** trích chữ từ DOCX, PPTX, ODT, XLS/XLSX/XLSM/XLSB, ODS, CSV và văn bản UTF-8/UTF-16 (UTF-16 phải có BOM). Không chạy macro hoặc trích ảnh nhúng trong tài liệu Office; có thể xuất tài liệu sang PDF để OCR. Định dạng nhị phân chưa hỗ trợ, file lỗi và file có mật khẩu báo riêng, không chặn các file khác.
+- Mỗi lượt tối đa 30 file, mỗi file tối đa 32 MiB. Dùng lại bộ OCR cài sẵn, không thêm PaddleOCR-VL hay gửi tài liệu ra mạng.
+
 ## OCR Gemini, dự phòng và cấu hình di động (v4.9.0)
 
 - Trong PDF → Đổi tên, chọn **OCR trên máy**, **Tự động Gemini → OCR máy** hoặc
