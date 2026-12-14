@@ -282,6 +282,14 @@ pub fn start(body: Value) -> Value {
         Ok(j) => j,
         Err(_) => return json!({"ok":true,"stale":true}),
     };
+    // Compact sample rows use fewer HTTP pages. The engine still emits
+    // the first 32 items immediately, even with a larger follow-up batch.
+    let batch_size = if compact && body["waitForBatch"] == true {
+        1024
+    } else {
+        256
+    };
+    let initial = (body["waitForBatch"] == true).then(|| job.clone());
     let id = job.id.clone();
     let hidden = body["showHidden"].as_bool().unwrap_or(false);
     let workers = if body["purpose"] == "tree" {
@@ -304,9 +312,9 @@ pub fn start(body: Value) -> Value {
             job.finish(json!({"ok":true,"item":item}));
             return;
         }
-        let result = rustyfiles::listing::list_dir(
+        let result = rustyfiles::listing::list_explorer_dir(
             &path,
-            256,
+            batch_size,
             &|| job.token.is_cancelled(),
             &mut |batch| {
                 let items: Vec<_> = batch.into_iter()
@@ -327,6 +335,14 @@ pub fn start(body: Value) -> Value {
             Err(e)=>json!({"ok":false,"cancelled":job.token.is_cancelled(),"error":format!("Không đọc được thư mục: {e}")})
         });
     });
+    if let Some(job) = initial {
+        let page = job.snapshot(Some(0));
+        if page["done"] == true && page["hasMore"] == false {
+            reads().release(&id);
+            response["released"] = Value::Bool(true);
+        }
+        response["initial"] = page;
+    }
     response["jobId"] = Value::String(id);
     response
 }
@@ -910,6 +926,49 @@ mod tests {
         );
         dir.attrs |= rustyfiles::attrs::REPARSE_POINT;
         assert_eq!(listing_entry(path, dir, true)["reparse"], true);
+    }
+
+    #[test]
+    fn inline_page_can_be_drained_without_skips_or_duplicate_requests() {
+        let dir = std::env::temp_dir().join(format!("inline-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for count in [0, 65] {
+            for i in 0..count {
+                std::fs::write(dir.join(format!("{i}.txt")), b"test").unwrap();
+            }
+            let start = start(json!({"path":dir, "waitForBatch":true}));
+            let id = start["jobId"].as_str().unwrap();
+            let mut page = start["initial"].clone();
+            let mut names = std::collections::HashSet::new();
+            let deadline = Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                for event in page["events"].as_array().unwrap() {
+                    for item in event["items"].as_array().unwrap() {
+                        assert!(names.insert(item["name"].as_str().unwrap().to_owned()));
+                    }
+                }
+                if page["done"] == true && page["hasMore"] == false {
+                    assert_eq!(page["result"]["ok"], true);
+                    assert_eq!(page["result"]["count"], count);
+                    break;
+                }
+                assert!(Instant::now() < deadline);
+                assert_ne!(start["released"], true);
+                page = status(
+                    id,
+                    Some(page["cursor"].as_u64().unwrap() as usize),
+                    false,
+                    false,
+                );
+            }
+            assert_eq!(names.len(), count);
+            if start["released"] == true {
+                assert!(reads().get(id).is_none());
+            } else {
+                release(&json!({"id":id}));
+            }
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

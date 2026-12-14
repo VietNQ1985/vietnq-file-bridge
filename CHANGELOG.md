@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.31] — 2026-12-14
+
+- **Explorer mở thư mục nhanh hơn.** Danh sách Sample Code được gửi theo từng nhóm lớn sau khi hiện các dòng đầu. Khi mở một nhánh ở khung trái, Explorer chỉ đọc đủ số mục cần hiển thị.
+- **Giữ thứ tự thư mục.** Chọn thư mục ở khung trái sẽ tô sáng ngay tại vị trí cũ, kể cả khi chọn bằng bàn phím. Thứ tự ổ đĩa được giữ nguyên.
+- **Quay lại thư mục lớn.** Khi danh sách đã lưu hết hạn, Explorer hiển thị tạm ở chế độ chỉ đọc trong lúc cập nhật. Nhấn **F5** để đọc lại từ đầu. Lần mở đầu tiên vẫn phụ thuộc vào tốc độ ổ mạng.
+- Máy đã cài v4.20.20 trở lên có thể dùng **Cấu hình & Cập nhật** hoặc chạy **Tentamus_Lab_Assistant_v4.20.31_Patch.exe**. Máy mới cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.30] — 2026-12-14
 
 - **Explorer · Gõ tìm nhanh ở cả ba khung** Bấm vào cây thư mục, danh sách giữa hoặc danh sách file bên phải rồi gõ phần đầu tên. Explorer tô sáng và cuộn đến mục khớp. Gõ `bao` để tìm “Báo cáo”, hoặc nhập liền mã mẫu như `26-099999`.

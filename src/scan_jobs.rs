@@ -1,6 +1,6 @@
 //! Per-page jobs: generation watermarks reject late starts and late cancellations.
 use crate::scan_task::Cancellation;
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, VecDeque},
@@ -10,6 +10,8 @@ pub struct Job {
     pub id: String,
     pub token: Cancellation,
     state: Mutex<State>,
+    ready: Condvar,
+    wait_for_batch: bool,
 }
 struct State {
     events: Vec<Value>,
@@ -21,6 +23,7 @@ impl Job {
         let mut state = self.state.lock();
         if !self.token.is_cancelled() {
             state.events.push(event);
+            self.ready.notify_all();
         }
     }
     pub fn progress(&self, value: Value) {
@@ -30,13 +33,24 @@ impl Job {
     }
     pub fn finish(&self, result: Value) {
         self.state.lock().result = Some(result);
+        self.ready.notify_all();
     }
     #[cfg(test)]
     pub fn worker_finished(&self) -> bool {
         self.state.lock().result.is_some()
     }
     pub fn snapshot(&self, cursor: Option<usize>) -> Value {
-        let state = self.state.lock();
+        let mut state = self.state.lock();
+        // Only opt-in Explorer reads wait. Never hold the registry lock or
+        // block other readers while a share is idle. Keep cursor replayable.
+        if self.wait_for_batch
+            && cursor == Some(state.events.len())
+            && state.result.is_none()
+            && !self.token.is_cancelled()
+        {
+            self.ready
+                .wait_for(&mut state, std::time::Duration::from_millis(120));
+        }
         let start = cursor.unwrap_or(state.events.len()).min(state.events.len());
         let end = (start + 8).min(state.events.len());
         let more = end < state.events.len();
@@ -115,6 +129,8 @@ impl Jobs {
         let job = Arc::new(Job {
             id: uuid::Uuid::new_v4().to_string(),
             token: Cancellation::default(),
+            ready: Condvar::new(),
+            wait_for_batch: compact && body["waitForBatch"] == true,
             state: Mutex::new(State {
                 events: vec![],
                 progress: json!({"completed":0,"total":0,"label":"Đang đọc thư mục…"}),

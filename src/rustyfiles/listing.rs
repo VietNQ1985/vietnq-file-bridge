@@ -52,17 +52,40 @@ pub fn list_dir(
     cancelled: &dyn Fn() -> bool,
     on_batch: &mut dyn FnMut(Vec<Entry>),
 ) -> Result<usize, ListError> {
+    list_impl(dir, batch_size, cancelled, on_batch, false)
+}
+
+pub fn list_explorer_dir(
+    dir: &Path,
+    batch_size: usize,
+    cancelled: &dyn Fn() -> bool,
+    on_batch: &mut dyn FnMut(Vec<Entry>),
+) -> Result<usize, ListError> {
+    list_impl(dir, batch_size, cancelled, on_batch, true)
+}
+
+fn list_impl(
+    dir: &Path,
+    batch_size: usize,
+    cancelled: &dyn Fn() -> bool,
+    on_batch: &mut dyn FnMut(Vec<Entry>),
+    bulk: bool,
+) -> Result<usize, ListError> {
     if cancelled() {
         return Err(ListError::Cancelled);
     }
     // a sleeping or switched-off server: said in two seconds, not after Windows' own SMB timeout (21 s and more)
-    if super::localized::is_network(dir)
-        && super::netprobe::server_of(dir).is_some_and(|s| !super::netprobe::answers(&s))
-    {
+    let network = super::localized::is_network(dir);
+    if network && super::netprobe::server_of(dir).is_some_and(|s| !super::netprobe::answers(&s)) {
         return Err(ListError::ServerSilent);
     }
     if cancelled() {
         return Err(ListError::Cancelled);
+    }
+    if bulk && network {
+        if let Some(result) = list_network(dir, batch_size, cancelled, on_batch) {
+            return result;
+        }
     }
     let mut pattern = long_path(dir);
     pattern.pop(); // NUL
@@ -153,6 +176,148 @@ pub fn list_dir(
         on_batch(batch);
     }
     result.map(|_| total)
+}
+
+/// For large shares, request more entries per SMB round trip after the first
+/// screen. Keep the original FindFirstFileEx path for local volumes and for
+/// providers that reject FileFullDirectoryInfo before we publish any rows.
+fn list_network(
+    dir: &Path,
+    batch_size: usize,
+    cancelled: &dyn Fn() -> bool,
+    on_batch: &mut dyn FnMut(Vec<Entry>),
+) -> Option<Result<usize, ListError>> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED, HANDLE};
+    use windows::Win32::Storage::FileSystem::{
+        FileFullDirectoryInfo, FileFullDirectoryRestartInfo, GetFileInformationByHandleEx,
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY,
+    };
+    const FIRST: usize = 64 * 1024;
+    const BULK: usize = 1024 * 1024;
+    let file = std::fs::File::options()
+        .read(true)
+        .access_mode(FILE_LIST_DIRECTORY.0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+        .open(dir)
+        .ok()?;
+    let handle = HANDLE(file.as_raw_handle());
+    let mut buffer = vec![0u64; FIRST / 8];
+    let limit = batch_size.clamp(1, 4096);
+    let mut total = 0;
+    let mut first = true;
+    let mut grow = true;
+    loop {
+        if cancelled() {
+            return Some(Err(ListError::Cancelled));
+        }
+        let class = if first {
+            FileFullDirectoryRestartInfo
+        } else {
+            FileFullDirectoryInfo
+        };
+        // The file stays open and buffer is 8-byte aligned for the entire call.
+        let result = unsafe {
+            GetFileInformationByHandleEx(
+                handle,
+                class,
+                buffer.as_mut_ptr().cast(),
+                (buffer.len() * 8) as u32,
+            )
+        };
+        if let Err(error) = result {
+            let code = error.code().0 as u32 & 0xffff;
+            if code == ERROR_NO_MORE_FILES.0 {
+                return Some(Ok(total));
+            }
+            if first {
+                return None;
+            }
+            if buffer.len() * 8 > FIRST
+                && (code == ERROR_INVALID_PARAMETER.0 || code == ERROR_NOT_SUPPORTED.0)
+            {
+                grow = false;
+                buffer.truncate(FIRST / 8);
+                continue;
+            }
+            // Never restart after emitting rows: that would duplicate entries.
+            return Some(Err(ListError::Os(code)));
+        }
+        first = false;
+        let mut batch = Vec::with_capacity(limit);
+        let mut offset = 0;
+        loop {
+            let Some((next, entry)) = network_entry(&buffer, offset) else {
+                return Some(Err(ListError::Os(13))); // ERROR_INVALID_DATA
+            };
+            if let Some(entry) = entry {
+                batch.push(entry);
+            }
+            if batch.len() >= if total == 0 { limit.min(32) } else { limit } || next == 0 {
+                if cancelled() {
+                    return Some(Err(ListError::Cancelled));
+                }
+                if !batch.is_empty() {
+                    total += batch.len();
+                    on_batch(std::mem::replace(&mut batch, Vec::with_capacity(limit)));
+                }
+            }
+            if next == 0 {
+                break;
+            }
+            offset += next;
+        }
+        if grow && offset >= FIRST / 2 && buffer.len() * 8 == FIRST {
+            buffer.resize(BULK / 8, 0);
+        }
+    }
+}
+
+// Windows returns variable-length records. FileNameLength is in bytes, with
+// no trailing NUL. Check both record and buffer bounds before slicing it.
+fn network_entry(buffer: &[u64], offset: usize) -> Option<(usize, Option<Entry>)> {
+    use std::mem::{offset_of, size_of, size_of_val};
+    use windows::Win32::Storage::FileSystem::FILE_FULL_DIR_INFO as Info;
+    let remaining = size_of_val(buffer).checked_sub(offset)?;
+    if remaining < size_of::<Info>() {
+        return None;
+    }
+    // Info consists entirely of integers. The initialized buffer covers the
+    // complete header. Copy it so no reference aliases its trailing name.
+    let ptr = unsafe { buffer.as_ptr().cast::<u8>().add(offset) };
+    let data = unsafe { ptr.cast::<Info>().read_unaligned() };
+    let next = data.NextEntryOffset as usize;
+    let name_len = data.FileNameLength as usize;
+    let start = offset_of!(Info, FileName);
+    let end = if next == 0 { remaining } else { next };
+    if end > remaining
+        || offset % 2 != 0
+        || name_len == 0
+        || name_len % 2 != 0
+        || name_len > end.checked_sub(start)?
+    {
+        return None;
+    }
+    // Both offset and start are even, and the entire name lies in this record.
+    let wide = unsafe { std::slice::from_raw_parts(ptr.add(start).cast::<u16>(), name_len / 2) };
+    let name = from_wide(wide);
+    if name == "." || name == ".." {
+        return Some((next, None));
+    }
+    let attrs = data.FileAttributes;
+    let dir = attrs & attrs::DIRECTORY != 0;
+    Some((
+        next,
+        Some(Entry {
+            name,
+            kind: if dir { EntryKind::Dir } else { EntryKind::File },
+            size: if dir { 0 } else { data.EndOfFile as u64 },
+            created_ms: filetime_to_unix_ms(data.CreationTime as u64),
+            modified_ms: filetime_to_unix_ms(data.LastWriteTime as u64),
+            attrs,
+            link: attrs & attrs::REPARSE_POINT != 0 && is_link_tag(data.EaSize),
+        }),
+    ))
 }
 
 /// The entry `name` in `dir` as [`list_dir`] would list it (the same source, the same fields):
@@ -267,6 +432,65 @@ mod tests {
         );
         let _ = std::fs::remove_dir(dir.join("joined"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bulk_and_standard_listings_match_across_buffers() {
+        let dir = std::env::temp_dir().join(format!("ex-bulk-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("Thư mục mẫu")).unwrap();
+        for i in 0..730 {
+            std::fs::write(dir.join(format!("Đo 📁 {i:04} đ.txt")), b"record").unwrap();
+        }
+        let mut original = Vec::new();
+        list_dir(&dir, 256, &|| false, &mut |b| original.extend(b)).unwrap();
+        let mut fast = Vec::new();
+        let count = list_network(&dir, 256, &|| false, &mut |b| {
+            assert!(b.len() <= 256);
+            fast.extend(b);
+        })
+        .unwrap()
+        .unwrap();
+        let mut seen = 0;
+        let stop = std::cell::Cell::new(false);
+        let result = list_network(&dir, 256, &|| stop.get(), &mut |batch| {
+            seen += batch.len();
+            stop.set(true);
+        });
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(matches!(result, Some(Err(ListError::Cancelled))));
+        assert_eq!(seen, 32);
+        assert_eq!(count, 731);
+        let fields = |e: Entry| {
+            (
+                e.name,
+                e.kind,
+                e.size,
+                e.created_ms,
+                e.modified_ms,
+                e.attrs,
+                e.link,
+            )
+        };
+        original.sort_by(|a, b| a.name.cmp(&b.name));
+        fast.sort_by(|a, b| a.name.cmp(&b.name));
+        assert!(original
+            .into_iter()
+            .map(fields)
+            .eq(fast.into_iter().map(fields)));
+    }
+
+    #[test]
+    fn bulk_rejects_invalid_records() {
+        let mut buffer = [0u64; 12];
+        assert!(network_entry(&buffer, 0).is_none());
+        assert!(network_entry(&buffer, 88).is_none());
+        buffer[7] = 256 << 32;
+        assert!(network_entry(&buffer, 0).is_none());
+        buffer[7] = 2 << 32;
+        buffer[0] = 56;
+        assert!(network_entry(&buffer, 0).is_none());
+        buffer[0] = 104;
+        assert!(network_entry(&buffer, 0).is_none());
     }
 
     #[test]

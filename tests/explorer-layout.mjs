@@ -276,6 +276,18 @@ try{
   keypress(tree,'Enter');await waitFor(()=>typing.byId('exAddress').value==='C:\\Keys\\Bacillus');
   assert.equal(typing.opened.length,1);
 
+  // Selecting a folder must not promote it above its siblings.
+  const treeNames=el=>[...el.querySelectorAll('.ex-tree-name')].map(b=>b.title);
+  const order=await boot({path:'C:\\Perf\\Parallel'}),branch=order.byId('exTree');
+  const originalOrder=treeNames(branch);
+  for(const name of ['D','B','C','A','D']){
+    const path='C:\\Perf\\Parallel\\'+name;
+    [...branch.querySelectorAll('.ex-tree-name')].find(b=>b.title===path).click();
+    await waitFor(()=>branch.querySelector('.current .ex-tree-name')?.title===path);
+    assert.deepEqual(treeNames(branch),originalOrder,'Selecting '+name+' reordered its siblings');
+  }
+  assert.deepEqual(originalOrder.slice(-4).map(p=>p.at(-1)),['A','B','C','D']);
+
   // The highlighted item may be many screens away and not mounted yet.
   const big=await boot({path:'C:\\Large'}),box=big.byId('exFiles');
   const typeBig=text=>{for(const key of text)big.send(box,'keydown',{key});};
@@ -308,6 +320,12 @@ try{
   assert.equal(filter.value,'00321');
   big.send(box,'keydown',{key:'Enter'});
   await waitFor(()=>big.byId('exAddress').value==='C:\\Large\\26-000321');
+  await waitFor(()=>treeLarge.querySelector('.current .ex-tree-name')?.title==='C:\\Large\\26-000321');
+  const visibleSamples=treeNames(treeLarge).filter(p=>p.includes('26-'));
+  assert.equal(visibleSamples.length,81);
+  assert.equal(visibleSamples[0],'C:\\Large\\26-000000');
+  assert.equal(visibleSamples.at(-1),'C:\\Large\\26-000321');
+  assert.equal(new Set(visibleSamples).size,visibleSamples.length);
   console.log(JSON.stringify({typeToSelect:true,panels:3,sampleFolders:100000,typingMs}));
-  console.log(JSON.stringify({ok:true,checks:['bounded-parallel-order','shared-shallow-cache','shortcut-pdf','four-columns-and-side-total','cache-retry-and-refresh','selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
+  console.log(JSON.stringify({ok:true,checks:['stable-tree-order','bounded-parallel-order','shared-shallow-cache','shortcut-pdf','four-columns-and-side-total','cache-retry-and-refresh','selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
 }finally{for(const run of runs)run.close();}

@@ -37,7 +37,12 @@
   let directSample=null,lookup=null,lookupGeneration=0;
   const itemAt=path=>tab()?.itemMap?.get(path)||(directSample?.path===path?directSample:null);
   const touch=(map,k,value,limit)=>{map.delete(k);map.set(k,value);while(map.size>limit)map.delete(map.keys().next().value);};
-  function storeTree(path,dirs,total=dirs.length){touch(treeCache,key(path),{items:dirs.slice(0,LIMITS.treeChildren).map(n=>({path:n.path,name:n.name,isDir:true,reparse:n.reparse})),total,at:Date.now()},LIMITS.treeFolders);treeVersion++;}
+  function storeTree(path,dirs,total=dirs.length){
+    // Sort only the bounded branch, independently of selection and panel 2.
+    const items=dirs.slice(0,LIMITS.treeChildren).map(n=>({path:n.path,name:n.name,isDir:true,reparse:n.reparse}));
+    items.sort((a,b)=>collator.compare(a.name,b.name));
+    touch(treeCache,key(path),{items,total,at:Date.now()},LIMITS.treeFolders);treeVersion++;
+  }
   function setTreePath(path){treeMatch=null;autoExpanded=new Set(pathParts(path).map(key));collapsed.clear();lastTreeSignature='';}
   const treeOpen=path=>!collapsed.has(key(path))&&(autoExpanded.has(key(path))||expanded.has(key(path)));
   // Keep one large directory in memory. Never cache partial scans or share
@@ -49,7 +54,7 @@
     for(const t of tabs)t.snapshotKey=null;
     if(sampleRead && sampleRead!==activeRead)abortListing(sampleRead);
   }
-  // An expired or explicitly refreshed snapshot is only an offline fallback.
+  // Expired snapshots are read-only. A manual refresh always starts clean.
   // Keep at most one large snapshot and never advance its timestamp on reuse.
   function lastComplete(path){
     const k=listingKey(path);
@@ -86,15 +91,31 @@
     if(!response.ok||data.ok===false)throw Error(data.error||'Không xử lý được yêu cầu Explorer.');return data;
   }
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  async function job(id,onBatch,valid,operation=false,counts=false,signal){let cursor=0;try{while(valid()){
-    const d=await api('job?id='+encodeURIComponent(id)+'&cursor='+cursor+(operation?'&operation=1':'')+(counts?'&counts=1':''),undefined,signal);
-    if(!valid())return {cancelled:true};
-    for(const event of d.events||[])if(event.items||event.counts)onBatch(event.items||event.counts);
-    cursor=d.cursor;
-    if(d.cancelled)return {cancelled:true};
-    if(d.done&&!d.hasMore){if(d.result?.ok===false)throw Error(d.result.error||'Thao tác không hoàn tất.');return d.result||{};}
-    if(!d.hasMore)await pause(operation?150:20);
-  }return {cancelled:true};}finally{api('release',{id,operation,counts}).catch(()=>{});}}
+  // New bridges include the first page in /list, often the entire folder.
+  // A bridge without that page still uses the original polling protocol.
+  async function job(start,onBatch,valid,operation=false,counts=false,signal){
+    const {jobId:id,initial,released}=start;
+    let cursor=0,page=initial;
+    try{
+      while(valid()){
+        const d=page||await api('job?id='+encodeURIComponent(id)+'&cursor='+cursor+(operation?'&operation=1':'')+(counts?'&counts=1':''),undefined,signal);
+        if(!valid()||d.cancelled)return {cancelled:true};
+        page=null;
+        for(const event of d.events||[])if(event.items||event.counts){
+          if(onBatch(event.items||event.counts)===false)return {truncated:true};
+        }
+        cursor=d.cursor;
+        if(d.done&&!d.hasMore){
+          if(d.result?.ok===false)throw Error(d.result.error||'Thao tác không hoàn tất.');
+          return d.result||{};
+        }
+        if(!initial&&!d.hasMore)await pause(operation?150:20);
+      }
+      return {cancelled:true};
+    }finally{
+      if(!released)api('release',{id,operation,counts}).catch(()=>{});
+    }
+  }
   function save(immediate=false){
     clearTimeout(saveTimer);saveTimer=0;
     const commit=()=>{saveTimer=0;const value={path:tab()?.path||'',view,preview,previewWidth,showHidden,columnWidths:{...columnWidths}};return saveTail=saveTail.then(()=>api('preferences',value)).catch(e=>message(e.message,true));};
@@ -203,10 +224,10 @@
       if(!cached){
         const seq=++sideGeneration;
         s.reading.set(clientId,seq);entries=[];
-        const start=await api('list',{path:dir.path,showHidden,clientId,generation:seq,purpose:'sub'},signal);
-        if(sideSession!==s){if(start.jobId)api('release',{id:start.jobId}).catch(()=>{});return;}
+        const start=await api('list',{waitForBatch:true,path:dir.path,showHidden,clientId,generation:seq,purpose:'sub'},signal);
+        if(sideSession!==s){if(start.jobId&&!start.released)api('release',{id:start.jobId}).catch(()=>{});return;}
         if(start.stale)throw Error('Yêu cầu đã hết hạn');
-        const result=await job(start.jobId,items=>{
+        const result=await job(start,items=>{
           for(const n of items)entries.push(n);
         },()=>sideSession===s,false,false,signal);
         if(sideSession!==s)return;
@@ -312,12 +333,12 @@
       const {clientId,generation,controller:{signal}}=request;
       try{
         request.started=true;
-        const started=await api('list',{path:read.path,showHidden,clientId,generation,sampleCode:code},signal);
+        const started=await api('list',{waitForBatch:true,path:read.path,showHidden,clientId,generation,sampleCode:code},signal);
         if(!valid()||started.stale){
-          if(started.jobId)api('release',{id:started.jobId}).catch(()=>{});
+          if(started.jobId&&!started.released)api('release',{id:started.jobId}).catch(()=>{});
           return;
         }
-        const {item}=await job(started.jobId,()=>{},valid,false,false,signal);
+        const {item}=await job(started,()=>{},valid,false,false,signal);
         if(valid()&&item?.path===path&&item.isDir&&!itemAt(path)){
           directSample=item;dirty=true;renderRows();
         }
@@ -358,16 +379,16 @@
     const signal=read.controller.signal;
     read.done=(async()=>{
       try{
-        const started=await api('list',{path,showHidden,compactFolders:sample,clientId:read.clientId,generation:seq},signal);
+        const started=await api('list',{waitForBatch:true,path,showHidden,compactFolders:sample,clientId:read.clientId,generation:seq},signal);
         if(started.stale||signal.aborted){
-          if(started.jobId)api('release',{id:started.jobId}).catch(()=>{});
+          if(started.jobId&&!started.released)api('release',{id:started.jobId}).catch(()=>{});
           return {cancelled:true};
         }
         if(sample&&started.folderBase){
           read.folderBase=started.folderBase.replace(/[\\/]+$/,'')+'\\';
           if(activeRead===read&&query)findSample();
         }
-        const result=await job(started.jobId,items=>{
+        const result=await job(started,items=>{
           if(read.folderBase)for(let i=0;i<items.length;i++){
             if(!Array.isArray(items[i]))continue;
             const [name,createdMs,modifiedMs]=items[i];
@@ -388,7 +409,7 @@
   let scannedRows=0;
   function sorted(){
     const items=tab()?.items||[];
-    if(busy){
+    if(busy&&!tab().refreshing){
       // Append in enumeration order. Filtering only new batches leaves visible
       // rows and double-click targets stable until the final sort.
       if(dirty){cacheRows=query?(directSample?[directSample]:[]):items;scannedRows=0;dirty=false;rowsVersion++;}
@@ -412,9 +433,16 @@
         cacheRows=needle?snapshot.sorted.filter(matches):snapshot.sorted;
       }else{
         cacheRows=needle?items.filter(matches):items.slice();
-        cacheRows.sort((a,b)=>a.isDir!==b.isDir?(a.isDir?-1:1):sortDir*(sortKey==='size'?a.size-b.size:sortKey==='modifiedMs'?a.modifiedMs-b.modifiedMs:collator.compare(a.name,b.name)));
+        // Fixed-width sample codes have the same lexical and numeric order.
+        // Keep locale-aware ordering for all other names, including files.
+        if(sortKey==='name'&&cacheRows.length>LIMITS.listEntries&&cacheRows.every(n=>n.isDir&&/^\d{2}-\d{6}$/.test(n.name))){
+          cacheRows.sort((a,b)=>a.name===b.name?0:a.name<b.name?-sortDir:sortDir);
+        }else{
+          cacheRows.sort((a,b)=>a.isDir!==b.isDir?(a.isDir?-1:1):sortDir*(sortKey==='size'?a.size-b.size:sortKey==='modifiedMs'?a.modifiedMs-b.modifiedMs:collator.compare(a.name,b.name)));
+        }
         if(snapshot&&!needle){snapshot.order=order;snapshot.sorted=cacheRows;}
       }
+      if(needle&&directSample)cacheRows.unshift(directSample);
       dirty=false;rowsVersion++;
     }
     return cacheRows;
@@ -428,7 +456,7 @@
     load(tab().path||home,tab().historyIndex<0);
   }
   function drawLocation(){const t=tab();if(!t)return;$('exAddress').value=t.path;$('exFolderHeading').textContent=leaf(t.path);const box=$('exCrumbs');box.replaceChildren();pathParts(t.path).forEach((path,i)=>{if(i)box.append(document.createTextNode(' › '));const b=document.createElement('button');b.type='button';b.textContent=i?leaf(path):path;b.onclick=()=>load(path);box.append(b);});}
-  async function load(path,record=true,fresh=false){
+  async function load(path,record=true,fresh=false,treeButton=null){
     path=String(path||'').trim().replace(/^"|"$/g,'').replace(/\//g,'\\');if(!path)return;
     resetTyping();
     const focused=keyPanel(document.activeElement);
@@ -440,10 +468,13 @@
     let retained=!previous&&(t.loaded||t.readError)&&listingKey(path)===t.snapshotKey&&key(t.path)===key(path)
       ?{items:t.items,itemMap:t.itemMap,treePreview:t.treePreview,fileCount:t.fileCount,folderCount:t.folderCount}:null;
     const cached=cachedListing(path,fresh),hit=!!cached;
-    t.readError=false;t.snapshotKey=null;
+    // Show the last complete large folder while refreshing it in a separate
+    // buffer. Never promote a partial or explicitly invalidated snapshot.
+    t.refreshing=!!(!hit&&!fresh&&previous?.itemMap&&!previous.invalid);
+    t.readError=t.refreshing;t.snapshotKey=null;
     function failRead(reason){
       clearLookup();stopSide();clearPreview();sideItem=null;preview=false;
-      selected.clear();busy=false;dirty=true;t.loaded=false;t.readError=true;
+      selected.clear();busy=false;dirty=true;t.loaded=false;t.refreshing=false;t.readError=true;
       const fallback=previous&&previous===lastComplete(path)?previous:retained;
       t.items=[];t.itemMap=new Map();t.treePreview=[];t.fileCount=t.folderCount=0;
       // Keep the identity, never a fresh timestamp, across repeated offline retries.
@@ -460,9 +491,10 @@
     else if(hit)appendItems(t,cached.items);
     else{
       const read=activeRead=startListing(path,seq);
-      useListing(t,read);
+      useListing(t,t.refreshing?previous:read);
       read.onStop=failRead;
       read.onBatch=()=>{
+        if(t.refreshing)return;
         t.fileCount=read.fileCount;t.folderCount=read.folderCount;
         scheduleRows();
         if(firstPaint===null){firstPaint=-1;const ticket=paintGeneration;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(seq===generation&&ticket===paintGeneration)firstPaint=performance.now()-began;}));}
@@ -470,15 +502,20 @@
     }
     if(record&&(t.history[t.historyIndex]!==path)){t.history=t.history.slice(0,t.historyIndex+1);t.history.push(path);if(t.history.length>LIMITS.history)t.history.splice(0,t.history.length-LIMITS.history);t.historyIndex=t.history.length-1;}
     setTreePath(path);trimTabs();
-    clearPreview();drawLocation();drawTabs();$('exFiles').scrollTop=0;renderRows();renderPreview();controls();message('');$('exTiming').textContent='Đang đọc thư mục…';
+    clearPreview();drawLocation();drawTabs();$('exFiles').scrollTop=0;renderRows();renderPreview();controls();message('');$('exTiming').textContent=t.refreshing?'Danh sách lưu tạm · Chỉ đọc · Đang cập nhật…':'Đang đọc thư mục…';
     try{
       const result=hit?{path:cached.path,parent:cached.parent,count:t.items.length,cached:true}:await activeRead.done;
       if(seq!==generation)return;
-      clearLookup();
       if(result.cancelled){failRead('Đã dừng đọc thư mục.');return;}
+      if(t.refreshing){
+        useListing(t,activeRead);
+        for(const path of selected)if(!t.itemMap.has(path))selected.delete(path);
+        t.refreshing=false;t.readError=false;
+      }
+      clearLookup();
       t.loaded=true;t.path=result.path||path;t.snapshotKey=listingKey(t.path);t.parent=result.parent||parent(t.path);dirty=true;busy=false;
       storeTree(t.path,t.treePreview,t.folderCount);trimTabs();
-      drawLocation();renderRows();drawTree();controls();renderSide();save();
+      drawLocation();renderRows();drawTree(treeButton);controls();renderSide();save();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       if(seq!==generation)return;
       const complete=performance.now()-began;
@@ -559,9 +596,16 @@
     let total=0;for(const path of selected)total+=t.itemMap.get(path)?.size||0;
     $('exSelection').textContent=`${t.fileCount.toLocaleString('vi-VN')} file · ${t.folderCount.toLocaleString('vi-VN')} thư mục`+(query?` · ${sorted().length} phù hợp`:'')+(selected.size?` · Chọn ${selected.size}${total?' · '+bytes(total):''}`:'');
   }
-  function drawTree(){
+  function drawTree(treeButton=null){
     const signature=[tab()?.path,treeVersion,...expanded,'/',...collapsed].join('|');if(signature===lastTreeSignature)return;lastTreeSignature=signature;
-    const box=$('exTree');box.replaceChildren();
+    const box=$('exTree');
+    // The same path can appear under Quick Access and under its drive.
+    // Anchor the exact row clicked if a branch above it opens or closes.
+    const anchored=treeButton&&box.contains(treeButton);
+    const matchingRows=()=>[...box.querySelectorAll('.ex-tree-name')].filter(b=>b.title===treeButton.title);
+    const occurrence=anchored?matchingRows().indexOf(treeButton):-1;
+    const top=anchored?treeButton.getBoundingClientRect().top:0;
+    box.replaceChildren();
     const activeParts=pathParts(tab()?.path||'');let nodes=0;
     const groups=['quick','drive'].map(group=>({group,items:roots.filter(r=>r.group===group).sort((a,b)=>group==='drive'?collator.compare(a.path,b.path):0)}));
     const remote=tab()?.path.startsWith('\\\\')&&!roots.some(r=>key(tab().path).startsWith(key(r.path)))?pathParts(tab().path)[0]:null;
@@ -572,16 +616,35 @@
       if(nodes>=branchBudget)return;nodes++;
       const row=document.createElement('div');row.className='ex-tree-node'+(key(path)===key(tab()?.path)?' current':'');row.style.paddingLeft=depth*12+'px';
       const open=treeOpen(path),arrow=document.createElement('button');arrow.className='ex-expand';arrow.innerHTML=glyph(open?'down':'right');arrow.setAttribute('aria-label','Mở rộng '+label);arrow.setAttribute('aria-expanded',String(open));arrow.onclick=()=>expandTree(path);
-      const b=document.createElement('button');b.className='ex-tree-name';b.innerHTML=(label.startsWith('Ổ ')?glyph('drive'):fileIcon({isDir:true}))+'<span>'+esc(label)+'</span>';b.title=path;b.dataset.label=label;b.onclick=()=>load(path);row.append(arrow,b);box.append(row);
+      const b=document.createElement('button');b.className='ex-tree-name';b.innerHTML=(label.startsWith('Ổ ')?glyph('drive'):fileIcon({isDir:true}))+'<span>'+esc(label)+'</span>';b.title=path;b.dataset.label=label;b.onclick=()=>load(path,true,false,b);row.append(arrow,b);box.append(row);
       if(open&&depth<16){const cached=treeCache.get(key(path)),children=(cached?.items||[]).slice();
-        const next=activeParts.find(p=>key(parent(p))===key(path));if(next){const index=children.findIndex(n=>key(n.path)===key(next));const current=index>=0?children.splice(index,1)[0]:{path:next,name:leaf(next)};children.unshift(current);}
-        if(treeMatch&&path===tab().path&&!children.some(n=>n.path===treeMatch.path))children.unshift(treeMatch);
-        for(const child of children)node(child.path,child.name,depth+1);
-        if(cached&&cached.total>cached.items.length){const more=document.createElement('button');more.textContent=`Mở đủ ${cached.total.toLocaleString('vi-VN')} thư mục…`;more.onclick=()=>load(path);box.append(more);}
+        const nextIndex=activeParts.findIndex(p=>key(parent(p))===key(path));
+        const next=activeParts[nextIndex];
+        const target=next?{path:next,name:leaf(next)}:path===tab().path?treeMatch:null;
+        // Preserve sibling order. A code beyond the visible 80 gets one
+        // temporary slot in name order, never a promotion to the first row.
+        if(target&&!children.some(n=>key(n.path)===key(target.path))){
+          const at=children.findIndex(n=>collator.compare(n.name,target.name)>0);
+          children.splice(at<0?children.length:at,0,target);
+        }
+        // Reserve space for the active path even when earlier branches
+        // approach the DOM limit. Restore the budget at the target row.
+        const budget=branchBudget;
+        if(target)branchBudget-=next?Math.min(16-depth,activeParts.length-nextIndex):1;
+        for(const child of children){
+          if(target&&key(child.path)===key(target.path))branchBudget=budget;
+          node(child.path,child.name,depth+1);
+        }
+        branchBudget=budget;
+        if(cached&&cached.total>cached.items.length){const more=document.createElement('button');more.textContent=cached.total===Infinity?'Mở tất cả thư mục…':`Mở đủ ${cached.total.toLocaleString('vi-VN')} thư mục…`;more.onclick=()=>load(path);box.append(more);}
       }
     }
     for(const {group,items} of groups){const heading=document.createElement('h4');heading.textContent=group==='quick'?'Truy cập nhanh':'Trên máy & mạng';box.append(heading);items.forEach(r=>rootNode(r.path,r.name));}
     if(remote){const title=document.createElement('h4');title.textContent='Thư mục mạng';box.append(title);rootNode(remote,remote);}
+    if(occurrence>=0){
+      const row=matchingRows()[occurrence];
+      if(row)box.scrollTop+=row.getBoundingClientRect().top-top;
+    }
   }
   async function expandTree(path){const k=key(path);if(treeOpen(path)){expanded.delete(k);collapsed.add(k);while(collapsed.size>16)collapsed.delete(collapsed.values().next().value);drawTree();return;}collapsed.delete(k);expanded.delete(k);expanded.add(k);while(expanded.size>LIMITS.manualBranches)expanded.delete(expanded.values().next().value);drawTree();
     if(sampleRead&&key(sampleRead.path)===k)return;
@@ -592,8 +655,19 @@
       storeTree(path,dirs,listing.folderCount??dirs.length);drawTree();return;
     }
     cancelTree();const seq=++treeGeneration,controller=new AbortController();treeAbort=controller;
-    try{const started=await api('list',{path,showHidden,purpose:'tree',clientId:treeClient,generation:seq},controller.signal),dirs=[];let total=0;if(started.stale)return;if(seq!==treeGeneration){api('release',{id:started.jobId}).catch(()=>{});return;}
-      await job(started.jobId,items=>{for(const n of items)if(n.isDir){total++;if(dirs.length<LIMITS.treeChildren)dirs.push(n);}},()=>seq===treeGeneration,false,false,controller.signal);if(seq===treeGeneration){dirs.sort((a,b)=>collator.compare(a.name,b.name));storeTree(path,dirs,total);drawTree();}}
+    try{const started=await api('list',{waitForBatch:true,path,showHidden,purpose:'tree',clientId:treeClient,generation:seq},controller.signal),dirs=[];let total=0;if(started.stale)return;if(seq!==treeGeneration){if(!started.released)api('release',{id:started.jobId}).catch(()=>{});return;}
+      // Only the first branch is visible. Release the read as soon as
+      // we know there are more children, without caching a partial listing.
+      const result=await job(started,items=>{
+        for(const n of items)if(n.isDir){
+          if(++total>LIMITS.treeChildren)return false;
+          dirs.push(n);
+        }
+      },()=>seq===treeGeneration,false,false,controller.signal);
+      if(seq===treeGeneration&&!result.cancelled){
+        storeTree(path,dirs,result.truncated?Infinity:total);drawTree();
+      }
+    }
     catch(e){if(seq===treeGeneration&&e.name!=='AbortError'){expanded.delete(k);drawTree();message(e.message,true);}}
     finally{if(seq===treeGeneration)treeAbort=null;}
   }
@@ -847,7 +921,7 @@
   async function runOperation(action,extra){
     if(tab().readError)throw Error('Nhấn F5 để kiểm tra lại thư mục trước khi thay đổi.');
     const started=await api('operate',{action,paths:[...selected],destination:tab().path,clientId:clientId+'-op',generation:Date.now(),...extra});
-    const result=await job(started.jobId,()=>{},()=>true,true);
+    const result=await job(started,()=>{},()=>true,true);
     if(result.cancelled)throw Error('Đã dừng thao tác.');
     undoable=!!result.undoable;
   }

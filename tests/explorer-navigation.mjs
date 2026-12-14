@@ -26,6 +26,8 @@ const activeUrls=new Set();
 class TestURL extends URL {static createObjectURL(){const value='blob:explorer-test-'+(++serial);activeUrls.add(value);return value;}static revokeObjectURL(value){activeUrls.delete(value);}}
 const jobs=new Map(),calls=new Map();
 let pausedBatch, resumeBatch, writeAttempts=0;
+const instant='C:\\Inline',branch='C:\\Branch';
+let extraPolls=0,unneededReleases=0;
 let now=1000000, names=['old.txt','delete.txt'], failure='', revision=0;
 const small='C:\\Retained', large='C:\\BigQA';
 class Clock extends Date{static now(){return now;}}
@@ -64,6 +66,15 @@ async function fetchMock(url,options={}){
     if(route==='roots')data={ok:true,roots:['Z','C','Y','D'].map(letter=>({path:letter+':\\',name:'Ổ '+letter+':',group:'drive'})),home:root,preferences:{path:root,preview:false,counts:false}};
     if(route==='list'){
       const id=String(++serial);
+      if(body.path===instant||body.path===branch){
+        assert(body.waitForBatch);
+        const done=body.path===instant;
+        const items=Array.from({length:done?1:120},(_,i)=>makeFolder(body.path+'\\item'+i,'item'+i));
+        if(!done)jobs.set(id,{path:branch,items:[]});
+        data={ok:true,jobId:done?'inline':id,released:done,initial:{done,cursor:1,hasMore:!done,
+          events:[{items}],result:done?{ok:true,path:body.path,count:1}:null}};
+        return {ok:true,json:async()=>data};
+      }
       if(body.sampleCode){
         sampleLookups++;
         jobs.set(id,{path:body.path,lookup:body.sampleCode});
@@ -77,6 +88,7 @@ async function fetchMock(url,options={}){
     }
     if(route==='job'){
       const j=jobs.get(u.searchParams.get('id'));
+      if(!j||j.path===branch)extraPolls++;
       if(j.lookup){
         if(j.lookup==='26-099999')await new Promise(r=>later(r,140));
         const item=makeFolder(j.path+'\\'+j.lookup,j.lookup);
@@ -86,10 +98,10 @@ async function fetchMock(url,options={}){
         if(failure==='abort')throw new DOMException('interrupted','AbortError');
         if(failure==='pause'&&u.searchParams.get('cursor')!=='0'){
           await new Promise(resolve=>{resumeBatch=resolve;pausedBatch();});
-          return {ok:true,json:async()=>({done:true,events:[{items:j.items}],result:{ok:true,path:j.path}})};
+          return {ok:true,json:async()=>({done:true,events:[{items:j.path===large?j.items.slice(1):j.items}],result:{ok:true,path:j.path}})};
         }
         if(['mid','pause'].includes(failure)&&u.searchParams.get('cursor')==='0')
-          return {ok:true,json:async()=>({cursor:1,hasMore:true,events:[{items:[makeFile(small+'\\partial','partial')]}]})};
+          return {ok:true,json:async()=>({cursor:1,hasMore:true,events:[{items:j.path===large?j.items.slice(0,1):[makeFile(small+'\\partial','partial')]}]})};
         throw Error('offline');
       }
       let items=j.items;
@@ -100,6 +112,7 @@ async function fetchMock(url,options={}){
       }
       data={ok:true,done:true,cursor:2,hasMore:false,events:[{items}],result:{ok:true,path:j.path,count:j.items.length,elapsedMs:1}};
     }
+    if(route==='release'&&body.id==='inline')unneededReleases++;
     if(route==='release')jobs.delete(body.id);
     return {ok:true,json:async()=>data};
   }finally{liveRequests--;}
@@ -187,6 +200,16 @@ async function regression(){
     global.gc?.();
     if(i>=0)timings.push({heapBeforeGC,initial,cached,search,refresh,rows:h.stats().rows,retained:h.state().retained,heap:process.memoryUsage().heapUsed});
   }
+  // Hold the refresh after an incomplete page. The old list stays visible
+  // and read-only until a complete new snapshot is available.
+  await change(1);now+=120001;revision++;
+  failure='pause';
+  const paused=new Promise(r=>{pausedBatch=r;});
+  click(0);await paused;
+  check('expired large snapshot remains visible',()=>box.textContent.includes('F000000-'+(revision-1))&&!box.textContent.includes('F000000-'+revision));
+  check('refresh guards writes',()=>h.state().busy&&pane.querySelector('[data-ex-action="new"]').disabled);
+  resumeBatch();await settle();
+  check('complete snapshot replaces expired rows',()=>!h.state().tab.readError&&box.textContent.includes('F000000-'+revision));
   failure='offline';await f5();
   check('large offline fallback',()=>h.state().tab.items.length===100003&&h.state().tab.itemMap.size===100003&&h.stats().rows<=40&&!by('exMessage').hidden);
   failure='';await f5();
@@ -247,6 +270,10 @@ async function regression(){
   check('successful empty result replaces old rows',()=>matches([])&&box.textContent.includes('trống')&&by('exMessage').hidden);
   failure='offline';await f5();
   check('empty snapshot offline is marked unavailable',()=>!by('exMessage').hidden&&!box.textContent.includes('trống'));
+  failure='';await ex.open(instant);
+  check('inline listing needs no poll or release',()=>!extraPolls&&!unneededReleases&&box.textContent.includes('item0'));
+  await h.expand(branch);
+  check('tree stops after one visible page',()=>!extraPolls&&!jobs.size);
   check('no outstanding requests',()=>!jobs.size&&!liveRequests);
   const report={results,timings,calls:Object.fromEntries(calls),jobs:jobs.size};
   fs.writeFileSync(process.argv[3],JSON.stringify(report,null,2));
