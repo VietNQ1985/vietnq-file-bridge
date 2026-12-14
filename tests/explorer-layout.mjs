@@ -130,8 +130,27 @@ try{
   edit();assert.equal(name.value,'child.pdf');assert.equal(rule.children.length,5);
   assert.equal(a.scans.length,0);
   const chooseRule=value=>{for(const opt of rule.children)opt.removeAttribute('selected');[...rule.children].find(opt=>opt.value===value).selected=true;rule.onchange();};
-  chooseRule('micro');suggest.click();suggest.click();await delay(60);assert.equal(name.value,'child.pdf');
+  chooseRule('micro');
+  // A stop while the Windows preference is pending must prevent the scan,
+  // even if the preference resolves to enabled afterwards.
+  let resolvePreference;
+  a.window.TentamusMicroRecords={geminiEnabled:()=>new Promise(resolve=>{resolvePreference=resolve;})};
+  const pending=suggest.onclick();
+  await suggest.onclick();
+  resolvePreference(true);
+  await pending;
+  assert.equal(a.scans.length,0);
+  assert.equal(name.value,'child.pdf');
+
+  // Also stop a scan that has started. A late result must not change the name.
+  a.window.TentamusMicroRecords={geminiEnabled:async()=>false};
+  const active=suggest.onclick();
+  await waitFor(()=>a.scans.length===1);
+  await suggest.onclick();
+  await active;
+  assert.equal(name.value,'child.pdf');
   assert.equal(a.scans[0].payload.microOnly,true);assert.equal(a.scans[0].payload.useGemini,false);
+  delete a.window.TentamusMicroRecords;
   chooseRule('rename:vehicle_report');await suggest.onclick();assert.equal(name.value,'Report.pdf');
   assert.equal(a.scans[1].payload.profile,'vehicle_report');assert.equal(a.scans[1].payload.ocr_provider,'local');
   chooseRule('records');await suggest.onclick();assert.equal(name.value,'Lab.pdf');
