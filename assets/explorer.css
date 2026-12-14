@@ -209,3 +209,8 @@
   #exSubFiles .ex-sub-info{padding:0;display:grid;grid-template-columns:74px auto;text-align:right}
 }
 @container (max-width:330px){#exSubFiles .ex-sub-info{padding-left:0}#exSubFiles .ex-sub-row .ex-sub-open{padding-inline:6px}}
+#tab-explorer #exTypeHint{min-width:0;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#155633;font-weight:600}
+#exTypeHint:not([hidden])~#exTiming{display:none}
+#exTree .ex-tree-node.ex-type-hit,#exSubFiles .ex-sub-row.ex-type-hit{background:#def0e6;color:#10482b;box-shadow:inset 3px 0 #227147}
+#exSubFiles .ex-sub-row{scroll-margin-block-start:44px}
+#exTree:focus-visible,#exFiles:focus-visible,#exSubFiles:focus-visible{outline:2px solid #478662;outline-offset:-2px}

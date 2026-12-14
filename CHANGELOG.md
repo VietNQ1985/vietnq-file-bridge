@@ -6,6 +6,13 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.30] — 2026-12-14
+
+- **Explorer · Gõ tìm nhanh ở cả ba khung** Bấm vào cây thư mục, danh sách giữa hoặc danh sách file bên phải rồi gõ phần đầu tên. Explorer tô sáng và cuộn đến mục khớp. Gõ `bao` để tìm “Báo cáo”, hoặc nhập liền mã mẫu như `26-099999`.
+- **Dùng bàn phím** Bấm lặp một chữ cái để chuyển qua các mục cùng chữ đầu. Dùng ↑ hoặc ↓ để di chuyển trong khung đang chọn, **Enter** để mở, **Backspace** để sửa và **Esc** để xóa chuỗi đang gõ. Sau một giây ngừng gõ, lần tìm tiếp theo bắt đầu từ đầu.
+- **Thư mục lớn** Gõ tìm trên danh sách đã tải, kể cả các dòng đang nằm ngoài màn hình và file nằm sau nút **Xem thêm file**. Ô tìm kiếm vẫn giữ nguyên bộ lọc.
+- Máy đã cài v4.20.20 trở lên có thể dùng **Cấu hình & Cập nhật** hoặc chạy **Tentamus_Lab_Assistant_v4.20.30_Patch.exe**. Máy mới cài [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe) rồi chạy bản vá này.
+
 ## [v4.20.29] — 2026-12-14
 
 - **Đổi tên PDF Vi sinh** Cải thiện nhận diện ngày viết tay trên bản quét màu và đen trắng. Có thể xem lại ảnh và gợi ý mã mẫu viết tay trước khi đổi tên.

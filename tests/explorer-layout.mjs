@@ -57,7 +57,10 @@ async function boot(prefs){
         await new Promise(r=>setTimeout(r,path.endsWith('A')?90:15));
         activeChildren--;
       }
-      const items=path==='C:\\Perf'?[dir('Parallel')]:
+      const items=path==='C:\\Keys'?[dir('Bacillus'),dir('Báo cáo'),dir('Đồ án'),dir('Tài liệu')]:
+        path==='C:\\Keys\\Báo cáo'?[...Array.from({length:40},(_,i)=>file('Đồng '+String(i+1).padStart(2,'0')+'.pdf')),file('Zeta.pdf')]:
+        path==='C:\\Large'?Array.from({length:100000},(_,i)=>dir('26-'+String(i).padStart(6,'0'))):
+        path==='C:\\Perf'?[dir('Parallel')]:
         path==='C:\\Perf\\Parallel'?[dir('C'),dir('A'),dir('D'),dir('B')]:
         /^C:\\Perf\\Parallel\\[A-D]$/.test(path)?[file(path.at(-1)+'.pdf')]:
         path==='C:\\Lab'?[dir('A'),dir('B'),dir('Empty'),dir('Denied'),{...dir('Link'),reparse:true},file('root.pdf')]:
@@ -227,5 +230,84 @@ try{
   await perf.window.TentamusExplorer.open('C:\\Perf\\Parallel\\A');
   assert.equal(perf.reads.length,requests,'Opening a recently listed subfolder should reuse its entries');
   assert(perf.byId('exFiles').textContent.includes('A.pdf'));
+  // Type-to-select must stay within its own panel and must not open a file while typing.
+  const typing=await boot({path:'C:\\Keys'}),middle=typing.byId('exFiles'),tree=typing.byId('exTree'),right=typing.byId('exSubFiles');
+  const keypress=(element,key,extra={})=>typing.send(element,'keydown',{key,...extra});
+  const type=(element,text)=>{for(const key of text)keypress(element,key);};
+  const chosen=()=>middle.querySelector('.ex-selected [data-ex-open]')?.textContent;
+  const cursor=box=>box.querySelector('.ex-type-hit .ex-tree-name,.ex-type-hit .ex-sub-name')?.textContent;
+  const clear=box=>keypress(box,'Escape');
+  for(const el of [tree,middle,right])assert.equal(el.getAttribute('tabindex'),'0');
+  type(tree,'do');assert.equal(cursor(tree),'Đồ án');
+  assert.equal(typing.reads.length,1);
+  keypress(tree,'ArrowDown');assert.ok(cursor(tree));assert.equal(chosen(),undefined);
+  type(middle,'b');assert.equal(chosen(),'Bacillus');
+  type(middle,'b');assert.equal(chosen(),'Báo cáo');
+  type(middle,'b');assert.equal(chosen(),'Bacillus');
+  clear(middle);
+  type(middle,'BAO C');assert.equal(chosen(),'Báo cáo');
+  type(middle,'z');assert.match(typing.byId('exTypeHint').textContent,/Không tìm thấy/);
+  keypress(middle,'Enter');assert.equal(typing.byId('exFolderHeading').textContent,'Keys');
+  keypress(middle,'Backspace');assert.equal(chosen(),'Báo cáo');
+  assert.equal(typing.byId('exSearch').value,'');
+  await waitFor(()=>right.textContent.includes('41 file'));
+  assert.equal(typing.reads.length,2,'typing should only read the final selected folder');
+  assert.equal(right.querySelectorAll('.ex-sub-row').length,15);
+  type(right,'dong');assert.equal(cursor(right),'Đồng 01.pdf');
+  assert.equal(chosen(),'Báo cáo');
+  clear(right);type(right,'z');
+  assert.equal(cursor(right),'Zeta.pdf');
+  assert.equal(right.querySelectorAll('.ex-sub-row').length,16);
+  keypress(right,'ArrowUp');assert.equal(cursor(right),'Đồng 40.pdf');
+  keypress(right,'ArrowDown');assert.equal(cursor(right),'Zeta.pdf');
+  assert.equal(typing.previewRequests(),0);assert.equal(typing.opened.length,0);
+  keypress(right,'Delete');assert.ok(!typing.byId('exDialog').open);
+  keypress(right,'Enter');await waitFor(()=>typing.opened.length===1);
+  assert.ok(typing.opened[0].endsWith('\\Báo cáo\\Zeta.pdf'));
+  assert.equal(typing.reads.length,2);
+  const more=[...right.querySelectorAll('button')].find(b=>b.textContent==='Xem thêm file');
+  more.click();assert.equal(right.querySelectorAll('.ex-sub-row').length,30);
+  type(middle,'do');assert.equal(chosen(),'Đồ án');
+  for(const id of ['exSearch','exAddress'])type(typing.byId(id),'bac');
+  keypress(middle,'B',{isComposing:true});
+  keypress(middle,'b',{altKey:true});
+  assert.equal(chosen(),'Đồ án');
+  type(tree,'bac');assert.equal(cursor(tree),'Bacillus');
+  keypress(tree,'Enter');await waitFor(()=>typing.byId('exAddress').value==='C:\\Keys\\Bacillus');
+  assert.equal(typing.opened.length,1);
+
+  // The highlighted item may be many screens away and not mounted yet.
+  const big=await boot({path:'C:\\Large'}),box=big.byId('exFiles');
+  const typeBig=text=>{for(const key of text)big.send(box,'keydown',{key});};
+  const selectedName=()=>box.querySelector('.ex-selected [data-ex-open]')?.textContent;
+  const startTyping=performance.now();
+  typeBig('26-099999');
+  const typingMs=Math.round(performance.now()-startTyping);
+  assert.equal(selectedName(),'26-099999');
+  assert.ok(box.scrollTop>4000000);
+  assert.ok(box.querySelectorAll('[data-ex-path]').length<40);
+  assert.equal(big.reads.length,1);
+  big.send(box,'keydown',{key:'Escape'});
+  const treeLarge=big.byId('exTree');
+  for(const key of '26-089900')big.send(treeLarge,'keydown',{key});
+  assert.equal(cursor(treeLarge),'26-089900');
+  assert.ok(treeLarge.querySelectorAll('.ex-tree-node').length<90);
+  assert.equal(big.reads.length,1);
+  big.byId('exIcons').click();
+  typeBig('26-099999');
+  assert.equal(selectedName(),'26-099999');
+  big.send(box,'keydown',{key:'Escape'});
+  typeBig('26-000555');assert.equal(selectedName(),'26-000555');
+  assert.ok(box.scrollTop>13000&&box.scrollTop<14500);
+  assert.ok(box.querySelectorAll('.ex-tile').length<=42);
+  assert.equal(big.reads.length,1);
+  const filter=big.byId('exSearch');
+  filter.value='00321';filter.oninput({target:filter});
+  typeBig('26-000321');
+  assert.equal(selectedName(),'26-000321');
+  assert.equal(filter.value,'00321');
+  big.send(box,'keydown',{key:'Enter'});
+  await waitFor(()=>big.byId('exAddress').value==='C:\\Large\\26-000321');
+  console.log(JSON.stringify({typeToSelect:true,panels:3,sampleFolders:100000,typingMs}));
   console.log(JSON.stringify({ok:true,checks:['bounded-parallel-order','shared-shallow-cache','shortcut-pdf','four-columns-and-side-total','cache-retry-and-refresh','selected-plus-immediate-children','skip-junctions','read-error','cancel-on-navigation','preview-opt-in','drag-persists-width','resize-keeps-pdf-loaded','narrow-window-preserves-preferred-width','restart-restores-width-visibility-folder-columns','keyboard-and-double-click','different-user-independent'],writes:userA.previewWidth}));
 }finally{for(const run of runs)run.close();}
