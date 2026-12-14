@@ -468,7 +468,8 @@ fn handle_standalone_ocr(mut req: Request, q: &HashMap<String, String>) {
             let ext = q.get("ext").map(String::as_str).unwrap_or("");
             let language = q.get("lang").map(String::as_str).unwrap_or("vie+eng");
             let force = q.get("force").is_some_and(|v| v == "1");
-            match standalone_ocr::process(ext, language, force, &bytes) {
+            let use_gemini = q.get("gemini").is_some_and(|v| v == "1");
+            match standalone_ocr::process(ext, language, force, use_gemini, &bytes) {
                 Ok(value) => (200, value),
                 Err(error) => (422, json!({"ok":false,"error":error})),
             }

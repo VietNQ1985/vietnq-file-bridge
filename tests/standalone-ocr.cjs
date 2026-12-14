@@ -12,6 +12,7 @@ assert.match(html, /#standOcrOutput\{[^}]*width:100%/);
 assert.match(html, /\.ocr-actions>\.btn\{[^}]*flex:0 0 auto/);
 const input = html.match(/<input id="standOcrFiles"[^>]*>/)[0];
 assert.match(input, /multiple/);
+assert.doesNotMatch(html.match(/<input id="standOcrGemini"[^>]*>/)[0], /\bchecked\b/);
 assert.doesNotMatch(input, /accept/);
 const elements = {};
 class Element {
@@ -50,7 +51,7 @@ vm.runInNewContext(script, {
     assert.equal(init.headers['Content-Type'],'application/octet-stream');
     await onRequest?.(url);
     if (url.includes('ext=bin')) return {ok:false,json:async()=>({ok:false,error:'Định dạng không hỗ trợ.'})};
-    return {ok:true,json:async()=>({ok:true,text:'Kết quả: 0.10',mode:url.includes('ext=pdf')?'mixed':'text',warnings:[]})};
+    return {ok:true,json:async()=>({ok:true,text:'Kết quả: 0.10',mode:url.includes('ext=pdf')?'mixed':'text',warnings:[],geminiPages:url.includes('gemini=1')?1:0})};
   }
 });
 const file = (name, type='') => Object.assign(new Blob(['synthetic'],{type}),{name});
@@ -80,6 +81,15 @@ const file = (name, type='') => Object.assign(new Blob(['synthetic'],{type}),{na
   await start.fire('click');
   assert.equal(network.length,5);
   assert.match(get('standOcrStatus').textContent,/1\/2.*Đã dừng/);
+  assert(network.every(([url])=>!url.includes('gemini=')));
+  get('standOcrGemini').checked=true;
+  get('standOcrGemini').fire('change');
+  assert.equal(get('standOcrGeminiHelp').hidden,false);
+  onRequest=undefined;
+  files.files=[file('Scan.pdf','application/pdf'),file('File.docx')];files.fire('change');
+  await start.fire('click');
+  assert(network[5][0].includes('gemini=1') && !network[6][0].includes('gemini='));
+  assert.match(get('standOcrList').children[0].textContent,/Gemini/);
   files.files = Array.from({length:31},() => file('Mẫu.txt')); files.fire('change');
   assert(start.disabled);
   assert.match(get('standOcrStatus').textContent,/tối đa 30/);

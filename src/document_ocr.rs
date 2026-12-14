@@ -432,17 +432,17 @@ fn process_page(
     page: usize,
     is_pdf: bool,
     image: Option<&RgbImage>,
-    cache: &Path,
+    cache: Option<&Path>,
     force: bool,
     cloud: &dyn Cloud,
     token: &Cancellation,
 ) -> Result<(String, Report), String> {
     token.check()?;
-    let plan_path = cache.join(format!("doc-local-v{VERSION}-{source}-p{page}.json"));
+    let plan_path = cache.map(|dir| dir.join(format!("doc-local-v{VERSION}-{source}-p{page}.json")));
     let cached: Option<Plan> = if force {
         None
     } else {
-        load(&plan_path).filter(valid_plan)
+        plan_path.as_deref().and_then(load).filter(valid_plan)
     };
     let p = if let Some(p) = cached {
         p
@@ -464,7 +464,7 @@ fn process_page(
         };
         let p = plan(&rgb, token);
         token.check()?;
-        save(&plan_path, &p);
+        if let Some(path) = &plan_path { save(path, &p); }
         p
     };
     let mut paths = HashMap::new();
@@ -480,9 +480,9 @@ fn process_page(
             )
             .as_bytes(),
         );
-        let filename = cache.join(format!("doc-region-{key}.json"));
-        if !force {
-            if let Some(read) = load::<Reading>(&filename).filter(|v| !v.model.is_empty()) {
+        let filename = cache.map(|dir| dir.join(format!("doc-region-{key}.json")));
+        if let (Some(cache), Some(filename)) = (cache.filter(|_| !force), filename.as_ref()) {
+            if let Some(read) = load::<Reading>(filename).filter(|v| !v.model.is_empty()) {
                 values.insert(i, read);
             }
             if !values.contains_key(&i) {
@@ -507,13 +507,13 @@ fn process_page(
                     // Reuse completed, intact regions. Keep an uncertain reading
                     // only as a fallback while re-reading its own image region.
                     if !read.uncertain {
-                        save(&filename, &read);
+                        save(filename, &read);
                     }
                     values.insert(i, read);
                 }
             }
         }
-        paths.insert(i, filename);
+        if let Some(filename) = filename { paths.insert(i, filename); }
         if !values
             .get(&i)
             .is_some_and(|v| reusable_reading(v, r, now()))
@@ -562,7 +562,7 @@ fn process_page(
             }
             token.check()?;
             if let Some(read) = read {
-                save(&paths[&i], &read);
+                if let Some(path) = paths.get(&i) { save(path, &read); }
                 values.insert(i, read);
             } else if !candidates.is_empty() {
                 context.push_str(&format!("\nREGION {i} unverified local recheck candidates; verify against image, never fill unclear characters from hints:\n{candidates}\n"));
@@ -630,7 +630,7 @@ fn process_page(
                 }
             }
         }
-        parts.push(json!({"text":format!("Printed context OUTSIDE requested regions (do not rewrite):\n{}\n{}\nRequested ids: {:?}",local_text(&p),context,pending)}));
+        parts.push(cloud_context(&p, &context, &pending, cache.is_some()));
         let schema = json!({"type":"OBJECT","properties":{"regions":{"type":"ARRAY","items":{"type":"OBJECT","properties":{
             "id":{"type":"INTEGER"},"text":{"type":"STRING"},"uncertain":{"type":"BOOLEAN"}},"required":["id","text","uncertain"]}}},"required":["regions"]});
         report.cloud_calls = usize::from(!pending.is_empty());
@@ -673,8 +673,8 @@ fn process_page(
                         uncertain,
                         attempted_at: now(),
                     };
-                    if !uncertain || !p.regions[i].critical {
-                        save(&paths[&i], &read);
+                    if let Some(path) = paths.get(&i).filter(|_| !uncertain || !p.regions[i].critical) {
+                        save(path, &read);
                     }
                     values.insert(i, read);
                 }
@@ -701,7 +701,11 @@ fn process_page(
         let mut text = values
             .get(&i)
             .map(|read| read.text.clone())
-            .unwrap_or_default();
+            .unwrap_or_else(|| {
+                if cache.is_some() { return String::new(); }
+                p.lines.iter().filter(|line| overlaps(line, r))
+                    .map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
+            });
         if !values.get(&i).is_some_and(|read| !read.uncertain) {
             report.unresolved += 1;
             if r.critical && !report.review_pages.contains(&(page + 1)) {
@@ -728,6 +732,37 @@ fn process_page(
         previous = Some(y);
     }
     Ok((text, report))
+}
+
+fn cloud_context(p: &Plan, context: &str, pending: &[usize], records_context: bool) -> Value {
+    if records_context {
+        json!({"text":format!("Printed context OUTSIDE requested regions (do not rewrite):\n{}\n{}\nRequested ids: {:?}",local_text(p),context,pending)})
+    } else {
+        // Standalone mode does not send OCR text from elsewhere in the page.
+        json!({"text":format!("{context}\nRequested ids: {pending:?}")})
+    }
+}
+
+pub(crate) struct StandaloneRepair(Gemini);
+impl StandaloneRepair {
+    pub(crate) fn configured() -> Option<Self> {
+        let client = GeminiOcr::configured(35);
+        client.has_key().then(|| Self(Gemini(client)))
+    }
+
+    pub(crate) fn page(&self, image: &RgbImage, page: usize, token: &Cancellation) -> Result<(String, Report), String> {
+        // No cache, no original PDF path; work only from rendered pixels.
+        let (text, report) = process_page(Path::new(""), "", page, false, Some(image), None, true, &self.0, token)?;
+        let (_, text) = text.split_once('\n').unwrap_or(("", text.as_str()));
+        let lines = text.lines().map(|line| {
+            if let Some((_, suffix)) = line.strip_prefix(UNRESOLVED).and_then(|marker| marker.split_once("]]")) {
+                suffix.trim_start()
+            } else {
+                line
+            }
+        }).collect::<Vec<_>>();
+        Ok((lines.join("\n").trim().to_string(), report))
+    }
 }
 
 pub fn read(
@@ -788,7 +823,7 @@ fn read_with(
                         page,
                         is_pdf,
                         image.as_ref(),
-                        cache,
+                        Some(cache),
                         force,
                         cloud,
                         token,
@@ -1008,6 +1043,33 @@ mod tests {
             (0, 400)
         );
     }
+    #[test]
+    fn standalone_context_never_includes_unrelated_printed_text() {
+        let p = Plan {
+            version: VERSION, width: 100, height: 80, regions: vec![],
+            lines: vec![Line { text: "Outside private example".into(), score: 0.99, x: 1, y: 15, right: 90, bottom: 30 }],
+        };
+        let standalone = cloud_context(&p, "Crop only: 0.10", &[0], false);
+        let sent = standalone["text"].as_str().unwrap();
+        assert!(sent.contains("Crop only: 0.10") && !sent.contains("Outside private example"));
+        assert!(cloud_context(&p, "", &[0], true)["text"].as_str().unwrap().contains("Outside private example"));
+    }
+
+    #[test]
+    fn standalone_empty_detection_uses_only_the_selected_image_with_mock() {
+        let image = RgbImage::from_pixel(160, 120, image::Rgb([255, 255, 255]));
+        let cloud = Fake::new();
+        let (text, report) = process_page(Path::new(""), "", 0, false, Some(&image), None, true, &cloud, &Cancellation::default()).unwrap();
+        assert_eq!(report.cloud_calls, 1);
+        assert_eq!(report.models, vec!["test-model"]);
+        assert!(text.contains("26-000123 | <10 | CFU/g"));
+        assert!(!text.contains("REWRITE_CONFIRMED"));
+        let requests = cloud.requests.lock();
+        let parts = requests[0].as_array().unwrap();
+        assert_eq!(parts.iter().filter(|p| p.get("inlineData").is_some()).count(), 1);
+        assert!(!parts.iter().any(|p| p["text"].as_str().unwrap_or("").contains("OUTSIDE")));
+    }
+
     struct Fake {
         calls: AtomicUsize,
         uncertain_second: AtomicBool,

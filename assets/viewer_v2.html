@@ -1141,7 +1141,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="ocr-workspace">
     <header class="ocr-heading">
       <h2>OCR độc lập</h2>
-      <p>Đọc ảnh và tài liệu thành chữ ngay trên máy. Không gửi lên Gemini hay ghi vào Arito.</p>
+      <p>Đọc ảnh và tài liệu thành chữ. Mặc định xử lý trên máy và không ghi vào Arito.</p>
     </header>
     <div class="ocr-card">
       <div class="ocr-upload">
@@ -1153,7 +1153,11 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <div class="ocr-options">
         <label>Ngôn ngữ <select id="standOcrLang"><option value="vie+eng">Việt + Anh</option><option value="vie">Tiếng Việt</option><option value="eng">Tiếng Anh</option></select></label>
         <label title="OCR cả trang PDF đã có lớp chữ"><input id="standOcrForce" type="checkbox"> Ép OCR mọi trang PDF</label>
+        <label><input id="standOcrGemini" type="checkbox" aria-details="standOcrGeminiHelp"> Dùng Gemini đọc vùng khó</label>
       </div>
+      <p id="standOcrGeminiHelp" class="ocr-help" hidden>
+        Khi bật, gửi vùng ảnh khó đọc tới Google Gemini bằng API key đã lưu; nếu không khoanh được vùng, có thể gửi cả ảnh hoặc trang scan. Không gửi PDF gốc hay file Office. Tối đa 12 trang scan mỗi file.
+      </p>
       <div class="ocr-actions ocr-run">
         <button id="standOcrStart" class="btn primary" type="button" disabled>Đọc thành chữ</button>
         <button id="standOcrStop" class="btn" type="button" hidden>Dừng sau file hiện tại</button>
