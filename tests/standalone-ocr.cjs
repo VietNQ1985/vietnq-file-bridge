@@ -6,6 +6,10 @@ const root = path.resolve(__dirname,'..');
 const html = fs.readFileSync(path.join(root,'assets/viewer_v2.html'),'utf8');
 const script = fs.readFileSync(path.join(root,'assets/standalone_ocr.js'),'utf8');
 assert.match(html, /data-tab="standalone-ocr"/);
+assert.match(html, /#tab-standalone-ocr\{[^}]*flex-direction:column/);
+assert.match(html, /class="ocr-card ocr-result"/);
+assert.match(html, /#standOcrOutput\{[^}]*width:100%/);
+assert.match(html, /\.ocr-actions>\.btn\{[^}]*flex:0 0 auto/);
 const input = html.match(/<input id="standOcrFiles"[^>]*>/)[0];
 assert.match(input, /multiple/);
 assert.doesNotMatch(input, /accept/);
@@ -58,6 +62,7 @@ const file = (name, type='') => Object.assign(new Blob(['synthetic'],{type}),{na
   files.files = [file('Mẫu.pdf','application/pdf'),file('Không hỗ trợ.bin'),file('Ảnh.webp','image/webp'),file('Scan.tiff','image/tiff'),file('Bảng.xlsx')];
   files.fire('change');
   assert(!start.disabled);
+  assert.equal(get('standOcrList').children[0].textContent, 'Mẫu.pdf');
   await start.fire('click');
   assert.equal(network.length,4);
   assert.equal(network[0][0],'/api/standalone-ocr?ext=pdf&lang=vie%2Beng&force=1');

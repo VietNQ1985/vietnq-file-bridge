@@ -30,6 +30,13 @@
     const n = files.files.length;
     status.textContent = n > maxFiles ? 'Mỗi lượt tối đa 30 file. Anh chọn lại ít hơn nhé.'
       : n ? 'Đã chọn '+n+' file. Bấm Đọc thành chữ để bắt đầu.' : 'Chưa chọn file.';
+    if (n <= maxFiles) {
+      for (const file of files.files) {
+        const row = document.createElement('li');
+        row.textContent = file.name;
+        list.append(row);
+      }
+    }
     updateControls();
     if(n > maxFiles) start.disabled = true;
   });

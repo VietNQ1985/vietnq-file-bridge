@@ -183,6 +183,33 @@ input[type="text"]:focus,input[type="password"]:focus,textarea:focus,select:focu
 .panel{display:none;flex:1;min-height:0;overflow:hidden}
 .panel.active{display:flex}
 
+/* Standalone OCR uses a vertical workflow, unlike generic horizontal panels. */
+#tab-standalone-ocr{flex-direction:column;overflow:auto;padding:clamp(12px,2vw,24px)}
+.ocr-workspace{width:min(100%,1080px);min-width:0;align-self:center;display:flex;flex-direction:column;gap:14px;flex:1}
+.ocr-heading h2{margin:0 0 4px;font-size:24px}
+.ocr-heading p{margin:0;color:var(--text-muted)}
+.ocr-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow-sm);min-width:0}
+.ocr-upload{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.ocr-picker{cursor:pointer;position:relative;flex:none;overflow:hidden}
+.ocr-picker:focus-within{outline:2px solid var(--brand);outline-offset:2px}
+.ocr-picker:has(input:disabled){opacity:.6;cursor:wait}
+.ocr-picker input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.ocr-help{font-size:12px;color:var(--text-muted);overflow-wrap:anywhere}
+.ocr-options{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin-top:12px}
+.ocr-options label{display:inline-flex;align-items:center;gap:7px}
+.ocr-options select{width:auto;min-width:108px}
+.ocr-run{margin-top:12px}
+.ocr-actions,.ocr-result-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ocr-actions>.btn{flex:0 0 auto;white-space:nowrap}
+.ocr-actions>[hidden]{display:none}
+.ocr-status{margin:10px 0 0;color:var(--text-muted);overflow-wrap:anywhere}
+.ocr-files{margin:6px 0 0;padding-inline-start:20px;max-height:88px;overflow:auto;color:var(--text-muted);overflow-wrap:anywhere}
+.ocr-files:empty{display:none}
+.ocr-result{display:flex;flex-direction:column;gap:10px;flex:1;min-height:260px}
+.ocr-result-bar{justify-content:space-between}
+.ocr-result-bar label{font-size:15px;font-weight:650}
+#standOcrOutput{display:block;flex:1;min-height:200px;width:100%;padding:10px 12px;resize:vertical;line-height:1.5}
+
 /* ================= TAB 1: HO SO & KET QUA ================= */
 #tab-search{flex-direction:row;height:100%}
 #leftCol{flex:0 0 34%;min-width:290px;max-width:68%;display:flex;flex-direction:column;min-height:0;overflow:hidden;background:var(--surface);border-right:1px solid var(--border)}
@@ -1110,30 +1137,44 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 </section>
 
 <!-- ================= TAB: M1A <-> DKKN (SCREEN 2) ================= -->
-<section id="tab-standalone-ocr" class="panel" role="tabpanel" aria-label="OCR độc lập" style="overflow:auto;padding:16px;gap:12px">
-  <header>
-    <h2>OCR độc lập</h2>
-    <p>Chọn file từ máy để đọc thành chữ. Không cần hồ sơ, không gửi lên Gemini, không ghi vào Arito.</p>
-  </header>
-  <label for="standOcrFiles"><strong>Chọn file</strong> (có thể chọn nhiều, không lọc đuôi file)</label>
-  <input id="standOcrFiles" type="file" multiple>
-  <small>Tối đa 30 file mỗi lượt, 32 MiB mỗi file, 100 trang mỗi PDF. Hỗ trợ PDF, ảnh WebView đọc được, DOCX/PPTX/ODT, Excel/ODS và văn bản UTF-8 hoặc UTF-16 có BOM. Đuôi chưa đọc được sẽ báo riêng từng file.</small>
-  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px">
-    <label>Ngôn ngữ OCR <select id="standOcrLang"><option value="vie+eng">Việt + Anh</option><option value="vie">Tiếng Việt</option><option value="eng">Tiếng Anh</option></select></label>
-    <label><input id="standOcrForce" type="checkbox"> Ép OCR mọi trang PDF (kể cả trang đã có chữ)</label>
+<section id="tab-standalone-ocr" class="panel" role="tabpanel" aria-label="OCR độc lập">
+  <div class="ocr-workspace">
+    <header class="ocr-heading">
+      <h2>OCR độc lập</h2>
+      <p>Đọc ảnh và tài liệu thành chữ ngay trên máy. Không gửi lên Gemini hay ghi vào Arito.</p>
+    </header>
+    <div class="ocr-card">
+      <div class="ocr-upload">
+        <label class="btn ocr-picker" for="standOcrFiles">Chọn file
+          <input id="standOcrFiles" type="file" multiple aria-describedby="standOcrHelp">
+        </label>
+        <span id="standOcrHelp" class="ocr-help">Ảnh, PDF, Office hoặc văn bản. Mỗi lượt tối đa 30 file, 32 MiB/file, 100 trang/PDF.</span>
+      </div>
+      <div class="ocr-options">
+        <label>Ngôn ngữ <select id="standOcrLang"><option value="vie+eng">Việt + Anh</option><option value="vie">Tiếng Việt</option><option value="eng">Tiếng Anh</option></select></label>
+        <label title="OCR cả trang PDF đã có lớp chữ"><input id="standOcrForce" type="checkbox"> Ép OCR mọi trang PDF</label>
+      </div>
+      <div class="ocr-actions ocr-run">
+        <button id="standOcrStart" class="btn primary" type="button" disabled>Đọc thành chữ</button>
+        <button id="standOcrStop" class="btn" type="button" hidden>Dừng sau file hiện tại</button>
+      </div>
+      <div id="standOcrStatus" class="ocr-status" role="status" aria-live="polite">Chưa chọn file.</div>
+      <ul id="standOcrList" class="ocr-files" aria-label="Kết quả từng file"></ul>
+    </div>
+    <div class="ocr-card ocr-result">
+      <div class="ocr-result-bar">
+        <label for="standOcrOutput">Kết quả</label>
+        <div class="ocr-actions">
+          <button id="standOcrCopy" class="btn" type="button" disabled>Sao chép</button>
+          <button id="standOcrSave" class="btn" type="button" disabled>Tải TXT</button>
+          <button id="standOcrClear" class="btn" type="button" disabled>Xóa kết quả</button>
+        </div>
+      </div>
+      <textarea id="standOcrOutput" rows="10" spellcheck="false" placeholder="Chữ đọc được hiện ở đây. Anh có thể sửa trước khi sao chép hoặc tải."></textarea>
+    </div>
   </div>
-  <div style="display:flex;flex-wrap:wrap;gap:8px">
-    <button id="standOcrStart" class="btn primary" type="button" disabled>Đọc thành chữ</button>
-    <button id="standOcrStop" class="btn" type="button" hidden>Dừng sau file hiện tại</button>
-    <button id="standOcrCopy" class="btn" type="button" disabled>Sao chép</button>
-    <button id="standOcrSave" class="btn" type="button" disabled>Tải .txt</button>
-    <button id="standOcrClear" class="btn" type="button" disabled>Xóa kết quả</button>
-  </div>
-  <div id="standOcrStatus" role="status" aria-live="polite">Chưa chọn file.</div>
-  <ul id="standOcrList" style="margin:0;max-height:120px;overflow:auto"></ul>
-  <label for="standOcrOutput"><strong>Kết quả</strong> (có thể sửa trước khi sao chép hoặc tải)</label>
-  <textarea id="standOcrOutput" rows="14" spellcheck="false" style="width:100%;min-height:210px;flex:1;resize:vertical" placeholder="Chữ đọc được hiện ở đây"></textarea>
 </section>
+
 <section id="tab-m1a" class="panel">
   <div class="m1a-bar">
     <div class="m1a-bar-group">
