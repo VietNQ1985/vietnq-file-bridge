@@ -469,9 +469,23 @@ fn handle_standalone_ocr(mut req: Request, q: &HashMap<String, String>) {
             let language = q.get("lang").map(String::as_str).unwrap_or("vie+eng");
             let force = q.get("force").is_some_and(|v| v == "1");
             let use_gemini = q.get("gemini").is_some_and(|v| v == "1");
-            match standalone_ocr::process(ext, language, force, use_gemini, &bytes) {
-                Ok(value) => (200, value),
-                Err(error) => (422, json!({"ok":false,"error":error})),
+            if q.get("output").is_some_and(|v| v == "pdf") {
+                match standalone_ocr::process_layout(ext, language, force, &bytes) {
+                    Ok(bytes) => {
+                        let mut response = Response::from_data(bytes);
+                        response.add_header(Header::from_bytes("Content-Type", "application/pdf").unwrap());
+                        response.add_header(Header::from_bytes("Content-Disposition", "attachment").unwrap());
+                        response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+                        let _ = req.respond(response);
+                        return;
+                    }
+                    Err(error) => (422, json!({"ok":false,"error":error})),
+                }
+            } else {
+                match standalone_ocr::process(ext, language, force, use_gemini, &bytes) {
+                    Ok(value) => (200, value),
+                    Err(error) => (422, json!({"ok":false,"error":error})),
+                }
             }
         }
     };

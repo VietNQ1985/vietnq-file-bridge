@@ -154,6 +154,87 @@ fn read_pdf(bytes: &[u8], language: &str, force: bool, scan_mode: &mut ScanMode,
     Ok((out, mode))
 }
 
+// Build a static, searchable copy; each raster page remains whole behind invisible text.
+const MAX_LAYOUT_PAGES: usize = 25;
+const MAX_LAYOUT_OUTPUT: usize = 96 * 1024 * 1024;
+
+fn add_layout_page(target: &mut lopdf::Document, pdf: &[u8], parent: lopdf::ObjectId) -> Result<lopdf::Object, String> {
+    use lopdf::Object;
+    let mut document = lopdf::Document::load_mem(pdf).map_err(|_| "PDF OCR của một trang không hợp lệ.")?;
+    if document.get_pages().len() != 1 { return Err("Không nhận đủ trang từ OCR.".into()); }
+    document.renumber_objects_with(target.max_id + 1);
+    let id = *document.get_pages().get(&1).ok_or("Không tìm thấy trang OCR.")?;
+    let mut page = document.get_dictionary(id).map_err(|_| "Không tìm thấy cấu trúc trang OCR.")?.clone();
+    page.set("Parent", parent);
+    // Tesseract emits local, self-contained page dictionaries. Avoid silently losing
+    // data if a different generator starts putting these values in the parent tree.
+    for key in [&b"MediaBox"[..], &b"Resources"[..], &b"Contents"[..]] {
+        page.get(key).map_err(|_| "Trang OCR thiếu thông tin để giữ bố cục.")?;
+    }
+    for (key, object) in document.objects {
+        if !matches!(object.type_name().unwrap_or(b""), b"Catalog" | b"Pages" | b"Page") {
+            target.objects.insert(key, object);
+        }
+    }
+    target.objects.insert(id, Object::Dictionary(page));
+    target.max_id = document.max_id;
+    Ok(Object::Reference(id))
+}
+
+fn layout_page(image: &RgbImage, dpi: u64, language: &str, token: &Cancellation) -> Result<Vec<u8>, String> {
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(image.as_raw(), image.width(), image.height(), image::ExtendedColorType::Rgb8)
+        .map_err(|_| "Không chuẩn bị được ảnh OCR.")?;
+    native_pdf::searchable_pdf(&png, language, dpi, token)
+}
+
+pub fn process_layout(ext: &str, language: &str, force: bool, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    use lopdf::{dictionary, Document, Object};
+    if bytes.is_empty() { return Err("File rỗng.".into()); }
+    if bytes.len() > MAX_BYTES { return Err(INPUT_LIMIT.into()); }
+    if !matches!(language, "vie+eng" | "vie" | "eng") { return Err("Ngôn ngữ OCR không được hỗ trợ.".into()); }
+    let ext = format_extension(ext)?;
+    let _guard = OCR_BUSY.try_lock().map_err(|_| "OCR đang đọc một file khác. Thử lại sau khi file đó xong.")?;
+    let token = Cancellation::default();
+    if matches!(ext.as_str(), "png" | "jpg" | "jpeg") {
+        let built = layout_page(&read_photo(bytes, &ext)?, 300, language, &token)?;
+        if built.len() > MAX_LAYOUT_OUTPUT { return Err("PDF kết quả quá lớn.".into()); }
+        return Ok(built);
+    }
+    if ext != "pdf" { return Err("Giữ bố cục chỉ nhận PDF hoặc ảnh. Với Office, anh xuất sang PDF trước.".into()); }
+    document_input::validate_binary("pdf", bytes).map_err(|_| "Nội dung file không phải PDF hợp lệ.")?;
+    let input = TempPdf::create(bytes)?;
+    let pages = native_pdf::text_pages_cancelled(&input.0, Some(MAX_LAYOUT_PAGES + 1), &token)?;
+    if pages.is_empty() { return Err("PDF không có trang.".into()); }
+    if pages.len() > MAX_LAYOUT_PAGES { return Err("Chế độ giữ bố cục giới hạn 25 trang mỗi file. Anh tách PDF rồi thử lại.".into()); }
+    if !force && pages.iter().all(|page| has_words(page)) {
+        return Ok(bytes.to_vec());
+    }
+    let mut target = Document::with_version("1.5");
+    let parent = target.new_object_id();
+    let mut kids = Vec::with_capacity(pages.len());
+    let mut total: usize = 0;
+    for idx in 0..pages.len() {
+        token.check()?;
+        // PDF points ×3 corresponds to 216 DPI; retain the visual page size and orientation.
+        let (img, _, _) = native_pdf::render_rgb(&input.0, idx, 3.0, 0.0, 1.0, &token)?;
+        let page = layout_page(&img, 216, language, &token).map_err(|e| format!("Trang {}: {e}", idx + 1))?;
+        total = total.saturating_add(page.len());
+        if total > MAX_LAYOUT_OUTPUT { return Err("PDF kết quả quá lớn. Anh tách file rồi thử lại.".into()); }
+        kids.push(add_layout_page(&mut target, &page, parent)?);
+    }
+    target.objects.insert(parent, Object::Dictionary(dictionary! {
+        "Type" => "Pages", "Count" => kids.len() as i64, "Kids" => kids
+    }));
+    let catalog = target.add_object(dictionary! { "Type" => "Catalog", "Pages" => parent });
+    target.trailer.set("Root", catalog);
+    let mut output = Vec::new();
+    target.save_to(&mut output).map_err(|_| "Không lưu được PDF giữ bố cục.")?;
+    if output.len() > MAX_LAYOUT_OUTPUT { return Err("PDF kết quả quá lớn. Anh tách file rồi thử lại.".into()); }
+    Ok(output)
+}
+
 pub fn process(ext: &str, language: &str, force: bool, use_gemini: bool, bytes: &[u8]) -> Result<Value, String> {
     if bytes.is_empty() { return Err("File rỗng.".into()); }
     if bytes.len() > MAX_BYTES { return Err(INPUT_LIMIT.into()); }
@@ -203,6 +284,28 @@ pub fn process(ext: &str, language: &str, force: bool, use_gemini: bool, bytes: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn layout_pdf_keeps_native_pdf_and_rebuilds_scan_as_searchable_pages() {
+        assert!(process_layout("txt", "vie", false, b"no layout").is_err());
+        let native = native_pdf::resources();
+        if !native.join("pdfium.dll").is_file() || !native.join("tesseract-ocr/tesseract.exe").is_file() { return; }
+        let embedded = include_bytes!("../tests/fixtures/embedded.pdf");
+        assert_eq!(process_layout("pdf", "eng", false, embedded).unwrap(), embedded.to_vec());
+        let scan = include_bytes!("../tests/fixtures/scanned.pdf");
+        let result = process_layout("pdf", "eng", false, scan).unwrap();
+        let input = TempPdf::create(scan).unwrap();
+        let output = TempPdf::create(&result).unwrap();
+        let original_pages = native_pdf::text_pages(&input.0, None).unwrap();
+        let parsed = native_pdf::text_pages(&output.0, None).unwrap();
+        assert_eq!(original_pages.len(), parsed.len());
+        assert!(parsed[0].contains("123456-01"), "{:?}", parsed);
+        let token = Cancellation::default();
+        let (original, _, _) = native_pdf::render_rgb(&input.0, 0, 1.0, 0.0, 1.0, &token).unwrap();
+        let (converted, _, _) = native_pdf::render_rgb(&output.0, 0, 1.0, 0.0, 1.0, &token).unwrap();
+        assert!((original.width() as i64 - converted.width() as i64).abs() <= 1);
+        assert!((original.height() as i64 - converted.height() as i64).abs() <= 1);
+    }
+
     #[test]
     fn hybrid_result_never_replaces_local_text_with_errors() {
         let mut warnings = Vec::new();

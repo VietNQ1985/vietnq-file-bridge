@@ -31,7 +31,7 @@ const normalBitmap = () => ({width:6000,height:4800,close(){}});
 let onRequest;
 vm.runInNewContext(script, {
   URLSearchParams, Set, Blob, Error, Promise, setTimeout: () => 0,
-  URL:{createObjectURL(blob){ saved = blob; return 'blob:test'; }},
+  URL:{createObjectURL(blob){ saved = blob; return 'blob:test'; }, revokeObjectURL(){}},
   navigator:{clipboard:{writeText: async text => { copied = text; }}},
   document:{getElementById:get,body:new Element(),createElement(tag){
     if (tag !== 'canvas') return new Element();
@@ -50,6 +50,10 @@ vm.runInNewContext(script, {
     assert.equal(init.mode,'same-origin');
     assert.equal(init.headers['Content-Type'],'application/octet-stream');
     await onRequest?.(url);
+    if (url.includes('output=pdf')) {
+      assert(!url.includes('gemini='));
+      return {ok:true,headers:{get:()=> 'application/pdf'},blob:async()=>new Blob(['%PDF-fake'],{type:'application/pdf'})};
+    }
     if (url.includes('ext=bin')) return {ok:false,json:async()=>({ok:false,error:'Định dạng không hỗ trợ.'})};
     return {ok:true,json:async()=>({ok:true,text:'Kết quả: 0.10',mode:url.includes('ext=pdf')?'mixed':'text',warnings:[],geminiPages:url.includes('gemini=1')?1:0})};
   }
@@ -90,6 +94,16 @@ const file = (name, type='') => Object.assign(new Blob(['synthetic'],{type}),{na
   await start.fire('click');
   assert(network[5][0].includes('gemini=1') && !network[6][0].includes('gemini='));
   assert.match(get('standOcrList').children[0].textContent,/Gemini/);
+  const layout = get('standOcrLayout');
+  assert(layout.disabled);
+  files.files=[file('Phiếu mẫu.pdf','application/pdf')]; files.fire('change');
+  assert(!layout.disabled);
+  await layout.fire('click');
+  assert.equal(network[7][0],'/api/standalone-ocr?ext=pdf&lang=vie%2Beng&force=1&output=pdf');
+  assert.equal(get('standOcrList').children[0].children[0].download, 'Phiếu mẫu-OCR.pdf');
+  assert.equal(saved.type, 'application/pdf');
+  files.files=[file('Bảng.xlsx')]; files.fire('change');
+  assert(layout.disabled);
   files.files = Array.from({length:31},() => file('Mẫu.txt')); files.fire('change');
   assert(start.disabled);
   assert.match(get('standOcrStatus').textContent,/tối đa 30/);

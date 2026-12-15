@@ -1160,8 +1160,10 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       </p>
       <div class="ocr-actions ocr-run">
         <button id="standOcrStart" class="btn primary" type="button" disabled>Đọc thành chữ</button>
+        <button id="standOcrLayout" class="btn" type="button" aria-describedby="standOcrLayoutHelp" disabled>Xuất PDF giữ bố cục</button>
         <button id="standOcrStop" class="btn" type="button" hidden>Dừng sau file hiện tại</button>
       </div>
+      <p id="standOcrLayoutHelp" class="ocr-help">PDF giữ bố cục: chọn một ảnh hoặc PDF tối đa 25 trang. Bản scan giữ hình trang và thêm lớp chữ tìm kiếm, không tạo Word chỉnh sửa. Chế độ này chỉ đọc trên máy, không dùng Gemini.</p>
       <div id="standOcrStatus" class="ocr-status" role="status" aria-live="polite">Chưa chọn file.</div>
       <ul id="standOcrList" class="ocr-files" aria-label="Kết quả từng file"></ul>
     </div>

@@ -4,6 +4,7 @@
   const root = get('tab-standalone-ocr');
   if (!root) return;
   const files = get('standOcrFiles'), start = get('standOcrStart'), stop = get('standOcrStop');
+  const layout = get('standOcrLayout');
   const language = get('standOcrLang'), force = get('standOcrForce'), output = get('standOcrOutput');
   const gemini = get('standOcrGemini'), geminiHelp = get('standOcrGeminiHelp');
   const status = get('standOcrStatus'), list = get('standOcrList');
@@ -12,11 +13,12 @@
   const imageExt = new Set(['png','jpg','jpeg','jfif','webp','gif','bmp','avif','ico','heic','heif','tif','tiff']);
   const mimeHints = {'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/bmp':'bmp','image/avif':'avif','image/heic':'heic','image/heif':'heif','image/tiff':'tiff','application/pdf':'pdf'};
   const modeNames = {text:'Trích chữ', ocr:'OCR', mixed:'Trích chữ + OCR'};
-  let busy = false, stopping = false;
+  let busy = false, stopping = false, layoutUrl = null;
 
   function updateControls() {
     files.disabled = language.disabled = force.disabled = gemini.disabled = busy;
-    start.disabled = busy || files.files.length === 0;
+    start.disabled = busy || files.files.length === 0 || files.files.length > maxFiles;
+    if (layout) layout.disabled = busy || files.files.length !== 1 || !supportsLayout(files.files[0]);
     stop.hidden = !busy;
     stop.disabled = stopping;
     copy.disabled = save.disabled = !output.value.trim() || busy;
@@ -24,6 +26,8 @@
   }
   function resetResults() {
     output.value = '';
+    if (layoutUrl) URL.revokeObjectURL(layoutUrl);
+    layoutUrl = null;
     list.replaceChildren();
   }
   files.addEventListener('change', () => {
@@ -69,23 +73,38 @@
     } finally { bitmap.close(); }
   }
 
-  async function convert(file, lang, reOcr, assist) {
-    if (!file.size) throw new Error('File rỗng.');
-    if (file.size > maxBytes) throw new Error('File vượt giới hạn 32 MiB.');
+  function extension(file) {
     const suffix = file.name.match(/\.([A-Za-z0-9]{1,12})$/)?.[1]?.toLowerCase();
     let ext = suffix || mimeHints[file.type] || '';
     // A true PDF/image MIME hint may identify files named without the right extension.
     if (!imageExt.has(ext) && ext !== 'pdf' && mimeHints[file.type]) ext = mimeHints[file.type];
+    return ext;
+  }
+  function supportsLayout(file) {
+    if (!file) return false;
+    const ext = extension(file);
+    return ext === 'pdf' || imageExt.has(ext);
+  }
+  async function convert(file, lang, reOcr, assist, layoutMode = false) {
+    if (!file.size) throw new Error('File rỗng.');
+    if (file.size > maxBytes) throw new Error('File vượt giới hạn 32 MiB.');
+    const ext = extension(file);
     const input = await payloadFor(file, ext);
     const query = new URLSearchParams({ext:input.ext, lang, force:reOcr ? '1' : '0'});
-    if (assist && ['pdf','png','jpg','jpeg'].includes(input.ext)) query.set('gemini','1');
+    if (layoutMode) query.set('output','pdf');
+    else if (assist && ['pdf','png','jpg','jpeg'].includes(input.ext)) query.set('gemini','1');
     const response = await fetch('/api/standalone-ocr?' + query, {
       method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:input.blob,
       mode:'same-origin', cache:'no-store'
     });
+    if (layoutMode && response.ok && response.headers.get('Content-Type')?.startsWith('application/pdf')) {
+      const pdf = await response.blob();
+      if (!pdf.size) throw new Error('File PDF kết quả rỗng.');
+      return pdf;
+    }
     let data;
     try { data = await response.json(); } catch { throw new Error('Không nhận được kết quả từ Tentamus.'); }
-    if (!response.ok || !data.ok || typeof data.text !== 'string') {
+    if (layoutMode || !response.ok || !data.ok || typeof data.text !== 'string') {
       throw new Error(data.error || 'Không đọc được file.');
     }
     const helped = Number.isInteger(data.geminiPages) && data.geminiPages > 0;
@@ -128,6 +147,37 @@
     } finally {
       busy = false;
       stopping = false;
+      updateControls();
+    }
+  });
+  layout?.addEventListener('click', async () => {
+    if (busy || files.files.length !== 1 || !supportsLayout(files.files[0])) return;
+    const file = files.files[0];
+    if (layoutUrl) URL.revokeObjectURL(layoutUrl);
+    layoutUrl = null;
+    list.replaceChildren();
+    const row = document.createElement('li');
+    row.textContent = file.name + ' · Đang xuất PDF trên máy…';
+    list.append(row);
+    busy = true;
+    updateControls();
+    stop.hidden = true;
+    status.textContent = 'Đang tạo PDF giữ bố cục…';
+    try {
+      const pdf = await convert(file, language.value, force.checked, false, true);
+      layoutUrl = URL.createObjectURL(pdf);
+      const link = document.createElement('a');
+      link.href = layoutUrl;
+      link.download = (file.name.replace(/\.[^./\\]+$/, '') || 'Tentamus-OCR') + '-OCR.pdf';
+      link.textContent = 'Tải PDF giữ bố cục';
+      row.textContent = file.name + ' · ';
+      row.append(link);
+      status.textContent = 'PDF đã sẵn sàng. Anh đối chiếu chữ nhận dạng với trang gốc.';
+    } catch (err) {
+      row.textContent = file.name + ' · Không xuất được PDF: ' + (err?.message || 'Lỗi không xác định.');
+      status.textContent = 'Chưa tạo được PDF.';
+    } finally {
+      busy = false;
       updateControls();
     }
   });
