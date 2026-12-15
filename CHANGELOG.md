@@ -6,6 +6,12 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.34] — 2026-12-15
+
+- **OCR độc lập có tùy chọn Gemini.** Mặc định đọc trên máy; bật **Dùng Gemini đọc vùng khó** để dùng cấu hình Gemini hiện có của Hồ sơ & Kết quả.
+- Chỉ gửi vùng ảnh cần đọc lại hoặc cả trang scan khi không khoanh được vùng. Không gửi PDF hoặc tài liệu Office gốc; nếu Gemini lỗi, vẫn giữ kết quả trên máy.
+- Máy đã cài từ v4.20.20 có thể cập nhật qua **Cấu hình & Cập nhật** hoặc dùng gói Patch.
+
 ## [v4.20.33] — 2026-12-14
 
 - **Sửa bố cục OCR độc lập.** Chọn file và tùy chọn ở trên, vùng kết quả rộng ở dưới. Nút thao tác không bị kéo dãn; danh sách hiện tên file ngay khi chọn.
