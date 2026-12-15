@@ -300,6 +300,8 @@ pub fn process(ext: &str, language: &str, force: bool, use_gemini: bool, bytes: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The public methods intentionally reject concurrent production OCR requests.
+    static OCR_TEST_LOCK: Mutex<()> = Mutex::new(());
     #[test]
     fn pdf_save_suggestion_sanitizes_names_without_removing_accents() {
         assert_eq!(suggested_pdf_name("Phiếu mẫu 01"), "Phiếu mẫu 01-OCR.pdf");
@@ -309,6 +311,7 @@ mod tests {
 
     #[test]
     fn layout_pdf_keeps_native_pdf_and_rebuilds_scan_as_searchable_pages() {
+        let _test = OCR_TEST_LOCK.lock().unwrap();
         assert!(process_layout("txt", "vie", false, b"no layout").is_err());
         let native = native_pdf::resources();
         if !native.join("pdfium.dll").is_file() || !native.join("tesseract-ocr/tesseract.exe").is_file() { return; }
@@ -346,6 +349,7 @@ mod tests {
 
     #[test]
     fn reads_selected_bytes_and_rejects_unsupported_inputs() {
+        let _test = OCR_TEST_LOCK.lock().unwrap();
         let r = process("SQL", "vie+eng", false, false, "Mã mẫu 01: 0.10 mg/kg".as_bytes()).unwrap();
         assert_eq!(r["text"], "Mã mẫu 01: 0.10 mg/kg");
         assert_eq!(r["mode"], "text");
