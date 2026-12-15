@@ -3,7 +3,7 @@
 Công cụ hỗ trợ xem file mẫu (kể cả `.lnk` khác ổ map VPN `Z:\` ↔ `Y:\`), xem trước nhanh với Local SSD Cache, tích hợp **Gemini AI** (tự nhận model mới, đối chiếu từng chỉ tiêu, đối chiếu tất cả file của mã mẫu, soát lỗi hàng loạt cả lưới, tự điền kết quả an toàn), đồng bộ **2 màn hình hai chiều** với Arito ERP (không cần sửa XML trên server) và **tự động cập nhật qua GitHub Releases**.
 
 ## Cài đặt nhanh cho người dùng cuối
-Máy đã cài v4.20.20 trở lên có thể dùng **Cấu hình & Cập nhật** hoặc chạy [Patch v4.20.34](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.34/Tentamus_Lab_Assistant_v4.20.34_Patch.exe).
+Máy đã cài v4.20.20 trở lên có thể dùng **Cấu hình & Cập nhật** hoặc chạy [Patch v4.20.35](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.35/Tentamus_Lab_Assistant_v4.20.35_Patch.exe).
 
 1. Với máy mới, tải [Lite Setup v4.20.20](https://github.com/VietNQ1985/vietnq-file-bridge/releases/download/v4.20.20/Tentamus_Lab_Assistant_v4.20.20_Lite_Setup.exe). Bộ cài chứa ứng dụng, PDF/OCR và extension. Bản Lite không gộp Runtime: máy đã có WebView2 thì dùng ngay; nếu thiếu, tự tải và cài từ Microsoft (cần Internet).
 2. Chạy Setup bằng tài khoản Windows đang sử dụng và **chọn thư mục cài đặt** (mặc định `C:\Tentamus Lab Assistant`). Chạy bản vá ở trên sau khi cài xong.
@@ -143,7 +143,7 @@ hội thoại chỉ hiện tên thao tác. Các prompt tùy chỉnh cũ được
 **Ẩn xem file** giữ danh sách và Gemini; bấm **Hiện xem file** ở đầu khung Gemini
 để khôi phục. App nhớ cách bố trí đã chọn.
 
-- Máy đã có phần mềm: tải `Tentamus_Lab_Assistant_v4.20.34_Patch.exe` ở GitHub
+- Máy đã có phần mềm: tải `Tentamus_Lab_Assistant_v4.20.35_Patch.exe` ở GitHub
   Release và chạy một lần để chuyển sang cơ chế cập nhật mới. Gói này dùng lại
   mô hình OCR trên máy, không mở trình cài Setup. Lưu công việc trước khi xác nhận;
   phần mềm sẽ tự mở lại.

@@ -6,6 +6,12 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.35] — 2026-12-15
+
+- **OCR độc lập: Xuất PDF giữ bố cục.** Chọn một ảnh hoặc PDF tối đa 25 trang. Bản scan giữ hình trang và thêm lớp chữ để tìm kiếm, sao chép. Không ghi đè bản gốc và không tạo Word chỉnh sửa.
+- Chế độ PDF chạy trên máy, không gửi Gemini. Nút **Đọc thành chữ** vẫn có tùy chọn Gemini như trước.
+- Máy mới dùng **Lite Setup**; máy đã cài từ v4.20.20 có thể dùng **Cấu hình & Cập nhật** hoặc **Patch.exe**.
+
 ## [v4.20.34] — 2026-12-15
 
 - **OCR độc lập có tùy chọn Gemini.** Mặc định đọc trên máy; bật **Dùng Gemini đọc vùng khó** để dùng cấu hình Gemini hiện có của Hồ sơ & Kết quả.
