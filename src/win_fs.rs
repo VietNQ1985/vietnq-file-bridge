@@ -352,6 +352,63 @@ pub fn browse_dialog(pick_folder: bool) -> String {
     .unwrap_or_default()
 }
 
+/// Only the user can choose the local destination. The web UI supplies a suggested filename, not a path.
+pub fn save_ocr_pdf(name: String, bytes: Vec<u8>) -> Result<Option<String>, String> {
+    let _guard = PICKER_LOCK.try_lock().ok_or("Đang có hộp chọn file mở. Đóng hộp đó rồi thử lại.")?;
+    let owner = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as usize };
+    std::thread::spawn(move || unsafe {
+        use windows::Win32::UI::Shell::{FileSaveDialog, IFileSaveDialog, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FOS_STRICTFILETYPES};
+        use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+        use std::io::Write;
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()
+            .map_err(|e| format!("Không mở được hộp lưu PDF: {e}"))?;
+        let selected = (|| -> windows::core::Result<Option<std::path::PathBuf>> {
+            let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+            dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT | FOS_PATHMUSTEXIST | FOS_STRICTFILETYPES)?;
+            dialog.SetClientGuid(&windows::core::GUID::from_u128(0x4a8d4425_52dc_4877_a571_42a44b1e1003))?;
+            let title = to_wide("Lưu PDF giữ bố cục");
+            let label = to_wide("PDF (*.pdf)");
+            let pattern = to_wide("*.pdf");
+            let ext = to_wide("pdf");
+            let suggested = to_wide(&name);
+            dialog.SetTitle(PCWSTR(title.as_ptr()))?;
+            dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(label.as_ptr()), pszSpec: PCWSTR(pattern.as_ptr()) }])?;
+            dialog.SetDefaultExtension(PCWSTR(ext.as_ptr()))?;
+            dialog.SetFileName(PCWSTR(suggested.as_ptr()))?;
+            let events: windows::Win32::UI::Shell::IFileDialogEvents = PickerEvents {
+                activated: std::sync::atomic::AtomicBool::new(false),
+            }.into();
+            let cookie = dialog.Advise(&events).ok();
+            let shown = dialog.Show(HWND(owner as *mut _));
+            if let Some(cookie) = cookie { let _ = dialog.Unadvise(cookie); }
+            if let Err(error) = shown {
+                if error.code().0 == 0x800704c7u32 as i32 { return Ok(None); }
+                return Err(error);
+            }
+            let raw = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let name = raw.to_string();
+            windows::Win32::System::Com::CoTaskMemFree(Some(raw.0 as *const _));
+            Ok(Some(std::path::PathBuf::from(name?)))
+        })();
+        CoUninitialize();
+        let Some(path) = selected.map_err(|e| format!("Không mở được hộp lưu PDF: {e}"))? else { return Ok(None); };
+        if !path.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("pdf")) {
+            return Err("Tên file lưu phải có đuôi .pdf.".into());
+        }
+        // Write beside the final file and replace only after a successful, flushed write.
+        let tmp = path.with_file_name(format!(".tentamus-ocr-{}.tmp", uuid::Uuid::new_v4()));
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)
+            .map_err(|e| format!("Không ghi được vào thư mục đã chọn: {e}"))?;
+        let result = file.write_all(&bytes).and_then(|_| file.sync_all());
+        drop(file);
+        if let Err(error) = result.and_then(|_| std::fs::rename(&tmp, &path)) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("Không lưu được PDF. Kiểm tra quyền ghi hoặc đóng file đang mở: {error}"));
+        }
+        Ok(Some(path.to_string_lossy().into_owned()))
+    }).join().unwrap_or_else(|_| Err("Không hoàn tất được việc lưu PDF.".into()))
+}
+
 pub fn browse_pdf_files() -> Result<Vec<String>,String> {
     browse_document_files(false)
 }

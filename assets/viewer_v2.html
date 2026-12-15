@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.35 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.36 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -205,6 +205,9 @@ input[type="text"]:focus,input[type="password"]:focus,textarea:focus,select:focu
 .ocr-status{margin:10px 0 0;color:var(--text-muted);overflow-wrap:anywhere}
 .ocr-files{margin:6px 0 0;padding-inline-start:20px;max-height:88px;overflow:auto;color:var(--text-muted);overflow-wrap:anywhere}
 .ocr-files:empty{display:none}
+#standOcrPreviewPanel{margin-top:10px}
+.ocr-pdf-page{margin-top:8px;max-height:65vh;overflow:auto;background:var(--border);border-radius:6px}
+.ocr-pdf-page img:not([hidden]){display:block;width:min(100%,920px);height:auto;margin:auto;background:#fff}
 .ocr-result{display:flex;flex-direction:column;gap:10px;flex:1;min-height:260px}
 .ocr-result-bar{justify-content:space-between}
 .ocr-result-bar label{font-size:15px;font-weight:650}
@@ -627,7 +630,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.35</b>
+    <b class="tb-ver">v4.20.36</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -706,7 +709,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.35</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.36</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -718,7 +721,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.35</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.36</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1160,13 +1163,32 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       </p>
       <div class="ocr-actions ocr-run">
         <button id="standOcrStart" class="btn primary" type="button" disabled>Đọc thành chữ</button>
-        <button id="standOcrLayout" class="btn" type="button" aria-describedby="standOcrLayoutHelp" disabled>Xuất PDF giữ bố cục</button>
+        <button id="standOcrLayout" class="btn" type="button" aria-describedby="standOcrLayoutHelp" disabled>Tạo PDF giữ bố cục</button>
         <button id="standOcrStop" class="btn" type="button" hidden>Dừng sau file hiện tại</button>
       </div>
       <p id="standOcrLayoutHelp" class="ocr-help">PDF giữ bố cục: chọn một ảnh hoặc PDF tối đa 25 trang. Bản scan giữ hình trang và thêm lớp chữ tìm kiếm, không tạo Word chỉnh sửa. Chế độ này chỉ đọc trên máy, không dùng Gemini.</p>
       <div id="standOcrStatus" class="ocr-status" role="status" aria-live="polite">Chưa chọn file.</div>
       <ul id="standOcrList" class="ocr-files" aria-label="Kết quả từng file"></ul>
     </div>
+    <section id="standOcrPdfResult" class="ocr-card" aria-label="PDF giữ bố cục" hidden>
+      <div class="ocr-result-bar">
+        <b>PDF giữ bố cục</b>
+        <div class="ocr-actions">
+          <button id="standOcrPreview" class="btn" type="button" aria-expanded="false" aria-controls="standOcrPreviewPanel">Xem trước PDF</button>
+          <button id="standOcrSavePdf" class="btn primary" type="button">Lưu PDF…</button>
+        </div>
+      </div>
+      <p id="standOcrSaveStatus" class="ocr-status" role="status"></p>
+      <div id="standOcrPreviewPanel" hidden>
+        <div class="ocr-actions">
+          <button id="standOcrPrev" class="btn" type="button" aria-label="Trang trước">‹</button>
+          <span id="standOcrPage" aria-live="polite"></span>
+          <button id="standOcrNext" class="btn" type="button" aria-label="Trang sau">›</button>
+        </div>
+        <p id="standOcrPreviewStatus" class="ocr-status" role="status"></p>
+        <div class="ocr-pdf-page"><img id="standOcrPageImage" hidden alt=""></div>
+      </div>
+    </section>
     <div class="ocr-card ocr-result">
       <div class="ocr-result-bar">
         <label for="standOcrOutput">Kết quả</label>
@@ -1805,7 +1827,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.35"></script>
+<script src="/assets/status-bar.js?v=4.20.36"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>

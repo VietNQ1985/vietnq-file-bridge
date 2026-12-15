@@ -156,7 +156,23 @@ fn read_pdf(bytes: &[u8], language: &str, force: bool, scan_mode: &mut ScanMode,
 
 // Build a static, searchable copy; each raster page remains whole behind invisible text.
 const MAX_LAYOUT_PAGES: usize = 25;
-const MAX_LAYOUT_OUTPUT: usize = 96 * 1024 * 1024;
+pub const MAX_LAYOUT_OUTPUT: usize = 96 * 1024 * 1024;
+
+pub fn preview_layout(bytes: &[u8], page: usize) -> Result<native_pdf::RenderedPage, String> {
+    static PREVIEW_BUSY: Mutex<()> = Mutex::new(());
+    let _guard = PREVIEW_BUSY.try_lock().map_err(|_| "Đang dựng trang xem trước. Anh thử lại sau.")?;
+    let input = TempPdf::create(bytes)?;
+    native_pdf::render_page(&input.0, page, 1.0, 1200.0, 1.0)
+}
+
+pub fn suggested_pdf_name(name: &str) -> String {
+    let stem = name.trim().trim_end_matches(|c: char| c == '.' || c.is_whitespace());
+    let stem: String = stem.chars().take(120).map(|c| {
+        if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') { '_' } else { c }
+    }).collect();
+    let stem = stem.trim_matches('.');
+    format!("{}-OCR.pdf", if stem.trim().is_empty() { "Tentamus" } else { stem })
+}
 
 fn add_layout_page(target: &mut lopdf::Document, pdf: &[u8], parent: lopdf::ObjectId) -> Result<lopdf::Object, String> {
     use lopdf::Object;
@@ -285,6 +301,13 @@ pub fn process(ext: &str, language: &str, force: bool, use_gemini: bool, bytes: 
 mod tests {
     use super::*;
     #[test]
+    fn pdf_save_suggestion_sanitizes_names_without_removing_accents() {
+        assert_eq!(suggested_pdf_name("Phiếu mẫu 01"), "Phiếu mẫu 01-OCR.pdf");
+        assert_eq!(suggested_pdf_name(r"C:\report<>?"), "C__report___-OCR.pdf");
+        assert_eq!(suggested_pdf_name(" \t.."), "Tentamus-OCR.pdf");
+    }
+
+    #[test]
     fn layout_pdf_keeps_native_pdf_and_rebuilds_scan_as_searchable_pages() {
         assert!(process_layout("txt", "vie", false, b"no layout").is_err());
         let native = native_pdf::resources();
@@ -299,6 +322,10 @@ mod tests {
         let parsed = native_pdf::text_pages(&output.0, None).unwrap();
         assert_eq!(original_pages.len(), parsed.len());
         assert!(parsed[0].contains("123456-01"), "{:?}", parsed);
+        let preview = preview_layout(&result, 0).unwrap();
+        assert_eq!(preview.page, 0);
+        assert_eq!(preview.count, parsed.len());
+        assert!(image::load_from_memory(&preview.png).unwrap().width() > 0);
         let token = Cancellation::default();
         let (original, _, _) = native_pdf::render_rgb(&input.0, 0, 1.0, 0.0, 1.0, &token).unwrap();
         let (converted, _, _) = native_pdf::render_rgb(&output.0, 0, 1.0, 0.0, 1.0, &token).unwrap();

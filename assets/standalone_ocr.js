@@ -4,7 +4,11 @@
   const root = get('tab-standalone-ocr');
   if (!root) return;
   const files = get('standOcrFiles'), start = get('standOcrStart'), stop = get('standOcrStop');
-  const layout = get('standOcrLayout');
+  const layout = get('standOcrLayout'), pdfResult = get('standOcrPdfResult');
+  const savePdf = get('standOcrSavePdf'), saveStatus = get('standOcrSaveStatus');
+  const preview = get('standOcrPreview'), previewPanel = get('standOcrPreviewPanel');
+  const prev = get('standOcrPrev'), next = get('standOcrNext'), pageLabel = get('standOcrPage');
+  const previewStatus = get('standOcrPreviewStatus'), pageImage = get('standOcrPageImage');
   const language = get('standOcrLang'), force = get('standOcrForce'), output = get('standOcrOutput');
   const gemini = get('standOcrGemini'), geminiHelp = get('standOcrGeminiHelp');
   const status = get('standOcrStatus'), list = get('standOcrList');
@@ -13,21 +17,35 @@
   const imageExt = new Set(['png','jpg','jpeg','jfif','webp','gif','bmp','avif','ico','heic','heif','tif','tiff']);
   const mimeHints = {'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/bmp':'bmp','image/avif':'avif','image/heic':'heic','image/heif':'heif','image/tiff':'tiff','application/pdf':'pdf'};
   const modeNames = {text:'Trích chữ', ocr:'OCR', mixed:'Trích chữ + OCR'};
-  let busy = false, stopping = false, layoutUrl = null;
+  let busy = false, stopping = false, pdfBusy = false, pdf = null;
+  let pdfStem = '', pageUrl = null, page = 0, pageCount = 0;
 
   function updateControls() {
-    files.disabled = language.disabled = force.disabled = gemini.disabled = busy;
-    start.disabled = busy || files.files.length === 0 || files.files.length > maxFiles;
-    if (layout) layout.disabled = busy || files.files.length !== 1 || !supportsLayout(files.files[0]);
+    const locked = busy || pdfBusy;
+    files.disabled = language.disabled = force.disabled = gemini.disabled = locked;
+    start.disabled = locked || files.files.length === 0 || files.files.length > maxFiles;
+    if (layout) layout.disabled = locked || files.files.length !== 1 || !supportsLayout(files.files[0]);
     stop.hidden = !busy;
     stop.disabled = stopping;
-    copy.disabled = save.disabled = !output.value.trim() || busy;
-    clear.disabled = busy || (files.files.length === 0 && !output.value);
+    copy.disabled = save.disabled = !output.value.trim() || locked;
+    clear.disabled = locked || (files.files.length === 0 && !output.value && !pdf);
+    savePdf.disabled = preview.disabled = locked || !pdf;
+    prev.disabled = locked || page === 0;
+    next.disabled = locked || page + 1 >= pageCount;
+  }
+  function resetPdf() {
+    pageImage.hidden = previewPanel.hidden = pdfResult.hidden = true;
+    pageImage.removeAttribute('src');
+    if (pageUrl) URL.revokeObjectURL(pageUrl);
+    pageUrl = pdf = null;
+    page = pageCount = 0;
+    pdfStem = pageLabel.textContent = previewStatus.textContent = saveStatus.textContent = '';
+    preview.textContent = 'Xem trước PDF';
+    preview.setAttribute('aria-expanded', 'false');
   }
   function resetResults() {
     output.value = '';
-    if (layoutUrl) URL.revokeObjectURL(layoutUrl);
-    layoutUrl = null;
+    resetPdf();
     list.replaceChildren();
   }
   files.addEventListener('change', () => {
@@ -114,7 +132,7 @@
 
   start.addEventListener('click', async () => {
     const selected = [...files.files];
-    if (busy || !selected.length || selected.length > maxFiles) return;
+    if (busy || pdfBusy || !selected.length || selected.length > maxFiles) return;
     const lang = language.value, reOcr = force.checked, assist = gemini.checked;
     resetResults();
     busy = true;
@@ -150,31 +168,91 @@
       updateControls();
     }
   });
+  function pdfRequest(action, query) {
+    return fetch('/api/standalone-ocr/' + action + '?' + new URLSearchParams(query), {
+      method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:pdf,
+      mode:'same-origin', cache:'no-store'
+    });
+  }
+  async function showPage(index) {
+    if (!pdf || busy || pdfBusy) return;
+    pdfBusy = true;
+    previewStatus.textContent = 'Đang dựng trang xem trước…';
+    updateControls();
+    try {
+      const res = await pdfRequest('preview', {page:index});
+      if (!res.ok) throw new Error((await res.json()).error);
+      if (!res.headers.get('Content-Type')?.startsWith('image/png')) throw new Error();
+      const rendered = await res.blob();
+      const current = Number(res.headers.get('X-OCR-Page'));
+      const count = Number(res.headers.get('X-OCR-Page-Count'));
+      if (!rendered.size || !Number.isInteger(current) || !Number.isInteger(count) || current < 0 || current >= count || count > 25) throw new Error();
+      const previousUrl = pageUrl;
+      pageUrl = URL.createObjectURL(rendered);
+      page = current;
+      pageCount = count;
+      pageImage.src = pageUrl;
+      pageImage.alt = 'Trang '+(page + 1)+' của PDF kết quả';
+      pageImage.hidden = false;
+      pageLabel.textContent = 'Trang '+(page + 1)+' / '+pageCount;
+      previewStatus.textContent = '';
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
+    } catch (err) {
+      previewStatus.textContent = 'Chưa xem được trang: '+(err?.message || 'Không nhận được ảnh xem trước.')+' Anh vẫn có thể lưu PDF.';
+    } finally {
+      pdfBusy = false;
+      updateControls();
+    }
+  }
+  preview.addEventListener('click', async () => {
+    if (!pdf || busy || pdfBusy) return;
+    const show = previewPanel.hidden;
+    previewPanel.hidden = !show;
+    preview.setAttribute('aria-expanded', String(show));
+    preview.textContent = show ? 'Ẩn xem trước' : 'Xem trước PDF';
+    if (show && !pageUrl) await showPage(0);
+  });
+  prev.addEventListener('click', () => { if (page > 0) return showPage(page - 1); });
+  next.addEventListener('click', () => { if (page + 1 < pageCount) return showPage(page + 1); });
+  savePdf.addEventListener('click', async () => {
+    if (!pdf || busy || pdfBusy) return;
+    pdfBusy = true;
+    updateControls();
+    saveStatus.textContent = 'Chọn nơi lưu trong hộp thoại Windows…';
+    try {
+      const res = await pdfRequest('save', {stem:pdfStem});
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error);
+      if (data.cancelled) saveStatus.textContent = 'Đã hủy lưu. PDF vẫn sẵn sàng.';
+      else if (typeof data.path === 'string' && data.path) saveStatus.textContent = 'Đã lưu: ' + data.path;
+      else throw new Error();
+    } catch (err) {
+      saveStatus.textContent = 'Chưa lưu PDF: '+(err?.message || 'Không nhận được xác nhận lưu. Anh thử lại.');
+    } finally {
+      pdfBusy = false;
+      updateControls();
+    }
+  });
   layout?.addEventListener('click', async () => {
-    if (busy || files.files.length !== 1 || !supportsLayout(files.files[0])) return;
+    if (busy || pdfBusy || files.files.length !== 1 || !supportsLayout(files.files[0])) return;
     const file = files.files[0];
-    if (layoutUrl) URL.revokeObjectURL(layoutUrl);
-    layoutUrl = null;
+    resetPdf();
     list.replaceChildren();
     const row = document.createElement('li');
-    row.textContent = file.name + ' · Đang xuất PDF trên máy…';
+    row.textContent = file.name + ' · Đang tạo PDF trên máy…';
     list.append(row);
     busy = true;
     updateControls();
     stop.hidden = true;
     status.textContent = 'Đang tạo PDF giữ bố cục…';
     try {
-      const pdf = await convert(file, language.value, force.checked, false, true);
-      layoutUrl = URL.createObjectURL(pdf);
-      const link = document.createElement('a');
-      link.href = layoutUrl;
-      link.download = (file.name.replace(/\.[^./\\]+$/, '') || 'Tentamus-OCR') + '-OCR.pdf';
-      link.textContent = 'Tải PDF giữ bố cục';
-      row.textContent = file.name + ' · ';
-      row.append(link);
-      status.textContent = 'PDF đã sẵn sàng. Anh đối chiếu chữ nhận dạng với trang gốc.';
+      pdf = await convert(file, language.value, force.checked, false, true);
+      pdfStem = file.name.replace(/\.[^./\\]+$/, '');
+      row.textContent = file.name + ' · Đã tạo PDF';
+      pdfResult.hidden = false;
+      status.textContent = 'PDF đã sẵn sàng. Anh có thể xem trước hoặc chọn nơi lưu.';
     } catch (err) {
-      row.textContent = file.name + ' · Không xuất được PDF: ' + (err?.message || 'Lỗi không xác định.');
+      row.textContent = file.name + ' · Không tạo được PDF: ' + (err?.message || 'Lỗi không xác định.');
       status.textContent = 'Chưa tạo được PDF.';
     } finally {
       busy = false;

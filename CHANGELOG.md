@@ -6,6 +6,11 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.36] — 2026-12-15
+
+- **OCR độc lập: Xem trước và lưu PDF giữ bố cục.** Xem từng trang PDF kết quả trong app trước khi lưu. Nút **Lưu PDF…** mở hộp lưu của Windows, báo rõ đường dẫn khi thành công hoặc lý do khi không lưu được. Hủy lưu không làm mất PDF đã tạo.
+- Không cần làm lại OCR để xem hoặc lưu. Tạo, xem và lưu PDF đều xử lý trên máy, không dùng Gemini.
+
 ## [v4.20.35] — 2026-12-15
 
 - **OCR độc lập: Xuất PDF giữ bố cục.** Chọn một ảnh hoặc PDF tối đa 25 trang. Bản scan giữ hình trang và thêm lớp chữ để tìm kiếm, sao chép. Không ghi đè bản gốc và không tạo Word chỉnh sửa.

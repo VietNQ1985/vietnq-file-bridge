@@ -23,15 +23,18 @@ class Element {
   replaceChildren() { this.children = []; }
   click() { this.clicked = true; }
   remove() {}
+  removeAttribute(name) { delete this[name]; }
+  setAttribute(name, value) { this[name] = value; }
 }
 const get = id => elements[id] ||= new Element();
 const network = [];
 let encodeCount = 0, copied = '', saved;
 const normalBitmap = () => ({width:6000,height:4800,close(){}});
-let onRequest;
+let onRequest, saveMode = 'cancel', previewFails = false;
+const revoked = []; let objectId = 0;
 vm.runInNewContext(script, {
   URLSearchParams, Set, Blob, Error, Promise, setTimeout: () => 0,
-  URL:{createObjectURL(blob){ saved = blob; return 'blob:test'; }, revokeObjectURL(){}},
+  URL:{createObjectURL(blob){ saved = blob; return 'blob:test'+(++objectId); }, revokeObjectURL(url){ revoked.push(url); }},
   navigator:{clipboard:{writeText: async text => { copied = text; }}},
   document:{getElementById:get,body:new Element(),createElement(tag){
     if (tag !== 'canvas') return new Element();
@@ -50,6 +53,16 @@ vm.runInNewContext(script, {
     assert.equal(init.mode,'same-origin');
     assert.equal(init.headers['Content-Type'],'application/octet-stream');
     await onRequest?.(url);
+    if (url.includes('/preview?')) {
+      assert.equal(await init.body.text(),'%PDF-fake');
+      if (previewFails) return {ok:false,json:async()=>({error:'Không dựng được PDF.'})};
+      return {ok:true,headers:{get:key=>({'Content-Type':'image/png','X-OCR-Page':url.at(-1),'X-OCR-Page-Count':'2'})[key]},blob:async()=>new Blob(['fake-png'],{type:'image/png'})};
+    }
+    if (url.includes('/save?')) {
+      assert.equal(await init.body.text(),'%PDF-fake');
+      assert.equal(new URLSearchParams(url.split('?')[1]).get('stem'),'Phiếu mẫu');
+      return {ok:saveMode !== 'error',json:async()=>saveMode === 'cancel' ? {ok:true,cancelled:true} : saveMode === 'error' ? {ok:false,error:'Thư mục chỉ đọc'} : {ok:true,path:'C:/OCR/Phiếu mẫu-OCR.pdf'}};
+    }
     if (url.includes('output=pdf')) {
       assert(!url.includes('gemini='));
       return {ok:true,headers:{get:()=> 'application/pdf'},blob:async()=>new Blob(['%PDF-fake'],{type:'application/pdf'})};
@@ -100,10 +113,32 @@ const file = (name, type='') => Object.assign(new Blob(['synthetic'],{type}),{na
   assert(!layout.disabled);
   await layout.fire('click');
   assert.equal(network[7][0],'/api/standalone-ocr?ext=pdf&lang=vie%2Beng&force=1&output=pdf');
-  assert.equal(get('standOcrList').children[0].children[0].download, 'Phiếu mẫu-OCR.pdf');
-  assert.equal(saved.type, 'application/pdf');
+  assert.equal(get('standOcrPdfResult').hidden,false);
+  const preview = get('standOcrPreview'), savePdf = get('standOcrSavePdf');
+  previewFails=true;
+  await preview.fire('click');
+  assert.match(get('standOcrPreviewStatus').textContent,/vẫn có thể lưu/);
+  assert(!savePdf.disabled);
+  previewFails=false;
+  await preview.fire('click');
+  await preview.fire('click');
+  assert.equal(get('standOcrPage').textContent,'Trang 1 / 2');
+  assert.equal(saved.type,'image/png');
+  assert(get('standOcrPrev').disabled);
+  await get('standOcrNext').fire('click');
+  assert.equal(get('standOcrPage').textContent,'Trang 2 / 2');
+  assert(get('standOcrNext').disabled);
+  assert.equal(revoked.length,1);
+  await savePdf.fire('click');
+  assert.match(get('standOcrSaveStatus').textContent,/Đã hủy lưu/);
+  saveMode='error'; await savePdf.fire('click');
+  assert.match(get('standOcrSaveStatus').textContent,/Thư mục chỉ đọc/);
+  saveMode='save'; await savePdf.fire('click');
+  assert.match(get('standOcrSaveStatus').textContent,/Đã lưu: C:\/OCR\/Phiếu mẫu-OCR.pdf/);
+  assert(network.slice(7).every(([url])=>!url.includes('gemini=')));
   files.files=[file('Bảng.xlsx')]; files.fire('change');
   assert(layout.disabled);
+  assert(get('standOcrPdfResult').hidden && savePdf.disabled && revoked.length === 2);
   files.files = Array.from({length:31},() => file('Mẫu.txt')); files.fire('change');
   assert(start.disabled);
   assert.match(get('standOcrStatus').textContent,/tối đa 30/);
