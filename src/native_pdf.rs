@@ -357,19 +357,14 @@ pub fn ocr_cancelled(
     token: &Cancellation,
 ) -> Result<String, String> {
     ocr_with_engine(
-        png, language, config, dpi, token, &resources().join("tesseract-ocr"),
+        png,
+        language,
+        config,
+        dpi,
+        token,
+        &resources().join("tesseract-ocr"),
     )
 }
-pub(crate) fn searchable_pdf(png: &[u8], language: &str, dpi: u64, token: &Cancellation) -> Result<Vec<u8>, String> {
-    let data = ocr_bytes(
-        png, language, "--psm 3", dpi, token, &resources().join("tesseract-ocr"), true,
-    )?;
-    if !data.starts_with(b"%PDF-") {
-        return Err("OCR không tạo được PDF có lớp chữ.".into());
-    }
-    Ok(data)
-}
-
 fn ocr_with_engine(
     png: &[u8],
     language: &str,
@@ -378,19 +373,6 @@ fn ocr_with_engine(
     token: &Cancellation,
     engine: &Path,
 ) -> Result<String, String> {
-    String::from_utf8(ocr_bytes(png, language, config, dpi, token, engine, false)?)
-        .map_err(|e| e.to_string())
-}
-
-fn ocr_bytes(
-    png: &[u8],
-    language: &str,
-    config: &str,
-    dpi: u64,
-    token: &Cancellation,
-    engine: &Path,
-    pdf: bool,
-) -> Result<Vec<u8>, String> {
     token.check()?;
     let directory = std::env::temp_dir().join(format!("vfb-ocr-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&directory).map_err(|e| e.to_string())?;
@@ -411,10 +393,8 @@ fn ocr_bytes(
             .arg(language)
             .arg("--dpi")
             .arg(dpi.to_string());
-        command.args(split_options(config)?);
-        // Internal option only. Production Tesseract embeds its glyphless PDF font.
-        if pdf { command.args(["-c", "tessedit_create_pdf=1"]); }
         command
+            .args(split_options(config)?)
             .stdin(fs::File::open(&image).map_err(|e| e.to_string())?)
             .stdout(fs::File::create(&output).map_err(|e| e.to_string())?)
             .stderr(fs::File::create(&errors).map_err(|e| e.to_string())?)
@@ -445,7 +425,7 @@ fn ocr_bytes(
                 String::from_utf8_lossy(&fs::read(errors).unwrap_or_default()).trim()
             ));
         }
-        fs::read(output).map_err(|e| e.to_string())
+        fs::read_to_string(output).map_err(|e| e.to_string())
     })();
     // Only this uniquely created task directory is cleaned, never a source PDF.
     if let Ok(entries) = fs::read_dir(&directory) {

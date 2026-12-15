@@ -5,6 +5,13 @@ const path = require('node:path');
 const root = path.resolve(__dirname,'..');
 const html = fs.readFileSync(path.join(root,'assets/viewer_v2.html'),'utf8');
 const script = fs.readFileSync(path.join(root,'assets/standalone_ocr.js'),'utf8');
+const ocrPanel = html.split('id="tab-standalone-ocr"')[1].split('</section>')[0];
+assert.match(ocrPanel, /Đọc thành chữ/);
+assert.match(ocrPanel, /Tải TXT/);
+assert.match(ocrPanel, /Dùng Gemini đọc vùng khó/);
+assert.doesNotMatch(ocrPanel, /standOcr(?:Layout|PdfResult|SavePdf|Preview)|PDF giữ bố cục/);
+assert.doesNotMatch(script, /output.{0,8}pdf|standalone-ocr\/(?:preview|save)/i);
+assert.doesNotMatch(fs.readFileSync(path.join(root,'src/main.rs'),'utf8'), /standalone-ocr\/(?:preview|save)|standalone_ocr::process_layout/);
 assert.match(html, /data-tab="standalone-ocr"/);
 assert.match(html, /#tab-standalone-ocr\{[^}]*flex-direction:column/);
 assert.match(html, /class="ocr-card ocr-result"/);
@@ -23,18 +30,15 @@ class Element {
   replaceChildren() { this.children = []; }
   click() { this.clicked = true; }
   remove() {}
-  removeAttribute(name) { delete this[name]; }
-  setAttribute(name, value) { this[name] = value; }
 }
 const get = id => elements[id] ||= new Element();
 const network = [];
 let encodeCount = 0, copied = '', saved;
 const normalBitmap = () => ({width:6000,height:4800,close(){}});
-let onRequest, saveMode = 'cancel', previewFails = false;
-const revoked = []; let objectId = 0;
+let onRequest;
 vm.runInNewContext(script, {
   URLSearchParams, Set, Blob, Error, Promise, setTimeout: () => 0,
-  URL:{createObjectURL(blob){ saved = blob; return 'blob:test'+(++objectId); }, revokeObjectURL(url){ revoked.push(url); }},
+  URL:{createObjectURL(blob){ saved = blob; return 'blob:test'; }},
   navigator:{clipboard:{writeText: async text => { copied = text; }}},
   document:{getElementById:get,body:new Element(),createElement(tag){
     if (tag !== 'canvas') return new Element();
@@ -53,20 +57,6 @@ vm.runInNewContext(script, {
     assert.equal(init.mode,'same-origin');
     assert.equal(init.headers['Content-Type'],'application/octet-stream');
     await onRequest?.(url);
-    if (url.includes('/preview?')) {
-      assert.equal(await init.body.text(),'%PDF-fake');
-      if (previewFails) return {ok:false,json:async()=>({error:'Không dựng được PDF.'})};
-      return {ok:true,headers:{get:key=>({'Content-Type':'image/png','X-OCR-Page':url.at(-1),'X-OCR-Page-Count':'2'})[key]},blob:async()=>new Blob(['fake-png'],{type:'image/png'})};
-    }
-    if (url.includes('/save?')) {
-      assert.equal(await init.body.text(),'%PDF-fake');
-      assert.equal(new URLSearchParams(url.split('?')[1]).get('stem'),'Phiếu mẫu');
-      return {ok:saveMode !== 'error',json:async()=>saveMode === 'cancel' ? {ok:true,cancelled:true} : saveMode === 'error' ? {ok:false,error:'Thư mục chỉ đọc'} : {ok:true,path:'C:/OCR/Phiếu mẫu-OCR.pdf'}};
-    }
-    if (url.includes('output=pdf')) {
-      assert(!url.includes('gemini='));
-      return {ok:true,headers:{get:()=> 'application/pdf'},blob:async()=>new Blob(['%PDF-fake'],{type:'application/pdf'})};
-    }
     if (url.includes('ext=bin')) return {ok:false,json:async()=>({ok:false,error:'Định dạng không hỗ trợ.'})};
     return {ok:true,json:async()=>({ok:true,text:'Kết quả: 0.10',mode:url.includes('ext=pdf')?'mixed':'text',warnings:[],geminiPages:url.includes('gemini=1')?1:0})};
   }
@@ -107,38 +97,6 @@ const file = (name, type='') => Object.assign(new Blob(['synthetic'],{type}),{na
   await start.fire('click');
   assert(network[5][0].includes('gemini=1') && !network[6][0].includes('gemini='));
   assert.match(get('standOcrList').children[0].textContent,/Gemini/);
-  const layout = get('standOcrLayout');
-  assert(layout.disabled);
-  files.files=[file('Phiếu mẫu.pdf','application/pdf')]; files.fire('change');
-  assert(!layout.disabled);
-  await layout.fire('click');
-  assert.equal(network[7][0],'/api/standalone-ocr?ext=pdf&lang=vie%2Beng&force=1&output=pdf');
-  assert.equal(get('standOcrPdfResult').hidden,false);
-  const preview = get('standOcrPreview'), savePdf = get('standOcrSavePdf');
-  previewFails=true;
-  await preview.fire('click');
-  assert.match(get('standOcrPreviewStatus').textContent,/vẫn có thể lưu/);
-  assert(!savePdf.disabled);
-  previewFails=false;
-  await preview.fire('click');
-  await preview.fire('click');
-  assert.equal(get('standOcrPage').textContent,'Trang 1 / 2');
-  assert.equal(saved.type,'image/png');
-  assert(get('standOcrPrev').disabled);
-  await get('standOcrNext').fire('click');
-  assert.equal(get('standOcrPage').textContent,'Trang 2 / 2');
-  assert(get('standOcrNext').disabled);
-  assert.equal(revoked.length,1);
-  await savePdf.fire('click');
-  assert.match(get('standOcrSaveStatus').textContent,/Đã hủy lưu/);
-  saveMode='error'; await savePdf.fire('click');
-  assert.match(get('standOcrSaveStatus').textContent,/Thư mục chỉ đọc/);
-  saveMode='save'; await savePdf.fire('click');
-  assert.match(get('standOcrSaveStatus').textContent,/Đã lưu: C:\/OCR\/Phiếu mẫu-OCR.pdf/);
-  assert(network.slice(7).every(([url])=>!url.includes('gemini=')));
-  files.files=[file('Bảng.xlsx')]; files.fire('change');
-  assert(layout.disabled);
-  assert(get('standOcrPdfResult').hidden && savePdf.disabled && revoked.length === 2);
   files.files = Array.from({length:31},() => file('Mẫu.txt')); files.fire('change');
   assert(start.disabled);
   assert.match(get('standOcrStatus').textContent,/tối đa 30/);

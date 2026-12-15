@@ -444,19 +444,16 @@ fn handle_tool(mut req: Request) {
 }
 
 // This route must receive an explicit POST from this installed application's origin.
-fn standalone_ocr_request_allowed(req: &Request) -> bool {
+fn handle_standalone_ocr(mut req: Request, q: &HashMap<String, String>) {
     let header = |name: &'static str| req.headers().iter()
         .find(|h| h.field.equiv(name)).map(|h| h.value.as_str()).unwrap_or("");
     let origin = header("Origin");
     let host = header("Host");
     let local_host = [format!("127.0.0.1:{}", config::PORT), format!("localhost:{}", config::PORT)];
-    local_host.iter().any(|local| local.as_str() == host && origin == format!("http://{local}"))
+    let allowed = local_host.iter().any(|local| local.as_str() == host && origin == format!("http://{local}"))
         && local_settings_origin(req.headers())
-        && header("Content-Type").eq_ignore_ascii_case("application/octet-stream")
-}
-
-fn handle_standalone_ocr(mut req: Request, q: &HashMap<String, String>) {
-    let (status, data) = if !standalone_ocr_request_allowed(&req) {
+        && header("Content-Type").eq_ignore_ascii_case("application/octet-stream");
+    let (status, data) = if !allowed {
         (403, json!({"ok":false,"error":"Chỉ dùng OCR từ giao diện Tentamus trên máy này."}))
     } else if req.body_length().is_some_and(|n| n > standalone_ocr::MAX_BYTES) {
         (413, json!({"ok":false,"error":"File vượt giới hạn 32 MiB."}))
@@ -472,31 +469,13 @@ fn handle_standalone_ocr(mut req: Request, q: &HashMap<String, String>) {
             let language = q.get("lang").map(String::as_str).unwrap_or("vie+eng");
             let force = q.get("force").is_some_and(|v| v == "1");
             let use_gemini = q.get("gemini").is_some_and(|v| v == "1");
-            if q.get("output").is_some_and(|v| v == "pdf") {
-                match standalone_ocr::process_layout(ext, language, force, &bytes) {
-                    Ok(bytes) => {
-                        let mut response = Response::from_data(bytes);
-                        response.add_header(Header::from_bytes("Content-Type", "application/pdf").unwrap());
-                        response.add_header(Header::from_bytes("Content-Disposition", "attachment").unwrap());
-                        response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
-                        let _ = req.respond(response);
-                        return;
-                    }
-                    Err(error) => (422, json!({"ok":false,"error":error})),
-                }
-            } else {
-                match standalone_ocr::process(ext, language, force, use_gemini, &bytes) {
-                    Ok(value) => (200, value),
-                    Err(error) => (422, json!({"ok":false,"error":error})),
-                }
+            match standalone_ocr::process(ext, language, force, use_gemini, &bytes) {
+                Ok(value) => (200, value),
+                Err(error) => (422, json!({"ok":false,"error":error})),
             }
         }
     };
     // No CORS or application log on this route; never persist document text.
-    respond_standalone_ocr_json(req, status, data);
-}
-
-fn respond_standalone_ocr_json(req: Request, status: u16, data: Value) {
     let mut response = Response::from_data(serde_json::to_vec(&data).unwrap_or_default())
         .with_status_code(StatusCode(status));
     response.add_header(Header::from_bytes("Content-Type","application/json; charset=utf-8").unwrap());
@@ -504,48 +483,9 @@ fn respond_standalone_ocr_json(req: Request, status: u16, data: Value) {
     let _ = req.respond(response);
 }
 
-fn handle_standalone_pdf_result(mut req: Request, q: &HashMap<String, String>, save: bool) {
-    let limit = standalone_ocr::MAX_LAYOUT_OUTPUT;
-    let (status, data) = if !standalone_ocr_request_allowed(&req) {
-        (403, json!({"ok":false,"error":"Chỉ dùng OCR từ giao diện Tentamus trên máy này."}))
-    } else if req.body_length().is_some_and(|n| n > limit) {
-        (413, json!({"ok":false,"error":"PDF kết quả vượt giới hạn 96 MiB."}))
-    } else {
-        let mut bytes = Vec::new();
-        let read = req.as_reader().take((limit + 1) as u64).read_to_end(&mut bytes);
-        if bytes.len() > limit {
-            (413, json!({"ok":false,"error":"PDF kết quả vượt giới hạn 96 MiB."}))
-        } else if read.is_err() || !bytes[..bytes.len().min(1024)].windows(5).any(|part| part == b"%PDF-") {
-            (400, json!({"ok":false,"error":"Không đọc được dữ liệu PDF kết quả."}))
-        } else if save {
-            let name = standalone_ocr::suggested_pdf_name(q.get("stem").map(String::as_str).unwrap_or(""));
-            match win_fs::save_ocr_pdf(name, bytes) {
-                Ok(Some(path)) => (200, json!({"ok":true,"path":path})),
-                Ok(None) => (200, json!({"ok":true,"cancelled":true})),
-                Err(error) => (422, json!({"ok":false,"error":error})),
-            }
-        } else {
-            let page = q.get("page").and_then(|p| p.parse::<usize>().ok()).unwrap_or(0).min(24);
-            match standalone_ocr::preview_layout(&bytes, page) {
-                Ok(rendered) => {
-                    let mut response = Response::from_data(rendered.png);
-                    response.add_header(Header::from_bytes("Content-Type", "image/png").unwrap());
-                    response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
-                    response.add_header(Header::from_bytes("X-OCR-Page", rendered.page.to_string()).unwrap());
-                    response.add_header(Header::from_bytes("X-OCR-Page-Count", rendered.count.to_string()).unwrap());
-                    let _ = req.respond(response);
-                    return;
-                }
-                Err(error) => (422, json!({"ok":false,"error":error})),
-            }
-        }
-    };
-    respond_standalone_ocr_json(req, status, data);
-}
-
 fn handle_request(mut req: Request) {
     if *req.method() == Method::Options {
-        if matches!(parse_query(req.url()).0.as_str(), "/api/standalone-ocr" | "/api/standalone-ocr/preview" | "/api/standalone-ocr/save") {
+        if parse_query(req.url()).0 == "/api/standalone-ocr" {
             let _ = req.respond(Response::empty(StatusCode(403)));
             return;
         }
@@ -1178,8 +1118,6 @@ fn handle_request(mut req: Request) {
             let _=req.respond(response);
         }
         (Method::Post, "/api/standalone-ocr") => handle_standalone_ocr(req, &q),
-        (Method::Post, "/api/standalone-ocr/preview") => handle_standalone_pdf_result(req, &q, false),
-        (Method::Post, "/api/standalone-ocr/save") => handle_standalone_pdf_result(req, &q, true),
         (Method::Get, "/assets/workspace.js") => {
             let mut response=Response::from_data(include_bytes!("../assets/workspace.js").to_vec());
             response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
