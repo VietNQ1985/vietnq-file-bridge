@@ -1,5 +1,7 @@
 //! WebView2 host on the tray's STA UI thread. The existing localhost API stays
 //! available to Chrome/Edge and the standalone window uses the very same UI.
+#[path = "lingua.rs"]
+mod lingua;
 use crate::{config, win_fs};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -334,13 +336,14 @@ pub fn show(view: View) {
                 let result = (|| -> windows::core::Result<()> {
                     status?;
                     let environment = environment.ok_or_else(windows::core::Error::from_win32)?;
+                    let env = environment.clone();
                     let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
                         move |status, controller| {
                             let result = (|| -> windows::core::Result<()> {
                                 status?;
                                 let controller =
                                     controller.ok_or_else(windows::core::Error::from_win32)?;
-                                setup(hwnd, controller)
+                                setup(hwnd, controller, env.clone())
                             })();
                             if let Err(error) = result {
                                 fail(error);
@@ -430,7 +433,7 @@ unsafe fn close_download_dialog(webview: &ICoreWebView2) {
         let _ = downloads.CloseDefaultDownloadDialog();
     }
 }
-unsafe fn setup(hwnd: HWND, controller: ICoreWebView2Controller) -> windows::core::Result<()> {
+unsafe fn setup(hwnd: HWND, controller: ICoreWebView2Controller, env: ICoreWebView2Environment) -> windows::core::Result<()> {
     let webview = controller.CoreWebView2()?;
     let settings = webview.Settings()?;
     settings.SetAreDevToolsEnabled(false)?;
@@ -447,7 +450,11 @@ unsafe fn setup(hwnd: HWND, controller: ICoreWebView2Controller) -> windows::cor
                     let mut msg = PWSTR::null();
                     if args.TryGetWebMessageAsString(&mut msg).is_ok() {
                         let cmd = take_pwstr(msg);
-                        handle_window_command(msg_hwnd, cmd.trim());
+                        if let Some(message) = cmd.strip_prefix("lingua:") {
+                            lingua::command(msg_hwnd, &env, message)?;
+                        } else {
+                            handle_window_command(msg_hwnd, cmd.trim());
+                        }
                     }
                 }
             }
@@ -487,6 +494,7 @@ unsafe fn setup(hwnd: HWND, controller: ICoreWebView2Controller) -> windows::cor
         downloads.add_DownloadStarting(&handler, &mut token)?;
     }
     let navigation = NavigationStartingEventHandler::create(Box::new(|_, args| {
+        lingua::hide();
         if let Some(args) = args {
             let mut uri = PWSTR::null();
             args.Uri(&mut uri)?;
@@ -663,6 +671,7 @@ unsafe extern "system" fn window_proc(
     }
 }
 pub fn shutdown() {
+    unsafe { lingua::close(); }
     DISPATCHER.store(0, Ordering::Release);
     let state = WINDOW.with(|slot| slot.borrow_mut().take());
     if let Some(state) = state {

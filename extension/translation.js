@@ -80,6 +80,10 @@
   }
 
   function openPanel() {
+    const dock = !extension && document.getElementById('linguaDock');
+    const bridge = dock && window.chrome?.webview;
+    let id = 0;
+    const post = (op, extra = {}) => bridge?.postMessage('lingua:' + JSON.stringify({op,id,...extra}));
     if (globalThis.__tentamusPanel?.isConnected) return;
     const editors = service ? [...document.querySelectorAll(service.composer)].filter(visible) : [];
     const composer = editors.length === 1 && !editors[0].innerText.trim() ? editors[0] : null;
@@ -130,7 +134,7 @@
         <footer><button id="run">Gửi Gemini xử lý</button><button id="clear">Xóa nội dung</button></footer>
         <output role="status"></output><div id="results"></div>
       </dialog>`;
-    document.body.append(host);
+    (dock || document.body).append(host);
     const $ = id => root.querySelector(id);
     const dialog = $('dialog'), source = $('#source'), intent = $('#intent'), mode = $('#mode');
     const target = $('#target'), tone = $('#tone'), status = $('output'), results = $('#results'), run = $('#run');
@@ -175,6 +179,9 @@
         try { await navigator.clipboard.writeText(item.text); status.textContent = 'Đã sao chép.'; }
         catch { status.textContent = 'Hãy chọn bản dịch và nhấn Ctrl+C.'; }
       };
+      if (bridge) {
+        add('button','Chèn bản nháp').onclick = () => post('insert',{text:item.text});
+      }
       if (extension && (range || (field && !editor.readOnly && !editor.disabled))) {
         add('button','Chèn vào ô đang soạn').onclick = () => insert(item.text);
       }
@@ -255,9 +262,70 @@
         if (!signal.aborted) run.disabled = false;
       }
     };
-    dialog.showModal();
-    source.focus();
+    if (!dock) {
+      dialog.showModal();
+      source.focus();
+      return;
+    }
+    const panel = document.getElementById('tab-lingua');
+    const web = document.getElementById('linguaWeb');
+    const toggle = document.getElementById('linguaToggle');
+    const buttons = [...panel.querySelectorAll('[data-service]')];
+    $('#close').hidden = true;
+    dialog.style.cssText = 'display:block;position:static;width:100%;max-width:none;max-height:none;margin:0;padding:16px;border-radius:0;box-shadow:none;overflow:visible';
+    dialog.show();
+    source.value = '';
+    $('#context').hidden = !bridge;
+    $('#context').textContent = 'Lấy đoạn chọn hoặc nội dung hiển thị';
+    $('#context').onclick = () => post('read');
+    const reload = document.getElementById('linguaReload');
+    reload.disabled = !bridge;
+    reload.onclick = () => { reset(); post('reload'); };
+    function layout() {
+      const rect = web.getBoundingClientRect();
+      if (!panel.classList.contains('active') || !rect.width || !rect.height ||
+          document.querySelector('dialog:modal')) return post('hide');
+      post('show',{l:rect.left/innerWidth,r:rect.right/innerWidth,t:rect.top/innerHeight,b:rect.bottom/innerHeight});
+    }
+    toggle.onclick = () => {
+      dock.hidden = !dock.hidden;
+      toggle.textContent = dock.hidden ? 'Hiện trợ lý' : 'Ẩn trợ lý';
+      layout();
+    };
+    buttons.forEach((button,index) => button.onclick = () => {
+      if (index !== id) {
+        reset();
+        source.value = intent.value = '';
+        id = index;
+        buttons.forEach(b => b.setAttribute('aria-pressed',String(b === button)));
+      }
+      layout();
+    });
+    if (!bridge) {
+      web.textContent = 'Mở ứng dụng Tentamus Lab Assistant trên Windows để đăng nhập Outlook, WhatsApp hoặc Teams trong tab này.';
+      buttons.forEach(b => b.disabled = true);
+      return;
+    }
+    bridge.addEventListener('message', event => {
+      if (event.data?.lingua !== id || !panel.classList.contains('active')) return;
+      const data = event.data.data;
+      if (data?.error) status.textContent = data.error;
+      else if (data?.oversized) status.textContent = 'Hãy chọn đoạn ngắn hơn 24.000 ký tự.';
+      else if (typeof data?.inserted === 'boolean') {
+        status.textContent = data.inserted ? 'Đã chèn bản nháp. Hãy kiểm tra trước khi gửi.' : 'Hãy mở một ô trả lời trống hoặc dùng Sao chép.';
+      } else if (data?.text) {
+        reset();
+        source.value = data.text;
+        status.textContent = 'Kiểm tra nội dung trước khi gửi Gemini.';
+      } else status.textContent = 'Đăng nhập và chọn đoạn cần dịch hoặc dán văn bản vào đây.';
+    });
+    new ResizeObserver(layout).observe(web);
+    new MutationObserver(layout).observe(panel,{attributes:true,attributeFilter:['class']});
+    document.querySelectorAll('dialog').forEach(d => new MutationObserver(layout).observe(d,{attributes:true,attributeFilter:['open']}));
+    window.addEventListener('resize',layout);
+    window.addEventListener('pagehide',() => post('hide'));
+    layout();
   }
-  if (extension) openPanel();
+  if (extension || document.getElementById('linguaDock')) openPanel();
   else document.getElementById('translateReply')?.addEventListener('click', openPanel);
 })();

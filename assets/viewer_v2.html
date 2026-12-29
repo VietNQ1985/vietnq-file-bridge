@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.38 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.39 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -627,12 +627,11 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.38</b>
+    <b class="tb-ver">v4.20.39</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
     <button class="tb-btn tab-btn" data-tab="settings" id="navSettingsBtn" role="tab" aria-selected="false" title="Cấu hình API Key, Folder mẫu &amp; Cập nhật (Alt+6)">⚙ Cấu hình &amp; Cập nhật</button>
-    <button class="tb-btn" id="translateReply" type="button">Dịch &amp; trả lời</button>
     <button class="tb-btn" id="readmeBtn" type="button" title="Hướng dẫn sử dụng &amp; Bản quyền (F1)">❓ Hướng dẫn</button>
     <span id="winCtrlSep" class="tb-sep" hidden></span>
     <div id="winControls" hidden>
@@ -704,10 +703,14 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <span class="nav-desc">Ký số · Nối PDF · Đổi tên</span>
         </span>
       </button>
+      <button class="nav-item tab-btn" data-tab="lingua" role="tab" aria-controls="tab-lingua" aria-selected="false" title="Lingua (Alt+9)">
+        <span class="nav-ico">🌐</span>
+        <span class="nav-text"><span class="nav-title">Lingua</span><span class="nav-desc">Email · Chat · Dịch &amp; trả lời</span></span>
+      </button>
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.38</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.39</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -719,7 +722,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.38</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.39</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -1551,6 +1554,32 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
 </section>
 
 <!-- ================= TAB: CAU HINH & CAP NHAT (SIDEPANEL) ================= -->
+<style>
+#tab-lingua{flex-direction:column;background:var(--bg);min-width:0}
+#linguaBar{display:flex;align-items:center;gap:6px;padding:10px 14px;background:white;border-bottom:1px solid var(--border);flex-wrap:wrap}
+#linguaBar strong{font-size:16px;color:var(--brand);margin-right:12px}
+#linguaBar button{border:1px solid transparent;background:#f2f5f8;border-radius:8px;padding:8px 12px;color:#33475b;cursor:pointer;font:600 13px "Segoe UI"}
+#linguaBar button[aria-pressed=true]{background:#006c67;color:white}
+#linguaBar button:hover{border-color:#006c67}
+#linguaSpace{display:flex;min-height:0;flex:1}
+#linguaWeb{flex:1;min-width:0;display:grid;place-items:center;color:#537068;text-align:center;overflow:hidden}
+#linguaDock{flex:0 0 clamp(318px,30%,440px);background:white;overflow:auto;border-left:1px solid var(--border)}
+#linguaDock[hidden]{display:none}
+</style>
+<section id="tab-lingua" class="panel" aria-label="Lingua">
+  <div id="linguaBar">
+    <strong>Lingua</strong>
+    <button data-service="0" aria-pressed="true">Outlook</button>
+    <button data-service="1" aria-pressed="false">WhatsApp</button>
+    <button data-service="2" aria-pressed="false">Teams</button>
+    <button id="linguaReload" title="Mở lại trang chính của dịch vụ">↻ Tải lại</button>
+    <button id="linguaToggle" style="margin-left:auto">Ẩn trợ lý</button>
+  </div>
+  <div id="linguaSpace">
+    <div id="linguaWeb">Đang mở dịch vụ…</div>
+    <div id="linguaDock"></div>
+  </div>
+</section>
 <section id="tab-settings" class="panel" style="flex-direction:column;background:var(--bg);overflow:auto;padding:16px">
   <div style="max-width:860px;width:100%;margin:0 auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-sm)">
 
@@ -1804,7 +1833,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.38"></script>
+<script src="/assets/status-bar.js?v=4.20.39"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
@@ -1875,7 +1904,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
   }
   document.addEventListener('keydown', e => {
     if (!e.altKey || e.ctrlKey || e.shiftKey) return;
-    const map = { '1': 'search', '2': 'rawobs', '3': 'm1a', '4': 'tool', '5': 'esign', '6': 'settings', '7':'explorer', '8':'standalone-ocr' };
+    const map = { '1': 'search', '2': 'rawobs', '3': 'm1a', '4': 'tool', '5': 'esign', '6': 'settings', '7':'explorer', '8':'standalone-ocr', '9':'lingua' };
     if (map[e.key]) {
       const btn = document.querySelector(`.tab-btn[data-tab="${map[e.key]}"]`);
       if (btn) { e.preventDefault(); btn.click(); }

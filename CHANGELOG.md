@@ -6,6 +6,11 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.39] — 2026-12-29
+
+- Thêm tab Lingua trong ứng dụng Windows với Outlook, WhatsApp và Teams trên WebView2. Khung trợ lý bên phải hỗ trợ dịch, soạn và chèn bản nháp theo yêu cầu.
+- Giữ phiên khi chuyển dịch vụ, xóa văn bản trợ lý khi đổi dịch vụ và bảo vệ ô soạn đã có nội dung.
+
 ## [v4.20.38] — 2026-12-29
 
 - Thêm Dịch & trả lời bằng Gemini, gồm dịch Anh–Việt, ba gợi ý theo ngữ cảnh, soạn theo ý muốn và sửa tiếng Anh.

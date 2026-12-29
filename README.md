@@ -291,12 +291,15 @@ Có thể chỉnh config trước rồi thêm prompt, hoặc chọn file mẫu, 
 
 Với PDF, chọn nguồn chữ theo bố cục bảng, chữ PDF gốc hoặc cả hai; xem phần Chữ PDF để kiểm tra quy tắc. Quy tắc PDF có dấu hiệu nhận dạng và hai nhóm regex (chỉ tiêu)(phần kết quả). Config được lưu trong RecordTemplateSettings của config.ini, có bản .bak, xuất/nhập JSON mẫu riêng và đi theo cấu hình toàn ứng dụng. Không cần nâng cấp phần mềm cho các biến thể nằm trong bộ chọn/quy tắc hiện có; nghiệp vụ xử lý ngoài các khả năng đó cần bổ sung lõi.
 
-## Dịch & trả lời (bản thử nghiệm v4.20.38)
+## Lingua (bản thử nghiệm v4.20.39)
 
-Mở Tentamus Lab Assistant, cấu hình Gemini API Key rồi chọn **Dịch & trả lời** trên thanh tiêu đề. Dán email hoặc tin nhắn theo thứ tự thời gian, ghi rõ ai nói nếu cần. Chọn dịch Anh/Việt, gợi ý ba câu trả lời, soạn theo ý người dùng hoặc sửa tiếng Anh. Với gợi ý, có thể nhập thêm ý muốn trả lời, chẳng hạn “Chưa xác nhận ngày trả kết quả”.
+Trong ứng dụng Windows, chọn **Lingua** ở thanh bên hoặc nhấn **Alt+9** khi đang ở giao diện chính. Chọn Outlook, WhatsApp hoặc Teams và đăng nhập ngay trong khung trái. Các phiên sử dụng hồ sơ WebView2 của Tentamus. Dùng **Ẩn trợ lý** để mở rộng vùng đọc. Khi dùng máy chung, hãy đăng xuất từng dịch vụ sau khi làm việc.
 
-Trên Chrome hoặc Edge, nạp lại thư mục `extension` của nhánh này. Chọn văn bản trên trang web rồi nhấn **Ctrl+Shift+Y**. Nếu tổ hợp bị trùng, đặt lại trong trang phím tắt tiện ích của trình duyệt. Phím tắt dùng quyền activeTab và scripting để mở bảng trên tab HTTP(S) hiện tại. Tiện ích dùng quyền truy cập 127.0.0.1 để gọi ứng dụng cục bộ ở cổng 47892. Với ứng dụng desktop khác, dùng sao chép và dán.
+1. Mở email hoặc cuộc trò chuyện rồi chọn **Lấy đoạn chọn hoặc nội dung hiển thị**. Nếu không có đoạn được chọn, Lingua lấy tối đa 15 mục có vùng hiển thị trên trang, có thể bao gồm cả nội dung trích dẫn. Nếu trang thay đổi bố cục, hãy chọn đoạn văn bản hoặc dán trực tiếp vào khung phải.
+2. Kiểm tra nội dung và người gửi. Chọn dịch Anh/Việt, gợi ý ba câu trả lời, soạn theo ý muốn hoặc sửa tiếng Anh. Với gợi ý có thể nhập thêm ý định, ví dụ “Chưa xác nhận ngày trả kết quả”.
+3. Chỉ dùng dữ liệu được phép chia sẻ với Gemini. Bấm **Gửi Gemini xử lý** để gửi nội dung bằng khóa API trong Cấu hình. Xóa nội dung sau đó không thu hồi yêu cầu đã gửi.
+4. Kiểm tra lại mã mẫu, số liệu và cam kết. Mở ô trả lời trống trong đúng cuộc hội thoại rồi bấm **Chèn bản nháp** hoặc sao chép thủ công. Lingua không tự gửi. Khi đổi cuộc hội thoại trong cùng một dịch vụ, hãy lấy lại nội dung trước khi soạn.
 
-Trên Outlook Web, WhatsApp Web và Teams Web, **Lấy nội dung đang hiển thị** thay thế văn bản nguồn bằng tối đa 15 mục tìm thấy trong trang chính. Có thể lấy cả phần trích dẫn hoặc toàn bộ email dài. Kiểm tra người gửi, bỏ thông tin nhạy cảm và chỉ dùng dữ liệu được phép gửi lên Gemini. Chỉ nút **Gửi Gemini xử lý** mới gửi yêu cầu. Đóng bảng không thu hồi yêu cầu đã gửi. Kiểm tra lại số liệu, mã mẫu và cam kết trong câu trả lời. Có thể sao chép, hoặc chèn khi đã đặt con trỏ trong ô soạn trước khi mở bảng hoặc phát hiện một ô soạn trống phù hợp. Tiện ích không tự bấm gửi.
+Tab này không cần tiện ích. Tùy chọn trên trình duyệt ngoài vẫn dùng **Ctrl+Shift+Y** với tiện ích Tentamus. Tiện ích dùng quyền activeTab, scripting và truy cập 127.0.0.1 để gọi ứng dụng cục bộ ở cổng 47892.
 
-Kiểm thử bằng `node tests/translation-browser.cjs` với Playwright và Chrome. Bài kiểm thử dùng trang mẫu và phản hồi giả lập. Trước khi phát hành, kiểm tra phím tắt, quyền truy cập, bố cục trang thực tế, chèn bản nháp và Gemini bằng dữ liệu thử trên từng dịch vụ.
+Kiểm thử bằng `node tests/lingua-browser.cjs` và `node tests/translation-browser.cjs` với Playwright và Chrome. Các bài kiểm thử dùng trang mẫu, cầu nối WebView2 và phản hồi Gemini giả lập. Kiểm tra đăng nhập, bố cục thực tế và chèn bản nháp với tài khoản thử trước khi phát hành.
