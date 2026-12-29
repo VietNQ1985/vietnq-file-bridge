@@ -27,6 +27,9 @@ function mountLingua({generate,styles}) {
   article{padding:10px 12px;border:1px solid #dce6f6;border-radius:14px;margin:9px 0;overflow-wrap:anywhere;white-space:pre-wrap}
   article p{margin:3px 0;color:#536c95;font-size:13px}
   article button{font-size:12px;margin:5px 4px 0 0}
+  #consent{margin-top:10px;border-radius:12px;padding:12px;background:#f0f5ff;overflow-wrap:anywhere}
+  #consent footer{margin-top:10px}
+  #consent button{flex:1 1 100px}
   #feed{max-height:36vh;overflow:auto}
   details{border-top:1px solid #dfe7f4;padding-top:9px;margin-top:10px}
   summary{font-size:13px;color:#305ec8}
@@ -36,6 +39,10 @@ function mountLingua({generate,styles}) {
     <section>
       <header><h3><span id="dot">●</span> Dịch trực tiếp</h3><button id="live" class="blue">Bật dịch</button></header>
       <small id="state">Mở cuộc trò chuyện hoặc email để dịch từng tin.</small>
+      <div id="consent" role="group" aria-labelledby="notice" hidden>
+        <div id="notice">Khi bật dịch, Lingua sẽ gửi nội dung đang hiển thị đến Gemini, kể cả khi bạn chuyển hội thoại hoặc email trong dịch vụ này.</div>
+        <footer><button id="cancel">Hủy</button><button class="blue" id="allow">Đồng ý bật dịch</button></footer>
+      </div>
       <div id="feed" aria-live="polite"></div>
       <details><summary>Nâng cao</summary>
         <button id="context">Lấy nội dung</button>
@@ -70,7 +77,12 @@ function mountLingua({generate,styles}) {
     if(!active() || !r.width || !r.height) return post('hide');
     post('show',{l:r.left/innerWidth,r:r.right/innerWidth,t:r.top/innerHeight,b:r.bottom/innerHeight});
   }
+  function closeConsent(){
+    $('consent').hidden=true;
+    $('live').hidden=false;
+  }
   function stop(){
+    closeConsent();
     live=false; epoch++; busy=false; pending=null; clearTimeout(timer);
     $('live').textContent='Bật dịch'; $('dot').className='';
     $('state').textContent='Dịch tự động đang tắt.';
@@ -156,7 +168,22 @@ function mountLingua({generate,styles}) {
   }
   $('live').onclick=()=>{
     if(live){stop();last='';return}
-    if(!confirm('Trong khi bật dịch, gửi nội dung tin nhắn hoặc email đang hiển thị đến Gemini, kể cả khi đổi hội thoại trong dịch vụ này?'))return;
+    $('live').hidden=true;
+    $('consent').hidden=false;
+    $('cancel').focus({preventScroll:true});
+    $('consent').scrollIntoView({block:'nearest'});
+  };
+  $('cancel').onclick=()=>{closeConsent();$('live').focus()};
+  root.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!$('consent').hidden){
+      event.stopPropagation();
+      $('cancel').click();
+    }
+  });
+  $('allow').onclick=()=>{
+    if($('consent').hidden || dock.hidden || !active())return;
+    closeConsent();
+    $('live').focus();
     live=true;last='';$('live').textContent='Tạm dừng';$('dot').className='on';$('state').textContent='Đang chờ tin nhắn…';read('live');
   };
   setInterval(()=>{if(active() && live && !busy && !pending && !document.hidden)read('live')},3000);

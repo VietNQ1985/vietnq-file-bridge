@@ -38,12 +38,26 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       await page.waitForFunction(()=>Math.abs(commands.at(-1).r*innerWidth-document.getElementById('linguaDock').getBoundingClientRect().left)<2);
       const rect = await page.locator('#linguaWeb').boundingBox();
       assert(rect.width>350 && rect.height>450);
+      await page.click('#linguaDock #live');
+      for (const sel of ['#cancel','#allow']) {
+        const button = await page.locator('#linguaDock '+sel).boundingBox();
+        assert(button.x >= rect.x+rect.width-1 && button.x+button.width <= width);
+      }
+      await page.click('#linguaDock #cancel');
     }
     for (const id of [0,1,2,3]) {
       await page.click('[data-service="'+id+'"]');
       assert.equal(await page.inputValue('#linguaDock #source'),'');
-      page.once('dialog',d=>d.accept());
+      const reads = () => page.evaluate(()=>commands.filter(c=>c.op==='read').length);
+      const before = await reads();
       await page.click('#linguaDock #live');
+      await page.click('#linguaDock #cancel');
+      await page.click('#linguaDock #live');
+      await page.keyboard.press('Escape');
+      assert.equal(await reads(),before);
+      assert.equal(await page.isVisible('#linguaDock #consent'),false);
+      await page.click('#linguaDock #live');
+      await page.click('#linguaDock #allow');
       await page.locator('#linguaDock #feed article').getByText('Mẫu 123').waitFor();
       await page.click('#linguaDock #live');
       await page.locator('#linguaDock nav button').first().click();

@@ -6,6 +6,10 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.41] — 2026-12-29
+
+- Đặt xác nhận bật dịch ngay trong thẻ Dịch trực tiếp để cửa sổ chat không che nút. Có thể chọn Hủy hoặc nhấn Esc.
+
 ## [v4.20.40] — 2026-12-29
 
 - Sửa vùng web trắng trong Lingua bằng cửa sổ con riêng cho từng dịch vụ WebView2.
