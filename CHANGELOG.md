@@ -6,6 +6,12 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.40] — 2026-12-29
+
+- Sửa vùng web trắng trong Lingua bằng cửa sổ con riêng cho từng dịch vụ WebView2.
+- Mở WhatsApp mặc định, thêm Zalo Web bên cạnh Teams và Outlook.
+- Dịch từng tin theo yêu cầu bật dịch. Thêm thẻ Soạn & Trả lời với câu mẫu, giọng văn, Ctrl+Enter và ba gợi ý.
+
 ## [v4.20.39] — 2026-12-29
 
 - Thêm tab Lingua trong ứng dụng Windows với Outlook, WhatsApp và Teams trên WebView2. Khung trợ lý bên phải hỗ trợ dịch, soạn và chèn bản nháp theo yêu cầu.

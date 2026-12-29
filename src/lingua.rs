@@ -1,15 +1,16 @@
 use super::*;
 use std::collections::{HashMap, HashSet};
 
-const HOME: [&str; 3] = [
+const HOME: [&str; 4] = [
     "https://outlook.office.com/mail/",
     "https://web.whatsapp.com/",
     "https://teams.microsoft.com/",
+    "https://chat.zalo.me/",
 ];
 
 #[derive(Default)]
 struct Workspace {
-    views: HashMap<usize, ICoreWebView2Controller>,
+    views: HashMap<usize, (HWND, ICoreWebView2Controller)>,
     pending: HashSet<usize>,
     active: Option<usize>,
     bounds: RECT,
@@ -19,7 +20,7 @@ thread_local! {static SPACE: RefCell<Workspace> = RefCell::new(Workspace::defaul
 unsafe fn send(id: usize, data: Value) {
     let main = WINDOW.with(|w| w.borrow().as_ref().and_then(|s| s.webview.clone()));
     if let Some(web) = main {
-        let msg = json!({"lingua":id,"data":data}).to_string();
+        let msg = json!({"lingua":id,"action":data["action"],"data":data}).to_string();
         let _ = web.PostWebMessageAsJson(PCWSTR(win_fs::to_wide(&msg).as_ptr()));
     }
 }
@@ -29,11 +30,30 @@ unsafe fn layout() {
         let s = s.borrow();
         (s.views.clone(), s.active, s.bounds)
     });
-    for (key, view) in views {
+    for (key, (host, view)) in views {
         let show = Some(key) == active;
         if show {
-            let _ = view.SetBounds(bounds);
+            let width = bounds.right - bounds.left;
+            let height = bounds.bottom - bounds.top;
+            let _ = SetWindowPos(
+                host,
+                HWND_TOP,
+                bounds.left,
+                bounds.top,
+                width,
+                height,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+            let _ = view.SetBounds(RECT {
+                left: 0,
+                top: 0,
+                right: width,
+                bottom: height,
+            });
             let _ = view.NotifyParentWindowPositionChanged();
+        }
+        if !show {
+            let _ = ShowWindow(host, SW_HIDE);
         }
         let _ = view.SetIsVisible(show);
     }
@@ -46,12 +66,13 @@ pub(super) unsafe fn hide() {
 
 pub(super) unsafe fn close() {
     let old = SPACE.with(|s| s.take());
-    for view in old.views.into_values() {
+    for (host, view) in old.views.into_values() {
         let _ = view.Close();
+        let _ = DestroyWindow(host);
     }
 }
 
-unsafe fn init(id: usize, ctrl: ICoreWebView2Controller) -> windows::core::Result<()> {
+unsafe fn init(id: usize, host: HWND, ctrl: ICoreWebView2Controller) -> windows::core::Result<()> {
     ctrl.SetIsVisible(false)?;
     ctrl.SetZoomFactor(0.8)?;
     let web = ctrl.CoreWebView2()?;
@@ -66,7 +87,9 @@ unsafe fn init(id: usize, ctrl: ICoreWebView2Controller) -> windows::core::Resul
                 .strip_prefix("https://")
                 .and_then(|u| u.split('/').next())
                 .unwrap_or("");
-            let allowed = if id == 1 {
+            let allowed = if id == 3 {
+                host == "zalo.me" || host.ends_with(".zalo.me") || host.ends_with(".zaloapp.com")
+            } else if id == 1 {
                 host == "web.whatsapp.com"
             } else {
                 [
@@ -94,7 +117,9 @@ unsafe fn init(id: usize, ctrl: ICoreWebView2Controller) -> windows::core::Resul
         if let Some(args) = args {
             let mut ok = windows::Win32::Foundation::BOOL::default();
             args.IsSuccess(&mut ok)?;
-            if !ok.as_bool() {
+            if ok.as_bool() {
+                send(id, json!({"ready":true}));
+            } else {
                 send(
                     id,
                     json!({"error":"Không tải được dịch vụ. Hãy thử Tải lại."}),
@@ -105,7 +130,7 @@ unsafe fn init(id: usize, ctrl: ICoreWebView2Controller) -> windows::core::Resul
     }));
     web.add_NavigationCompleted(&completed, &mut token)?;
     web.Navigate(PCWSTR(win_fs::to_wide(HOME[id]).as_ptr()))?;
-    SPACE.with(|s| s.borrow_mut().views.insert(id, ctrl));
+    SPACE.with(|s| s.borrow_mut().views.insert(id, (host, ctrl)));
     layout();
     Ok(())
 }
@@ -154,10 +179,27 @@ pub(super) unsafe fn command(
         });
         layout();
         if create {
+            // WebView2 appends sibling controllers behind the full-size shell.
+            // Give each service its own clipped topmost sibling inside the client.
+            let host = CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                windows::core::w!("STATIC"),
+                PCWSTR::null(),
+                WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+                0,
+                0,
+                1,
+                1,
+                hwnd,
+                None,
+                None,
+                None,
+            )?;
             let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
                 move |status, ctrl| {
                     SPACE.with(|s| s.borrow_mut().pending.remove(&id));
-                    if status.is_err() || ctrl.is_none_or(|c| init(id, c).is_err()) {
+                    if status.is_err() || ctrl.is_none_or(|c| init(id, host, c).is_err()) {
+                        let _ = DestroyWindow(host);
                         send(
                             id,
                             json!({"error":"Không mở được WebView2. Hãy chọn lại dịch vụ."}),
@@ -166,7 +208,8 @@ pub(super) unsafe fn command(
                     Ok(())
                 },
             ));
-            if let Err(e) = env.CreateCoreWebView2Controller(hwnd, &handler) {
+            if let Err(e) = env.CreateCoreWebView2Controller(host, &handler) {
+                let _ = DestroyWindow(host);
                 SPACE.with(|s| s.borrow_mut().pending.remove(&id));
                 send(id, json!({"error":e.to_string()}));
             }
@@ -175,7 +218,10 @@ pub(super) unsafe fn command(
     }
     let Some(ctrl) = SPACE.with(|s| {
         let s = s.borrow();
-        s.views.get(&id).filter(|_| s.active == Some(id)).cloned()
+        s.views
+            .get(&id)
+            .filter(|_| s.active == Some(id))
+            .map(|(_, ctrl)| ctrl.clone())
     }) else {
         send(id, json!({"error":"Dịch vụ chưa sẵn sàng."}));
         return Ok(());
@@ -188,8 +234,13 @@ pub(super) unsafe fn command(
         return Ok(());
     }
     let script = format!("({})({})", include_str!("../assets/lingua-reader.js"), v);
+    let action = v["action"].clone();
     let handler = ExecuteScriptCompletedHandler::create(Box::new(move |_, raw| {
-        let data = serde_json::from_str::<Value>(&raw).unwrap_or_default();
+        let mut data = serde_json::from_str::<Value>(&raw).unwrap_or_default();
+        if !data.is_object() {
+            data = json!({});
+        }
+        data["action"] = action.clone();
         send(id, data);
         Ok(())
     }));

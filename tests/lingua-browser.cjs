@@ -17,13 +17,13 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
         const cmd = JSON.parse(message.slice(7));
         commands.push(cmd);
         if (cmd.op === 'read') chrome.webview.dispatchEvent(new MessageEvent('message',
-          {data:{lingua:cmd.id,data:{text:'Sample 123'}}}));
+          {data:{lingua:cmd.id,action:cmd.action,data:{text:'Sample 123',messages:['Sample 123']}}}));
       };
     });
     await page.route('**/*',r => {
       const pathname = new URL(r.request().url()).pathname;
       if (pathname === '/') return r.fulfill({contentType:'text/html',body:html});
-      if (pathname === '/assets/translation.js') return r.fulfill({path:'extension/translation.js',contentType:'application/javascript'});
+      if (pathname === '/assets/translation.js') return r.fulfill({body:fs.readFileSync('assets/lingua.js','utf8')+'\n'+fs.readFileSync('extension/translation.js','utf8'),contentType:'application/javascript'});
       if (pathname === '/api/gemini/raw') return r.fulfill({json:{ok:true,payload:{candidates:[{content:{parts:[
         {text:JSON.stringify({items:[{text:'Mẫu 123',vi:'Mẫu 123'}]})}
       ]}}]}}});
@@ -39,12 +39,16 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       const rect = await page.locator('#linguaWeb').boundingBox();
       assert(rect.width>350 && rect.height>450);
     }
-    for (const id of [0,1,2]) {
+    for (const id of [0,1,2,3]) {
       await page.click('[data-service="'+id+'"]');
       assert.equal(await page.inputValue('#linguaDock #source'),'');
-      await page.click('#linguaDock #context');
-      assert.equal(await page.inputValue('#linguaDock #source'),'Sample 123');
-      await page.click('#linguaDock #run');
+      page.once('dialog',d=>d.accept());
+      await page.click('#linguaDock #live');
+      await page.locator('#linguaDock #feed article').getByText('Mẫu 123').waitFor();
+      await page.click('#linguaDock #live');
+      await page.locator('#linguaDock nav button').first().click();
+      assert.match(await page.inputValue('#linguaDock #intent'),/nhận được/);
+      await page.locator('#linguaDock #intent').press('Control+Enter');
       await page.getByText('Chèn bản nháp',{exact:true}).click();
       assert.deepEqual(await page.evaluate(()=>commands.filter(x=>x.op==='insert').at(-1)),{op:'insert',id,text:'Mẫu 123'});
     }
@@ -53,7 +57,8 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
     const fixtures = [
       ['outlook.office.com','<div id="UniqueMessageBody_a">ABC</div><div role="textbox" aria-multiline="true" contenteditable="true"></div>'],
       ['web.whatsapp.com','<main id="main"><div class="message-in"><span class="selectable-text">ABC</span></div><footer><div contenteditable="true"></div></footer></main>'],
-      ['teams.microsoft.com','<div data-tid="message"><div data-tid="messageBodyContent">ABC</div></div><div class="ck-editor__editable" contenteditable="true"></div>']
+      ['teams.microsoft.com','<div data-tid="message"><div data-tid="messageBodyContent">ABC</div></div><div class="ck-editor__editable" contenteditable="true"></div>'],
+      ['chat.zalo.me','<div id="messageView"><div class="chat-item"><span class="text">ABC</span></div></div><div id="richInput" contenteditable="true"></div>']
     ];
     for (const [id,[host,body]] of fixtures.entries()) {
       await page.route('https://'+host+'/**',r=>r.fulfill({contentType:'text/html',body}));
@@ -63,6 +68,6 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       assert.equal((await action('insert')).inserted,true);
       assert.equal((await action('insert')).inserted,false);
     }
-    console.log('PASS Lingua tab, resize, switching, context isolation, translation, draft insertion and overwrite protection on three fixtures');
+    console.log('PASS Lingua tab, resize, switching, context isolation, translation, draft insertion and overwrite protection on four fixtures');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

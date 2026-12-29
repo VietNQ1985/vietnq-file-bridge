@@ -17,6 +17,11 @@ function linguaAction(request) {
       composer: '[contenteditable="true"][role="textbox"][aria-multiline="true"]'
     }
   };
+  services['chat.zalo.me'] = {
+    rows: ['#messageView .chat-item', '.message-view .message-item', '[id^="message-frame_"]'],
+    body: '.text, .text-content, .message-content, .text-message',
+    composer: '#richInput[contenteditable="true"]'
+  };
   const domain = location.hostname.replace(/^outlook\.(live|office365)\.com$/, 'outlook.office.com')
     .replace(/^teams\.(live\.com|cloud\.microsoft)$/, 'teams.microsoft.com');
   const service = services[domain];
@@ -34,16 +39,18 @@ function linguaAction(request) {
         const prefix = row.closest('.message-out') ? 'Tôi: ' : author ? author + ' ' : row.closest('.message-in') ? 'Đối tác: ' : '';
         return text ? prefix + text : '';
       }).filter(Boolean);
-      if (lines.length) return lines.join('\n\n');
+      if (lines.length) return lines;
     }
-    return '';
+    return [];
   }
 
 
-  if (!service || ['outlook.office.com','web.whatsapp.com','teams.microsoft.com'][request.id] !== domain) return null;
+  if (!service || ['outlook.office.com','web.whatsapp.com','teams.microsoft.com','chat.zalo.me'][request.id] !== domain) return null;
   if (request.op === 'read') {
-    const text = window.getSelection()?.toString().trim() || readContext();
-    return {text: text.length <= 24000 ? text : '', oversized: text.length > 24000};
+    const selected = !request.live && window.getSelection()?.toString().trim();
+    const messages = selected ? [selected] : readContext();
+    const text = messages.join('\n\n');
+    return {messages: text.length <= 24000 ? messages : [], text: text.length <= 24000 ? text : '', oversized: text.length > 24000};
   }
   const fields = [...document.querySelectorAll(service.composer)].filter(visible);
   if (fields.length !== 1 || fields[0].innerText.trim() || !request.text) return {inserted:false};

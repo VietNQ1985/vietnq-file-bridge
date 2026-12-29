@@ -291,15 +291,22 @@ Có thể chỉnh config trước rồi thêm prompt, hoặc chọn file mẫu, 
 
 Với PDF, chọn nguồn chữ theo bố cục bảng, chữ PDF gốc hoặc cả hai; xem phần Chữ PDF để kiểm tra quy tắc. Quy tắc PDF có dấu hiệu nhận dạng và hai nhóm regex (chỉ tiêu)(phần kết quả). Config được lưu trong RecordTemplateSettings của config.ini, có bản .bak, xuất/nhập JSON mẫu riêng và đi theo cấu hình toàn ứng dụng. Không cần nâng cấp phần mềm cho các biến thể nằm trong bộ chọn/quy tắc hiện có; nghiệp vụ xử lý ngoài các khả năng đó cần bổ sung lõi.
 
-## Lingua (bản thử nghiệm v4.20.39)
+## Lingua (bản thử nghiệm v4.20.40)
 
-Trong ứng dụng Windows, chọn **Lingua** ở thanh bên hoặc nhấn **Alt+9** khi đang ở giao diện chính. Chọn Outlook, WhatsApp hoặc Teams và đăng nhập ngay trong khung trái. Các phiên sử dụng hồ sơ WebView2 của Tentamus. Dùng **Ẩn trợ lý** để mở rộng vùng đọc. Khi dùng máy chung, hãy đăng xuất từng dịch vụ sau khi làm việc.
+Chọn **Lingua** ở thanh bên ứng dụng Windows hoặc nhấn **Alt+9** khi giao diện chính có tiêu điểm. WhatsApp mở trước. Chọn Microsoft Teams, Zalo Web hoặc Outlook để đổi dịch vụ. Đăng nhập trong khung trái. Phiên được giữ trong hồ sơ WebView2 của Tentamus theo chính sách của từng dịch vụ. Nếu dùng máy chung, đăng xuất sau khi làm việc.
 
-1. Mở email hoặc cuộc trò chuyện rồi chọn **Lấy đoạn chọn hoặc nội dung hiển thị**. Nếu không có đoạn được chọn, Lingua lấy tối đa 15 mục có vùng hiển thị trên trang, có thể bao gồm cả nội dung trích dẫn. Nếu trang thay đổi bố cục, hãy chọn đoạn văn bản hoặc dán trực tiếp vào khung phải.
-2. Kiểm tra nội dung và người gửi. Chọn dịch Anh/Việt, gợi ý ba câu trả lời, soạn theo ý muốn hoặc sửa tiếng Anh. Với gợi ý có thể nhập thêm ý định, ví dụ “Chưa xác nhận ngày trả kết quả”.
-3. Chỉ dùng dữ liệu được phép chia sẻ với Gemini. Bấm **Gửi Gemini xử lý** để gửi nội dung bằng khóa API trong Cấu hình. Xóa nội dung sau đó không thu hồi yêu cầu đã gửi.
-4. Kiểm tra lại mã mẫu, số liệu và cam kết. Mở ô trả lời trống trong đúng cuộc hội thoại rồi bấm **Chèn bản nháp** hoặc sao chép thủ công. Lingua không tự gửi. Khi đổi cuộc hội thoại trong cùng một dịch vụ, hãy lấy lại nội dung trước khi soạn.
+### Dịch trực tiếp
 
-Tab này không cần tiện ích. Tùy chọn trên trình duyệt ngoài vẫn dùng **Ctrl+Shift+Y** với tiện ích Tentamus. Tiện ích dùng quyền activeTab, scripting và truy cập 127.0.0.1 để gọi ứng dụng cục bộ ở cổng 47892.
+Chọn **Bật dịch** và xác nhận để gửi văn bản hiển thị đến Gemini theo cấu hình của Tentamus. Trong khi bật, ứng dụng kiểm tra khoảng ba giây một lần và dịch những mục mới. Việc này tiếp tục khi đổi cuộc hội thoại trong cùng dịch vụ. Chỉ bật với nội dung được phép chia sẻ. Chọn **Tạm dừng** trước khi mở nội dung riêng tư. Yêu cầu đã gửi không thể thu hồi. Đổi dịch vụ hoặc rời tab sẽ tắt dịch và xóa khung trợ lý.
 
-Kiểm thử bằng `node tests/lingua-browser.cjs` và `node tests/translation-browser.cjs` với Playwright và Chrome. Các bài kiểm thử dùng trang mẫu, cầu nối WebView2 và phản hồi Gemini giả lập. Kiểm tra đăng nhập, bố cục thực tế và chèn bản nháp với tài khoản thử trước khi phát hành.
+Bộ đọc tìm tối đa 15 mục hiển thị trên trang chính, có thể gồm cả trích dẫn hoặc toàn bộ email. Để dịch riêng một đoạn, mở **Nâng cao**, chọn văn bản, bấm **Lấy nội dung** hoặc dán vào ô văn bản rồi chọn **Dịch sang tiếng Việt**.
+
+### Soạn & Trả lời
+
+- Chọn giọng văn, nhập ý bằng tiếng Việt hoặc dùng một trong bốn câu mẫu. Nhấn **Ctrl+Enter** hoặc **Dịch** để tạo bản tiếng Anh. Nếu tính năng Nói không có trên máy, đặt con trỏ trong ô nhập rồi dùng Windows + H.
+- Bấm **Gợi ý 3 câu** để nhận ba bản nháp. Mặc định các tác vụ soạn gửi cả ngữ cảnh đang hiển thị đến Gemini. Bỏ chọn **Dùng ngữ cảnh đang hiển thị** trong **Tùy chọn trả lời** để soạn chỉ từ ý đã nhập.
+- Kiểm tra người nhận, số liệu và thời hạn. Mở một ô soạn trống rồi **Chèn bản nháp** hoặc **Sao chép**. Ứng dụng không tự gửi.
+
+Tab Lingua dùng WebView2 và không yêu cầu tiện ích. Trên trình duyệt ngoài vẫn có thể dùng Ctrl+Shift+Y với tiện ích Tentamus.
+
+Chạy `node tests/lingua-browser.cjs` và `node tests/translation-browser.cjs` với Playwright và Chrome để kiểm thử với trang mẫu và phản hồi Gemini mô phỏng. Cần thử riêng đăng nhập, nội dung thực và mô hình Gemini trước khi phát hành.
