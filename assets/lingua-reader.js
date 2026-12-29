@@ -8,8 +8,6 @@ function linguaAction(request) {
       composer: '#main footer [contenteditable="true"]'
     },
     'teams.microsoft.com': {
-      rows: ['[data-tid="chat-pane-message"]', '[data-tid="message"]', '[data-message-id]'],
-      body: '[data-tid="messageBodyContent"], [data-tid="message-body"], .message-body-content',
       composer: '[data-tid="ckeditor"] [contenteditable="true"], [contenteditable="true"].ck-editor__editable'
     },
     'outlook.office.com': {
@@ -18,8 +16,8 @@ function linguaAction(request) {
     }
   };
   services['chat.zalo.me'] = {
-    rows: ['#messageView .chat-item', '.message-view .message-item', '[id^="message-frame_"]'],
-    body: '.text, .text-content, .message-content, .text-message',
+    rows: ['#messageViewScroll .chat-item','#messageView .chat-item', '.message-view .message-item', '[id^="message-frame_"]'],
+    body: '[data-component="message-text-content"], .text, .text-content, .message-content, .text-message',
     composer: '#richInput[contenteditable="true"]'
   };
   const domain = location.hostname.replace(/^outlook\.(live|office365)\.com$/, 'outlook.office.com')
@@ -27,10 +25,92 @@ function linguaAction(request) {
   const service = services[domain];
   function visible(node) {
     const rect = node.getBoundingClientRect();
+    const view = node.ownerDocument.defaultView;
     return rect.height && rect.width && rect.bottom > 0 && rect.right > 0 &&
-      rect.top < innerHeight && rect.left < innerWidth && node.checkVisibility({visibilityProperty:true,opacityProperty:true});
+      rect.top < view.innerHeight && rect.left < view.innerWidth && (node.checkVisibility?.({visibilityProperty:true,opacityProperty:true}) ?? true);
+  }
+  // LinguaHub chat-dom-reader: use the message viewport, not the chat list.
+  function readTeams(page) {
+    const panes = [
+      '#chat-pane-list',
+      '[data-tid="message-pane-list-viewport"]', '[data-tid="message-pane-body"]',
+      '[data-tid="chat-pane-messageList"]', '[data-tid="chat-pane-message-list"]',
+      '[data-tid="message-pane-list"]', '[data-tid="chat-pane"] [role="log"]',
+      '[role="main"] [role="log"]', '[role="log"]', '[data-tid="chat-pane"]'
+    ];
+    const excluded = 'nav,aside,[role="navigation"],[role="tree"],[role="listbox"],[aria-hidden="true"],[hidden],[contenteditable="true"],[role="textbox"],[data-tid="chat-list"],[data-tid="chat-list-item"]';
+    const eligible = node => !node.closest(excluded) && visible(node);
+    const pane = panes.map(sel => [...page.querySelectorAll(sel)].find(eligible)).find(Boolean);
+    const scope = pane || page;
+    const clip = pane?.getBoundingClientRect();
+    const inView = node => {
+      if (!eligible(node)) return false;
+      const r = node.getBoundingClientRect();
+      return !clip || (r.bottom > clip.top && r.top < clip.bottom && r.left < clip.right && r.right > clip.left);
+    };
+    // Desktop Teams exposes #chat-pane-list > … > #message-body-N > #content-N.
+    // Prefer these stable IDs over generic list items and navigation previews.
+    const nativeRows = [...scope.querySelectorAll('[id^="message-body-"]')].filter(inView);
+    if (nativeRows.length) {
+      const lines = [];
+      for (const item of nativeRows.slice(-60)) {
+        const content = item.querySelector('[id^="content-"]') || item;
+        if (!inView(content)) continue;
+        const text = content.innerText?.trim();
+        if (!text) continue;
+        const author = item.querySelector('[data-tid="message-author-name"],[data-tid="message-author"]')?.innerText?.trim();
+        lines.push(author ? author+': '+text : text);
+      }
+      if (lines.length) return lines.slice(-15);
+    }
+    const body = ['[data-tid="messageBodyContent"]','[data-tid="message-body"]',
+      '[data-tid*="messageBody" i]', '[data-tid="message-content"]',
+      '.message-body-content','[id^="content-"]'];
+    const row = ['[data-tid="chat-pane-message"]','[data-tid="message"]',
+      '[data-message-id]','[data-tid="chat-pane-message-wrapper"]','[id^="chat-pane-message-"]'];
+    if (pane) row.push('[role="listitem"]','[role="article"]');
+    const bubbles = [...scope.querySelectorAll(row.join(','))].filter(inView);
+    const bodies = [...scope.querySelectorAll(body.slice(0,pane ? body.length : -1).join(','))].filter(inView);
+    const candidates = [...bubbles,...bodies.filter(b => !bubbles.some(r => r.contains(b)))];
+    const outer = candidates.filter(n => !candidates.some(p => p !== n && p.contains(n)))
+      .sort((a,b) => a.getBoundingClientRect().top-b.getBoundingClientRect().top);
+    const lines = [];
+    for (const bubble of outer.slice(-60)) {
+      let nodes = [];
+      for (const selector of [...body,'[dir="auto"]']) {
+        nodes = bubble.matches(selector) ? [bubble] : [...bubble.querySelectorAll(selector)].filter(inView);
+        if (nodes.length) break;
+      }
+      if (!nodes.length && (!pane || bubble.querySelector(body.join(',')))) continue;
+      const text = (nodes.length ? nodes : [bubble])
+        .filter(n => !nodes.some(child => child!==n && n.contains(child)))
+        .map(n => n.innerText || '').join('\n').split('\n').map(s=>s.trim()).filter(Boolean).join('\n');
+      if (!text) continue;
+      const author = bubble.querySelector('[data-tid="message-author-name"],[data-tid="message-author"]')?.innerText?.trim();
+      lines.push(author && !text.startsWith(author) ? author+': '+text : text);
+    }
+    return lines.slice(-15);
+  }
+
+  function teamsContext() {
+    const pages = [document];
+    for (const frame of document.querySelectorAll('iframe')) {
+      if (visible(frame) && frame.contentDocument?.location.origin === location.origin) pages.push(frame.contentDocument);
+    }
+    for (const page of pages) {
+      const lines = readTeams(page);
+      if (lines.length) return lines;
+      for (const el of page.querySelectorAll('teams-app,teams-chat,chat-pane,[data-tid="chat-pane"],[role="main"]')) {
+        if (el.shadowRoot && visible(el)) {
+          const nested = readTeams(el.shadowRoot);
+          if (nested.length) return nested;
+        }
+      }
+    }
+    return [];
   }
   function readContext() {
+    if (request.id === 2) return teamsContext();
     for (const selector of service.rows) {
       const lines = [...document.querySelectorAll(selector)].filter(visible).slice(-15).map(row => {
         const body = service.body ? row.querySelector(service.body) : row;

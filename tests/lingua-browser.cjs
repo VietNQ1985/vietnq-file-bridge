@@ -81,6 +81,20 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       assert.match((await action('read')).text,/ABC/);
       assert.equal((await action('insert')).inserted,true);
       assert.equal((await action('insert')).inserted,false);
+      if(id===2){
+        await page.setContent(`<aside><div id="message-body-10">Unrelated chat</div></aside>
+          <div id="chat-pane-list">
+            <div id="message-body-11"><div id="content-11">First</div>Edited</div>
+            <div hidden id="message-body-12">Hidden</div>
+            <div id="message-body-13"><div id="content-13">Second</div></div>
+            <div contenteditable="true">Unsent draft</div>
+          </div>`);
+        assert.deepEqual((await action('read')).messages,['First','Second']);
+        await page.locator('#chat-pane-list').evaluate(el=>el.insertAdjacentHTML('beforeend','<div id="message-body-14"><div id="content-14">Latest</div></div>'));
+        assert.deepEqual((await action('read')).messages,['First','Second','Latest']);
+        await page.setContent('<div data-tid="message-pane-body"><div role="listitem"><span dir="auto">Part A</span><span dir="auto">Part B</span></div></div>');
+        assert.deepEqual((await action('read')).messages,['Part A\nPart B']);
+      }
     }
     console.log('PASS Lingua tab, resize, switching, context isolation, translation, draft insertion and overwrite protection on four fixtures');
   } finally {await browser.close();}

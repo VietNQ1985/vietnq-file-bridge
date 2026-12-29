@@ -126,7 +126,7 @@ function mountLingua({generate,styles}) {
     const data={mode,source:text,target:mode==='translate'?'Vietnamese':'English'};
     if(['suggest','draft'].includes(mode)) Object.assign(data,{intent:intent.value.trim(),tone:$('tone').value});
     try{
-      if(!text && mode!=='draft') throw Error('Mở hội thoại hoặc nhập nội dung ở Nâng cao.');
+      if(!text && mode!=='draft' && !(mode==='suggest' && intent.value.trim())) throw Error('Mở hội thoại hoặc nhập nội dung ở Nâng cao.');
       const items=await generate(data);
       if(token!==epoch)return;
       status.textContent='Kiểm tra nội dung trước khi dùng.';
@@ -227,10 +227,16 @@ function mountLingua({generate,styles}) {
     if(!action || event.data.action!==action)return;
     clearTimeout(timer); pending=null;
     const text=data?.text||'';
-    if(action==='draft'||action==='suggest'){run(action,text);return}
+    if(action==='draft'||action==='suggest'){
+      if(!text && action==='suggest' && !intent.value.trim()){
+        status.textContent='Chưa đọc được hội thoại. Hãy chọn đoạn tin nhắn hoặc nhập ý trả lời.';
+        return;
+      }
+      run(action,text);return;
+    }
     if(!text){
       $('state').textContent=data?.oversized?'Chọn đoạn ngắn hơn 24.000 ký tự.':'Mở một cuộc trò chuyện hoặc email để lấy nội dung.';
-      if(action==='live'){feed.replaceChildren();last=''}
+      if(action==='live'){feed.replaceChildren();last=''; if(id===2 && !data?.oversized)$('state').textContent='Đang chờ tin nhắn Teams hiển thị…'}
       return;
     }
     source.value=text;

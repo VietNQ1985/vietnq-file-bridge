@@ -6,6 +6,12 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.42] — 2026-12-29
+
+- Đọc tin đang hiển thị trong Teams theo vùng chat, mã tin nhắn và các đoạn nội dung. Loại bỏ danh sách bên trái và các dòng ẩn.
+- Dùng cùng bộ đọc cho dịch trực tiếp và gợi ý trả lời. Khi không đọc được hội thoại, có thể gợi ý dựa trên ý đã nhập.
+- Nhận diện thêm vùng tin nhắn Zalo Web.
+
 ## [v4.20.41] — 2026-12-29
 
 - Đặt xác nhận bật dịch ngay trong thẻ Dịch trực tiếp để cửa sổ chat không che nút. Có thể chọn Hủy hoặc nhấn Esc.
