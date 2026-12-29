@@ -290,3 +290,13 @@ Trong Công cụ PDF → Đổi tên (Excel–PDF) → Quản lý mẫu, tạo/n
 Có thể chỉnh config trước rồi thêm prompt, hoặc chọn file mẫu, mô tả quy tắc và bấm Gemini tạo/sửa bản nháp. Bản nháp chưa thay đổi config đang sử dụng. Chạy thử để đối chiếu tên, mã mẫu, chỉ tiêu, sheet/vùng in; bấm Lưu config để dùng cho file mới hoặc Đọc lại. Lỗi Gemini vẫn chỉnh và chạy thử trên máy được. Mẫu đã xác định đủ không cần gọi Gemini lại.
 
 Với PDF, chọn nguồn chữ theo bố cục bảng, chữ PDF gốc hoặc cả hai; xem phần Chữ PDF để kiểm tra quy tắc. Quy tắc PDF có dấu hiệu nhận dạng và hai nhóm regex (chỉ tiêu)(phần kết quả). Config được lưu trong RecordTemplateSettings của config.ini, có bản .bak, xuất/nhập JSON mẫu riêng và đi theo cấu hình toàn ứng dụng. Không cần nâng cấp phần mềm cho các biến thể nằm trong bộ chọn/quy tắc hiện có; nghiệp vụ xử lý ngoài các khả năng đó cần bổ sung lõi.
+
+## Dịch & trả lời (nhánh thử nghiệm)
+
+Mở Tentamus Lab Assistant, cấu hình Gemini API Key rồi chọn **Dịch & trả lời** trên thanh tiêu đề. Dán email hoặc tin nhắn theo thứ tự thời gian, ghi rõ ai nói nếu cần. Chọn dịch Anh/Việt, gợi ý ba câu trả lời, soạn theo ý người dùng hoặc sửa tiếng Anh. Với gợi ý, có thể nhập thêm ý muốn trả lời, chẳng hạn “Chưa xác nhận ngày trả kết quả”.
+
+Trên Chrome hoặc Edge, nạp lại thư mục `extension` của nhánh này. Chọn văn bản trên trang web rồi nhấn **Ctrl+Shift+Y**. Nếu tổ hợp bị trùng, đặt lại trong trang phím tắt tiện ích của trình duyệt. Phím tắt dùng quyền activeTab và scripting để mở bảng trên tab HTTP(S) hiện tại. Tiện ích dùng quyền truy cập 127.0.0.1 để gọi ứng dụng cục bộ ở cổng 47892. Với ứng dụng desktop khác, dùng sao chép và dán.
+
+Trên Outlook Web, WhatsApp Web và Teams Web, **Lấy nội dung đang hiển thị** thay thế văn bản nguồn bằng tối đa 15 mục tìm thấy trong trang chính. Có thể lấy cả phần trích dẫn hoặc toàn bộ email dài. Kiểm tra người gửi, bỏ thông tin nhạy cảm và chỉ dùng dữ liệu được phép gửi lên Gemini. Chỉ nút **Gửi Gemini xử lý** mới gửi yêu cầu. Đóng bảng không thu hồi yêu cầu đã gửi. Kiểm tra lại số liệu, mã mẫu và cam kết trong câu trả lời. Có thể sao chép, hoặc chèn khi đã đặt con trỏ trong ô soạn trước khi mở bảng hoặc phát hiện một ô soạn trống phù hợp. Tiện ích không tự bấm gửi.
+
+Kiểm thử bằng `node tests/translation-browser.cjs` với Playwright và Chrome. Bài kiểm thử dùng trang mẫu và phản hồi giả lập. Trước khi phát hành, kiểm tra phím tắt, quyền truy cập, bố cục trang thực tế, chèn bản nháp và Gemini bằng dữ liệu thử trên từng dịch vụ.

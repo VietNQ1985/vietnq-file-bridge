@@ -3,7 +3,14 @@
   "name": "Tentamus Lab Assistant",
   "version": "4.20.37",
   "description": "Trợ lý phòng thí nghiệm Tentamus Vietnam (© 2026 VietNQ): xem file mẫu .lnk, Gemini AI đối chiếu & tự điền KQ, đồng bộ 2 màn hình, OCR M1A ↔ ĐKKN trên Arito ERP.",
-  "permissions": ["alarms"],
+  "permissions": ["alarms", "activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "commands": {
+    "translate-selection": {
+      "suggested_key": { "default": "Ctrl+Shift+Y" },
+      "description": "Dịch đoạn đã chọn và gợi ý trả lời"
+    }
+  },
   "background": { "service_worker": "update_worker.js" },
   "icons": {
     "128": "icon128.png"

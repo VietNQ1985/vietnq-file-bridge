@@ -685,6 +685,12 @@ fn handle_request(mut req: Request) {
             response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
             response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);
         }
+        (Method::Get, "/assets/translation.js") => {
+            let mut response = Response::from_data(include_bytes!("../extension/translation.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type", "application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            let _ = req.respond(response);
+        }
         (Method::Get, "/assets/updates.js") => {
             let mut response=Response::from_data(include_bytes!("../assets/updates.js").to_vec());
             response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());

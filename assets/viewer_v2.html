@@ -632,6 +632,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
     <button class="tb-btn tab-btn" data-tab="settings" id="navSettingsBtn" role="tab" aria-selected="false" title="Cấu hình API Key, Folder mẫu &amp; Cập nhật (Alt+6)">⚙ Cấu hình &amp; Cập nhật</button>
+    <button class="tb-btn" id="translateReply" type="button">Dịch &amp; trả lời</button>
     <button class="tb-btn" id="readmeBtn" type="button" title="Hướng dẫn sử dụng &amp; Bản quyền (F1)">❓ Hướng dẫn</button>
     <span id="winCtrlSep" class="tb-sep" hidden></span>
     <div id="winControls" hidden>
@@ -5321,6 +5322,7 @@ if (settingsDlg) {
   <div class="vd-body"><div id="vdMeta"></div><div id="vdContent"></div><div id="vdMessage" role="status"></div></div>
   <div id="vdActions"></div>
 </dialog>
+<script src="/assets/translation.js"></script>
 <script src="/assets/updates.js"></script>
 <script src="/assets/preferences.js"></script>
 <script src="/assets/pdf-picker.js"></script>
