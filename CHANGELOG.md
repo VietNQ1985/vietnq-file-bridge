@@ -6,6 +6,11 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.38] — 2026-12-29
+
+- Thêm Dịch & trả lời bằng Gemini, gồm dịch Anh–Việt, ba gợi ý theo ngữ cảnh, soạn theo ý muốn và sửa tiếng Anh.
+- Tiện ích Chrome/Edge hỗ trợ Ctrl+Shift+Y để lấy đoạn đã chọn, đọc nội dung hiển thị theo yêu cầu trên Outlook Web, Teams Web và WhatsApp Web, sao chép hoặc chèn bản nháp. Người dùng tự kiểm tra và gửi.
+
 ## [v4.20.37] — 2026-12-15
 
 - Gỡ chức năng tạo, xem trước và lưu PDF giữ bố cục khỏi **OCR độc lập**. Không thay đổi đọc thành chữ, lưu TXT, tùy chọn Gemini hoặc các công cụ PDF khác.

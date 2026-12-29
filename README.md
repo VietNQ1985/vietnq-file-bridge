@@ -291,7 +291,7 @@ Có thể chỉnh config trước rồi thêm prompt, hoặc chọn file mẫu, 
 
 Với PDF, chọn nguồn chữ theo bố cục bảng, chữ PDF gốc hoặc cả hai; xem phần Chữ PDF để kiểm tra quy tắc. Quy tắc PDF có dấu hiệu nhận dạng và hai nhóm regex (chỉ tiêu)(phần kết quả). Config được lưu trong RecordTemplateSettings của config.ini, có bản .bak, xuất/nhập JSON mẫu riêng và đi theo cấu hình toàn ứng dụng. Không cần nâng cấp phần mềm cho các biến thể nằm trong bộ chọn/quy tắc hiện có; nghiệp vụ xử lý ngoài các khả năng đó cần bổ sung lõi.
 
-## Dịch & trả lời (nhánh thử nghiệm)
+## Dịch & trả lời (bản thử nghiệm v4.20.38)
 
 Mở Tentamus Lab Assistant, cấu hình Gemini API Key rồi chọn **Dịch & trả lời** trên thanh tiêu đề. Dán email hoặc tin nhắn theo thứ tự thời gian, ghi rõ ai nói nếu cần. Chọn dịch Anh/Việt, gợi ý ba câu trả lời, soạn theo ý người dùng hoặc sửa tiếng Anh. Với gợi ý, có thể nhập thêm ý muốn trả lời, chẳng hạn “Chưa xác nhận ngày trả kết quả”.
 
