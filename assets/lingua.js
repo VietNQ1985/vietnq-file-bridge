@@ -143,7 +143,8 @@ function mountLingua({generate,styles}) {
     function draw(){
       feed.replaceChildren();
       for(const line of lines){
-        const card=add(feed,'article','');add(card,'p',line);
+        const card=add(feed,'article','');
+        if(cache.get(line)!==line.trim()) add(card,'p',line);
         add(card,'div',cache.get(line)||'Đang dịch…');
       }
       feed.scrollTop=feed.scrollHeight;
@@ -154,7 +155,7 @@ function mountLingua({generate,styles}) {
     try{
       const items=await generate({mode:'batch',source:missing,target:'Vietnamese'});
       if(token!==epoch)return;
-      missing.forEach((line,i)=>cache.set(line,items[i].text));
+      missing.forEach((line,i)=>cache.set(line,items[i].vi));
       draw();
       while(cache.size>120)cache.delete(cache.keys().next().value);
     }catch(e){if(token===epoch){stop();last='';feed.replaceChildren();$('state').textContent=e.message}}

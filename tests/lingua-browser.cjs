@@ -25,7 +25,7 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       if (pathname === '/') return r.fulfill({contentType:'text/html',body:html});
       if (pathname === '/assets/translation.js') return r.fulfill({body:fs.readFileSync('assets/lingua.js','utf8')+'\n'+fs.readFileSync('extension/translation.js','utf8'),contentType:'application/javascript'});
       if (pathname === '/api/gemini/raw') return r.fulfill({json:{ok:true,payload:{candidates:[{content:{parts:[
-        {text:JSON.stringify({items:[{text:'Mẫu 123',vi:'Mẫu 123'}]})}
+        {text:JSON.stringify({items:[{text:r.request().postDataJSON().contents[0].parts[0].text.includes('"mode":"batch"')?'Sample 123':'English draft',vi:'Mẫu 123'}]})}
       ]}}]}}});
       if (pathname.endsWith('.js')) return r.fulfill({contentType:'application/javascript',body:''});
       return r.fulfill({json:{}});
@@ -64,7 +64,7 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       assert.match(await page.inputValue('#linguaDock #intent'),/nhận được/);
       await page.locator('#linguaDock #intent').press('Control+Enter');
       await page.getByText('Chèn bản nháp',{exact:true}).click();
-      assert.deepEqual(await page.evaluate(()=>commands.filter(x=>x.op==='insert').at(-1)),{op:'insert',id,text:'Mẫu 123'});
+      assert.deepEqual(await page.evaluate(()=>commands.filter(x=>x.op==='insert').at(-1)),{op:'insert',id,text:'English draft'});
     }
     await page.click('[data-tab="search"]');
     await page.waitForFunction(()=>commands.at(-1).op==='hide');

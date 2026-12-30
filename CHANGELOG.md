@@ -6,6 +6,10 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.43] — 2026-12-29
+
+- Dùng trường tiếng Việt của Gemini khi hiển thị, lưu tạm và sao chép bản dịch. Giữ tiếng Anh cho bản nháp trả lời. Không lặp hai dòng khi nội dung đã giống nhau.
+
 ## [v4.20.42] — 2026-12-29
 
 - Đọc tin đang hiển thị trong Teams theo vùng chat, mã tin nhắn và các đoạn nội dung. Loại bỏ danh sách bên trái và các dòng ẩn.

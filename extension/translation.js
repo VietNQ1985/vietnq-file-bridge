@@ -4,7 +4,7 @@
   const extension = !!globalThis.chrome?.runtime?.id;
   const styles = ['Ngắn gọn', 'Chuyên nghiệp', 'Thân thiện'];
   const instructions = {
-    batch: 'Translate each source array entry to Vietnamese. Return one item per entry in order with both text and vi in Vietnamese. Keep sender labels.',
+    batch: 'Translate each source array entry to Vietnamese. Return one item per entry in order with the original in text and the full Vietnamese translation in vi. Keep sender labels.',
     translate: 'Translate the entire conversation to target language, preserving speakers and line breaks. Return one item.',
     suggest: 'Answer the latest incoming message in target language. Give exactly three drafts in order: concise, professional, friendly. If intent is present all three must express that same decision, timing and commitment. Otherwise ask for clarification where facts are missing.',
     draft: 'Express intent faithfully as one reply in target language and selected tone. Use context only for terminology.',
@@ -38,6 +38,11 @@
     if (!Array.isArray(items) || items.length !== (data.mode === 'batch' ? data.source.length : data.mode === 'suggest' ? 3 : 1) ||
         items.some(i => typeof i?.text !== 'string' || !i.text.trim() || typeof i.vi !== 'string' || !i.vi.trim())) {
       throw Error('Kết quả chưa đầy đủ, vui lòng thử lại.');
+    }
+    // Gemini may leave the original in text. Normalize only translation tasks;
+    // English drafts and suggestions must still use text for copy and insert.
+    if (data.mode === 'batch' || (data.mode === 'translate' && data.target === 'Vietnamese')) {
+      return items.map(({vi}) => ({text:vi.trim(), vi:vi.trim()}));
     }
     return items;
   }
