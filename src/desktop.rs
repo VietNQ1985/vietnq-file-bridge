@@ -226,7 +226,13 @@ unsafe fn activate_once(hwnd: HWND) {
     }
 }
 
-pub fn show(view: View) {
+pub fn show(view: View) { start_window(view,true); }
+pub fn start_lingua_background() {
+    if config::read_ini("LinguaBackground")=="1" && runtime_version().is_some() {
+        start_window(View::Current,false);
+    }
+}
+fn start_window(view: View, visible:bool) {
     let existing = WINDOW.with(|slot| {
         slot.borrow()
             .as_ref()
@@ -323,9 +329,11 @@ pub fn show(view: View) {
             0,
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
-        let _ = ShowWindow(hwnd, SW_SHOWMAXIMIZED);
-        activate_once(hwnd);
-        VISIBLE.store(true, Ordering::Release);
+        if visible {
+            let _ = ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+            activate_once(hwnd);
+            VISIBLE.store(true, Ordering::Release);
+        }
         let folder = config::base_dir().join("WebView2Data");
         if let Err(error) = std::fs::create_dir_all(&folder) {
             fail(error);
@@ -554,7 +562,7 @@ unsafe fn setup(hwnd: HWND, controller: ICoreWebView2Controller, env: ICoreWebVi
     let mut bounds = RECT::default();
     GetClientRect(hwnd, &mut bounds)?;
     controller.SetBounds(bounds)?;
-    controller.SetIsVisible(true)?;
+    controller.SetIsVisible(VISIBLE.load(Ordering::Acquire))?;
     let view = WINDOW.with(|slot| {
         let mut slot = slot.borrow_mut();
         let state = slot.as_mut().unwrap();
@@ -572,6 +580,7 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if lingua::handle_event(hwnd,message,wparam.0){return LRESULT(0);}
     match message {
         WM_NCCALCSIZE => {
             if wparam.0 != 0 {

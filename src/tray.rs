@@ -219,7 +219,7 @@ pub fn run_tray_loop(show_on_start: bool, initial_view: desktop::View) {
             "© 2026 VietNQ · Tentamus Vietnam. Nhấp đúp để mở ứng dụng EXE. Đóng cửa sổ vẫn giữ kết nối Arito.",
         );
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
-        if show_on_start { let _ = desktop::open(initial_view); }
+        if show_on_start { let _ = desktop::open(initial_view); } else { desktop::start_lingua_background(); }
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).as_bool() {

@@ -1,6 +1,6 @@
 [package]
 name = "vietnq-file-bridge"
-version = "4.20.45"
+version = "4.20.46"
 edition = "2021"
 description = "Tentamus Lab Assistant - Rust WebView, PDF v13, RustyFiles, Chrome/Edge and Arito"
 
@@ -59,6 +59,7 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 version = "0.58"
 features = [
     "implement",
+    "UI_Notifications", "Data_Xml_Dom", "Foundation",
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",

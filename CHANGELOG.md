@@ -6,6 +6,12 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.46] — 2026-12-30
+
+- Lingua hiện số chưa đọc và thông báo Windows cho Outlook, WhatsApp, Microsoft Teams và Zalo Web. Nhấn thông báo để mở dịch vụ tương ứng khi ứng dụng đang chạy.
+- Bật/tắt theo dịch vụ, tùy chọn âm thanh và đoạn xem trước. Mặc định giữ kín nội dung. Chọn Gửi thử để kiểm tra.
+- Duy trì các dịch vụ đã mở khi thu nhỏ xuống khay hệ thống. Không gọi Gemini để kiểm tra thông báo.
+
 ## [v4.20.45]
 
 - Bổ sung bộ đọc thân thư Outlook cho vùng đọc không gắn nhãn, khung thư cùng nguồn và Outlook Cloud. Chia thư dài thành các đoạn và hiển thị từ đầu thư.

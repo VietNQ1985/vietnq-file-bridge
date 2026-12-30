@@ -1,4 +1,18 @@
 use super::*;
+#[path = "lingua_notifications.rs"]
+mod notices;
+pub(super) unsafe fn handle_event(hwnd: HWND, msg: u32, key: usize) -> bool {
+    if msg == WM_TIMER && key == notices::TIMER {
+        notices::poll(hwnd);
+        return true;
+    }
+    if msg == notices::ACTIVATE && key < HOME.len() {
+        super::show(View::Current);
+        send(key, json!({"openService":true}));
+        return true;
+    }
+    false
+}
 use std::collections::{HashMap, HashSet};
 
 const HOME: [&str; 4] = [
@@ -74,6 +88,13 @@ pub(super) unsafe fn close() {
 
 unsafe fn init(id: usize, host: HWND, ctrl: ICoreWebView2Controller) -> windows::core::Result<()> {
     ctrl.SetIsVisible(false)?;
+    // A background service still needs a desktop layout for its navigation badges.
+    ctrl.SetBounds(RECT {
+        left: 0,
+        top: 0,
+        right: 1250,
+        bottom: 850,
+    })?;
     ctrl.SetZoomFactor(0.8)?;
     let web = ctrl.CoreWebView2()?;
     web.Settings()?.SetIsWebMessageEnabled(false)?;
@@ -105,6 +126,9 @@ unsafe fn init(id: usize, host: HWND, ctrl: ICoreWebView2Controller) -> windows:
                 .iter()
                 .any(|d| host == *d || host.ends_with(&format!(".{d}")))
             };
+            if allowed {
+                notices::reset(id, false);
+            }
             if !allowed && url != "about:blank" {
                 args.SetCancel(true)?;
                 send(id, json!({"error":"Liên kết ngoài dịch vụ đã bị chặn."}));
@@ -117,6 +141,7 @@ unsafe fn init(id: usize, host: HWND, ctrl: ICoreWebView2Controller) -> windows:
         if let Some(args) = args {
             let mut ok = windows::Win32::Foundation::BOOL::default();
             args.IsSuccess(&mut ok)?;
+            notices::reset(id, ok.as_bool());
             if ok.as_bool() {
                 send(id, json!({"ready":true}));
             } else {
@@ -155,29 +180,46 @@ pub(super) unsafe fn command(
     else {
         return Ok(());
     };
-    if op == "show" {
-        let mut client = RECT::default();
-        GetClientRect(hwnd, &mut client)?;
-        let xy = |key: &str, size: i32| {
-            (v[key].as_f64().unwrap_or_default().clamp(0., 1.) * size as f64).round() as i32
-        };
-        let bounds = RECT {
-            left: xy("l", client.right),
-            right: xy("r", client.right),
-            top: xy("t", client.bottom),
-            bottom: xy("b", client.bottom),
-        };
-        if bounds.right <= bounds.left || bounds.bottom <= bounds.top {
-            hide();
-            return Ok(());
+    if op == "notifySettings" {
+        notices::configure(hwnd, &v);
+        let background = if v["background"] == true { "1" } else { "0" };
+        if (config::read_ini("LinguaBackground") == "1") != (background == "1") {
+            config::write_ini("LinguaBackground", background);
+        }
+        return Ok(());
+    }
+    if op == "testNotice" {
+        notices::test(hwnd, id);
+        return Ok(());
+    }
+    if op == "show" || op == "warm" {
+        if op == "show" {
+            let mut client = RECT::default();
+            GetClientRect(hwnd, &mut client)?;
+            let xy = |key: &str, size: i32| {
+                (v[key].as_f64().unwrap_or_default().clamp(0., 1.) * size as f64).round() as i32
+            };
+            let bounds = RECT {
+                left: xy("l", client.right),
+                right: xy("r", client.right),
+                top: xy("t", client.bottom),
+                bottom: xy("b", client.bottom),
+            };
+            if bounds.right <= bounds.left || bounds.bottom <= bounds.top {
+                hide();
+                return Ok(());
+            }
+            SPACE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.active = Some(id);
+                s.bounds = bounds;
+            });
+            layout();
         }
         let create = SPACE.with(|s| {
             let mut s = s.borrow_mut();
-            s.active = Some(id);
-            s.bounds = bounds;
             !s.views.contains_key(&id) && s.pending.insert(id)
         });
-        layout();
         if create {
             // WebView2 appends sibling controllers behind the full-size shell.
             // Give each service its own clipped topmost sibling inside the client.
@@ -214,6 +256,10 @@ pub(super) unsafe fn command(
                 send(id, json!({"error":e.to_string()}));
             }
         }
+        return Ok(());
+    }
+    // Background polling is limited to badges. Never fetch conversation text from a hidden window.
+    if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
         return Ok(());
     }
     let Some(ctrl) = SPACE.with(|s| {

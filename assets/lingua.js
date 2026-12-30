@@ -76,6 +76,72 @@ function mountLingua({generate,styles}) {
   const widthKey='tentamus.lingua.dockWidth';
   let preferred=0, drag=null;
   try { preferred=Number(localStorage.getItem(widthKey))||0; } catch {}
+  // Settings stay in the desktop viewer. Only services previously opened are restored.
+  const noticePanel=by('linguaNotices'), bell=by('linguaBell');
+  const prefsKey='tentamus.lingua.notifications.v1';
+  const prefs={enabled:15,seen:0,sound:true,preview:false};
+  try{Object.assign(prefs,JSON.parse(localStorage.getItem(prefsKey)||'{}'))}catch{}
+  const services=['Outlook','WhatsApp','Microsoft Teams','Zalo Web'];
+  const badges=services.map((name,index)=>{
+    const badge=document.createElement('span');
+    badge.className='linguaBadge';
+    badge.hidden=true;
+    buttons.find(b=>+b.dataset.service===index).append(badge);
+    return badge;
+  });
+  function configure(restore=false){
+    if(!bridge)return;
+    try{localStorage.setItem(prefsKey,JSON.stringify(prefs))}catch{}
+    post('notifySettings',{enabled:prefs.enabled,sound:prefs.sound,preview:prefs.preview,background:!!(prefs.enabled & prefs.seen)});
+    if(restore)services.forEach((_,index)=>{
+      if(prefs.seen & prefs.enabled & (1<<index))post('warm',{id:index});
+    });
+  }
+  function watchOpened(){
+    if(bridge && active() && !(prefs.seen & (1<<id))){
+      prefs.seen|=1<<id;
+      configure();
+    }
+  }
+  function displayCount(badge,count){
+    badge.hidden=!count;
+    badge.textContent=count>99?'99+':String(count||'');
+    badge.title=count+' chưa đọc';
+  }
+  bell.disabled=!bridge;
+  bell.onclick=()=>{
+    noticePanel.hidden=!noticePanel.hidden;
+    bell.setAttribute('aria-expanded',String(!noticePanel.hidden));
+    layout();
+  };
+  noticePanel.querySelectorAll('[data-notice]').forEach(input=>{
+    const key=input.dataset.notice;
+    const bit=1<<Number(key);
+    input.checked=key in prefs ? prefs[key] : !!(prefs.enabled & bit);
+    input.onchange=()=>{
+      if(key in prefs)prefs[key]=input.checked;
+      else prefs.enabled=input.checked ? prefs.enabled|bit : prefs.enabled&~bit;
+      configure(true);
+      by('linguaNoticeStatus').textContent='Đã lưu.';
+    };
+  });
+  by('linguaTest').onclick=()=>post('testNotice');
+  bridge?.addEventListener('message',e=>{
+    const index=e.data?.lingua, data=e.data?.data;
+    if(!Number.isInteger(index)||!services[index]||!data)return;
+    if(Array.isArray(data.counts)){
+      badges.forEach((badge,i)=>displayCount(badge,data.counts[i]));
+      displayCount(by('linguaTotal'),data.counts.reduce((sum,n)=>sum+n,0));
+    }
+    if(data.openService){
+      if(!panel.classList.contains('active'))document.querySelector('[data-tab="lingua"]').click();
+      choose(index);
+    }
+    if(data.noticeError || 'testNotice' in data){
+      by('linguaNoticeStatus').textContent=data.testNotice?'Đã gửi thử cho '+services[index]+'. Nếu chưa thấy, kiểm tra Thông báo Windows.':'Không gửi được. Kiểm tra cài đặt thông báo Windows.';
+    }
+  });
+  configure(true);
   function sizeDock(save=false){
     const room=space.clientWidth;
     if(!room || dock.hidden)return;
@@ -132,6 +198,7 @@ function mountLingua({generate,styles}) {
   function layout(){
     const r=web.getBoundingClientRect();
     if(!active() || !r.width || !r.height) return post('hide');
+    watchOpened();
     post('show',{l:r.left/innerWidth,r:r.right/innerWidth,t:r.top/innerHeight,b:r.bottom/innerHeight});
   }
   function closeConsent(){
@@ -280,6 +347,7 @@ function mountLingua({generate,styles}) {
   bridge.addEventListener('message',event=>{
     if(event.data?.lingua!==id||!active())return;
     const data=event.data.data;
+    if(data?.counts||data?.openService||data?.noticeError||data?.testNotice!==undefined)return;
     if(data?.error){web.textContent=$('state').textContent=data.error;return}
     if(data?.ready){web.textContent='';return}
     if(typeof data?.inserted==='boolean'){

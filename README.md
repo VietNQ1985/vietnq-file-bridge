@@ -291,11 +291,19 @@ Có thể chỉnh config trước rồi thêm prompt, hoặc chọn file mẫu, 
 
 Với PDF, chọn nguồn chữ theo bố cục bảng, chữ PDF gốc hoặc cả hai; xem phần Chữ PDF để kiểm tra quy tắc. Quy tắc PDF có dấu hiệu nhận dạng và hai nhóm regex (chỉ tiêu)(phần kết quả). Config được lưu trong RecordTemplateSettings của config.ini, có bản .bak, xuất/nhập JSON mẫu riêng và đi theo cấu hình toàn ứng dụng. Không cần nâng cấp phần mềm cho các biến thể nằm trong bộ chọn/quy tắc hiện có; nghiệp vụ xử lý ngoài các khả năng đó cần bổ sung lõi.
 
-## Lingua (bản thử nghiệm v4.20.45)
+## Lingua (bản thử nghiệm v4.20.46)
 
 Chọn **Lingua** ở thanh bên ứng dụng Windows hoặc nhấn **Alt+9** khi giao diện chính có tiêu điểm. WhatsApp mở trước. Chọn Microsoft Teams, Zalo Web hoặc Outlook để đổi dịch vụ. Đăng nhập trong khung trái. Phiên được giữ trong hồ sơ WebView2 của Tentamus theo chính sách của từng dịch vụ. Nếu dùng máy chung, đăng xuất sau khi làm việc.
 
 Kéo thanh phân cách giữa cuộc trò chuyện và trợ lý để chỉnh độ rộng. Nhấp đúp để trở về mặc định. Có thể chọn thanh này bằng Tab rồi dùng phím mũi tên trái/phải hoặc Enter.
+
+### Thông báo Lingua
+
+Chọn **Lingua → Thông báo**. Mở và đăng nhập từng dịch vụ cần theo dõi ít nhất một lần. Sau đó Tentamus mở lại các dịch vụ đã dùng và còn bật thông báo, kể cả khi khởi động ở khay hệ thống. Nhấn **Gửi thử** để kiểm tra dịch vụ đang chọn. Nhấp vào thông báo trong lúc Tentamus chạy để trở về dịch vụ tương ứng. Nút X ẩn cửa sổ xuống khay, thoát hẳn ứng dụng sẽ dừng theo dõi.
+
+- Mỗi 4 giây, Tentamus kiểm tra số chưa đọc mà dịch vụ hiển thị trên tiêu đề hoặc huy hiệu. Huy hiệu có thể đếm hội thoại thay vì từng tin. Thư đang xem, tin được đánh dấu đã đọc ngay, số đếm bị giới hạn hoặc không đổi có thể không tạo thông báo. Trong 10 giây đầu sau khi tải trang, ứng dụng ghi nhận số ban đầu. Các lần tăng liên tiếp trong 6 giây trên cùng dịch vụ chỉ báo một lần.
+- Mặc định bật âm thanh và ẩn nội dung. Tắt thông báo của từng dịch vụ vẫn giữ huy hiệu cho trang đang mở. Nếu bật xem trước, Windows có thể hiện một đoạn ngắn từ danh sách chưa đọc, kể cả trên màn hình khóa. Việc kiểm tra số không dùng Gemini.
+- Nếu không thấy thông báo thử, kiểm tra Windows Settings → System → Notifications, chế độ Không làm phiền và quyền của Tentamus Lab Assistant. Nếu một dịch vụ cũng đang bật thông báo riêng, có thể nhận thêm thông báo từ chính dịch vụ.
 
 ### Dịch trực tiếp
 

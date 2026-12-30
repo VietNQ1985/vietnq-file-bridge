@@ -95,6 +95,23 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
     }
     await page.click('[data-tab="search"]');
     await page.waitForFunction(()=>commands.at(-1).op==='hide');
+    await page.evaluate(()=>chrome.webview.dispatchEvent(new MessageEvent('message',{data:{lingua:0,data:{counts:[1,2,3,4]}}})));
+    assert.equal(await page.innerText('#linguaTotal'),'10');
+    for(const index of [2,1,0,3]){
+      await page.evaluate(lingua=>chrome.webview.dispatchEvent(new MessageEvent('message',{data:{lingua,data:{openService:true}}})),index);
+      assert.equal(await page.locator('[data-service][aria-pressed="true"]').getAttribute('data-service'),String(index));
+      assert.equal(await page.innerText('[data-service="'+index+'"] .linguaBadge'),String(index+1));
+    }
+    await page.click('#linguaBell');
+    assert.equal(await page.isChecked('[data-notice="preview"]'),false);
+    await page.uncheck('[data-notice="sound"]');
+    await page.uncheck('[data-notice="2"]');
+    await page.reload();
+    await page.waitForFunction(()=>commands.some(c=>c.op==='warm'));
+    const warmed=await page.evaluate(()=>commands.filter(c=>c.op==='warm').map(c=>c.id));
+    assert.deepEqual(warmed,[0,1,3]);
+    assert.equal(await page.isChecked('[data-notice="sound"]'),false);
+    console.log('PASS notification routing, badge totals, opt-out, settings and background restore');
     const fixtures = [
       ['outlook.office.com','<div id="UniqueMessageBody_a">ABC</div><div role="textbox" aria-multiline="true" contenteditable="true"></div>'],
       ['web.whatsapp.com','<main id="main"><div class="message-in"><span class="selectable-text">ABC</span></div><footer><div contenteditable="true"></div></footer></main>'],
