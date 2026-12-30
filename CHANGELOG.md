@@ -6,6 +6,11 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.44]
+
+- Kéo thanh phân cách để đổi độ rộng trợ lý Lingua. Nhớ kích thước và cho phép nhấp đúp để đặt lại.
+- Giữ vị trí cuộn khi người dùng đang đọc các tin phía trên.
+
 ## [v4.20.43] — 2026-12-29
 
 - Dùng trường tiếng Việt của Gemini khi hiển thị, lưu tạm và sao chép bản dịch. Giữ tiếng Anh cho bản nháp trả lời. Không lặp hai dòng khi nội dung đã giống nhau.

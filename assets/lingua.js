@@ -72,6 +72,63 @@ function mountLingua({generate,styles}) {
   const cache=new Map();
   const post=(op,extra={})=>bridge?.postMessage('lingua:'+JSON.stringify({op,id,...extra}));
   const active=()=>panel.classList.contains('active') && !document.querySelector('dialog:modal');
+  const split=by('linguaSplit'), space=by('linguaSpace');
+  const widthKey='tentamus.lingua.dockWidth';
+  let preferred=0, drag=null;
+  try { preferred=Number(localStorage.getItem(widthKey))||0; } catch {}
+  function sizeDock(save=false){
+    const room=space.clientWidth;
+    if(!room || dock.hidden)return;
+    const max=Math.max(0,room-split.offsetWidth-Math.min(320,Math.round(room*0.45)));
+    const min=Math.min(310,max);
+    const normal=Math.min(490,Math.max(330,Math.round(room*0.35)));
+    const width=Math.max(min,Math.min(max,Math.round(preferred||normal)));
+    dock.style.setProperty('--lingua-width',width+'px');
+    split.setAttribute('aria-valuemin',min);
+    split.setAttribute('aria-valuemax',max);
+    split.setAttribute('aria-valuenow',width);
+    split.setAttribute('aria-valuetext',width+' px');
+    if(save){
+      preferred=preferred ? width : 0;
+      try {
+        if(preferred)localStorage.setItem(widthKey,String(width));
+        else localStorage.removeItem(widthKey);
+      } catch {}
+    }
+  }
+  split.onpointerdown=e=>{
+    if(e.button!==0 || drag)return;
+    e.preventDefault();
+    split.focus({preventScroll:true});
+    split.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,width:dock.offsetWidth,previous:preferred};
+    split.classList.add('dragging');
+  };
+  split.onpointermove=e=>{
+    if(drag?.id!==e.pointerId)return;
+    preferred=Math.max(1,drag.width+drag.x-e.clientX);
+    sizeDock();
+  };
+  function finish(e){
+    if(drag?.id!==e.pointerId)return;
+    // The last move can be coalesced while the native WebView is resizing.
+    if(e.type==='pointerup')preferred=Math.max(1,drag.width+drag.x-e.clientX);
+    if(e.type==='pointercancel')preferred=drag.previous;
+    drag=null;
+    split.classList.remove('dragging');
+    sizeDock(true);
+    layout();
+  }
+  split.onpointerup=split.onpointercancel=split.onlostpointercapture=finish;
+  split.ondblclick=()=>{preferred=0;sizeDock(true)};
+  split.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End','Enter'].includes(e.key))return;
+    e.preventDefault();
+    preferred=({ArrowLeft:dock.offsetWidth+24,ArrowRight:dock.offsetWidth-24,
+      Home:1,End:space.clientWidth,Enter:0})[e.key];
+    sizeDock(true);
+  };
+  new ResizeObserver(()=>sizeDock()).observe(space);
   function layout(){
     const r=web.getBoundingClientRect();
     if(!active() || !r.width || !r.height) return post('hide');
@@ -102,7 +159,8 @@ function mountLingua({generate,styles}) {
   buttons.forEach(b=>b.onclick=()=>choose(+b.dataset.service));
   by('linguaReload').onclick=()=>{clear();layout();post('reload')};
   by('linguaToggle').onclick=()=>{
-    dock.hidden=!dock.hidden;
+    split.hidden=dock.hidden=!dock.hidden;
+    sizeDock();
     if(dock.hidden) stop();
     by('linguaToggle').textContent=dock.hidden?'Hiện trợ lý':'Ẩn trợ lý';layout();
   };
@@ -141,13 +199,15 @@ function mountLingua({generate,styles}) {
     const missing=[...new Set(lines.filter(line=>!cache.has(line)))];
     const token=epoch;
     function draw(){
+      const previousTop=feed.scrollTop;
+      const follow=feed.scrollHeight-feed.clientHeight-previousTop<12;
       feed.replaceChildren();
       for(const line of lines){
         const card=add(feed,'article','');
         if(cache.get(line)!==line.trim()) add(card,'p',line);
         add(card,'div',cache.get(line)||'Đang dịch…');
       }
-      feed.scrollTop=feed.scrollHeight;
+      feed.scrollTop=follow?feed.scrollHeight:previousTop;
     }
     draw();
     if(!missing.length)return;

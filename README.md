@@ -291,9 +291,11 @@ Có thể chỉnh config trước rồi thêm prompt, hoặc chọn file mẫu, 
 
 Với PDF, chọn nguồn chữ theo bố cục bảng, chữ PDF gốc hoặc cả hai; xem phần Chữ PDF để kiểm tra quy tắc. Quy tắc PDF có dấu hiệu nhận dạng và hai nhóm regex (chỉ tiêu)(phần kết quả). Config được lưu trong RecordTemplateSettings của config.ini, có bản .bak, xuất/nhập JSON mẫu riêng và đi theo cấu hình toàn ứng dụng. Không cần nâng cấp phần mềm cho các biến thể nằm trong bộ chọn/quy tắc hiện có; nghiệp vụ xử lý ngoài các khả năng đó cần bổ sung lõi.
 
-## Lingua (bản thử nghiệm v4.20.43)
+## Lingua (bản thử nghiệm v4.20.44)
 
 Chọn **Lingua** ở thanh bên ứng dụng Windows hoặc nhấn **Alt+9** khi giao diện chính có tiêu điểm. WhatsApp mở trước. Chọn Microsoft Teams, Zalo Web hoặc Outlook để đổi dịch vụ. Đăng nhập trong khung trái. Phiên được giữ trong hồ sơ WebView2 của Tentamus theo chính sách của từng dịch vụ. Nếu dùng máy chung, đăng xuất sau khi làm việc.
+
+Kéo thanh phân cách giữa cuộc trò chuyện và trợ lý để chỉnh độ rộng. Nhấp đúp để trở về mặc định. Có thể chọn thanh này bằng Tab rồi dùng phím mũi tên trái/phải hoặc Enter.
 
 ### Dịch trực tiếp
 

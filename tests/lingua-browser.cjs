@@ -35,7 +35,7 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
     await page.waitForFunction(()=>commands.at(-1)?.op==='show');
     for (const width of [1000,1440]) {
       await page.setViewportSize({width,height:760});
-      await page.waitForFunction(()=>Math.abs(commands.at(-1).r*innerWidth-document.getElementById('linguaDock').getBoundingClientRect().left)<2);
+      await page.waitForFunction(()=>Math.abs(commands.at(-1).r*innerWidth-document.getElementById('linguaSplit').getBoundingClientRect().left)<2);
       const rect = await page.locator('#linguaWeb').boundingBox();
       assert(rect.width>350 && rect.height>450);
       await page.click('#linguaDock #live');
@@ -45,6 +45,33 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       }
       await page.click('#linguaDock #cancel');
     }
+    const width=()=>page.locator('#linguaDock').evaluate(el=>el.offsetWidth);
+    const initial=await width();
+    const handle=page.locator('#linguaSplit');
+    const box=await handle.boundingBox();
+    await page.mouse.move(box.x+6,box.y+120);
+    await page.mouse.down();
+    await page.mouse.move(box.x-114,box.y+120,{steps:12});
+    // Simulate a final move that was coalesced before release.
+    await handle.evaluate(el=>el.dispatchEvent(new PointerEvent('pointermove',{pointerId:1,clientX:10})));
+    await page.mouse.up();
+    assert.equal(await width(),initial+120);
+    await page.click('#linguaToggle');
+    assert.equal(await handle.isVisible(),false);
+    await page.click('#linguaToggle');
+    assert.equal(await width(),initial+120);
+    await page.reload();
+    await page.click('[data-tab="lingua"]');
+    await page.waitForFunction(expected=>document.getElementById('linguaDock').offsetWidth===expected,initial+120);
+    await handle.press('ArrowRight');
+    assert.equal(await width(),initial+96);
+    await handle.dblclick();
+    assert.equal(await width(),initial);
+    await page.click('#linguaDock summary');
+    await page.locator('#linguaDock').hover();
+    await page.mouse.wheel(0,400);
+    await page.waitForFunction(()=>document.querySelector('#linguaDock').scrollTop>0);
+    await page.click('#linguaDock summary');
     for (const id of [0,1,2,3]) {
       await page.click('[data-service="'+id+'"]');
       assert.equal(await page.inputValue('#linguaDock #source'),'');
