@@ -108,6 +108,23 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       assert.match((await action('read')).text,/ABC/);
       assert.equal((await action('insert')).inserted,true);
       assert.equal((await action('insert')).inserted,false);
+      if(id===0){
+        const live=()=>page.evaluate('('+reader+')({op:"read",id:0,live:true})');
+        const mail=body=>page.setContent('<div id="MailList"><div role="document">Inbox preview</div></div><main id="ReadingPaneContainerId"><div contenteditable="true" role="document">Draft</div><div hidden role="document">Closed</div>'+body+'</main>');
+        await mail('<div role="document"><div class="allowTextSelection">First message</div></div>');
+        assert.deepEqual((await live()).messages,['First message']);
+        await mail('<div class="allowTextSelection">Second message</div>');
+        assert.deepEqual((await live()).messages,['Second message']);
+        await mail('');
+        assert.equal((await live()).text,'');
+        await mail('<div id="UniqueMessageBody_2">'+('A'.repeat(3900))+'</div>');
+        assert.deepEqual((await live()).messages.map(t=>t.length),[3500,400]);
+        await mail('<iframe srcdoc="<div role=document>Embedded message</div>"></iframe>');
+        assert.deepEqual((await live()).messages,['Embedded message']);
+        await page.route('https://outlook.cloud.microsoft/**',r=>r.fulfill({contentType:'text/html',body:'<main aria-label="Email"><div role="document">Cloud mail</div></main>'}));
+        await page.goto('https://outlook.cloud.microsoft/mail/');
+        assert.deepEqual((await live()).messages,['Cloud mail']);
+      }
       if(id===2){
         await page.setContent(`<aside><div id="message-body-10">Unrelated chat</div></aside>
           <div id="chat-pane-list">

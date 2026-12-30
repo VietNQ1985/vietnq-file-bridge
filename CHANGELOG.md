@@ -6,6 +6,11 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.45]
+
+- Bổ sung bộ đọc thân thư Outlook cho vùng đọc không gắn nhãn, khung thư cùng nguồn và Outlook Cloud. Chia thư dài thành các đoạn và hiển thị từ đầu thư.
+- Kiểm thử đổi email, loại bỏ bản nháp và mục xem trước trong danh sách thư.
+
 ## [v4.20.44]
 
 - Kéo thanh phân cách để đổi độ rộng trợ lý Lingua. Nhớ kích thước và cho phép nhấp đúp để đặt lại.

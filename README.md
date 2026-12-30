@@ -291,13 +291,15 @@ Có thể chỉnh config trước rồi thêm prompt, hoặc chọn file mẫu, 
 
 Với PDF, chọn nguồn chữ theo bố cục bảng, chữ PDF gốc hoặc cả hai; xem phần Chữ PDF để kiểm tra quy tắc. Quy tắc PDF có dấu hiệu nhận dạng và hai nhóm regex (chỉ tiêu)(phần kết quả). Config được lưu trong RecordTemplateSettings của config.ini, có bản .bak, xuất/nhập JSON mẫu riêng và đi theo cấu hình toàn ứng dụng. Không cần nâng cấp phần mềm cho các biến thể nằm trong bộ chọn/quy tắc hiện có; nghiệp vụ xử lý ngoài các khả năng đó cần bổ sung lõi.
 
-## Lingua (bản thử nghiệm v4.20.44)
+## Lingua (bản thử nghiệm v4.20.45)
 
 Chọn **Lingua** ở thanh bên ứng dụng Windows hoặc nhấn **Alt+9** khi giao diện chính có tiêu điểm. WhatsApp mở trước. Chọn Microsoft Teams, Zalo Web hoặc Outlook để đổi dịch vụ. Đăng nhập trong khung trái. Phiên được giữ trong hồ sơ WebView2 của Tentamus theo chính sách của từng dịch vụ. Nếu dùng máy chung, đăng xuất sau khi làm việc.
 
 Kéo thanh phân cách giữa cuộc trò chuyện và trợ lý để chỉnh độ rộng. Nhấp đúp để trở về mặc định. Có thể chọn thanh này bằng Tab rồi dùng phím mũi tên trái/phải hoặc Enter.
 
 ### Dịch trực tiếp
+
+Trong Outlook, mở thư ở vùng đọc rồi chọn **Bật dịch**. Khi đổi thư, bản dịch tự cập nhật theo nội dung hiển thị. Chức năng này dịch văn bản thân thư, không mở tệp đính kèm. Thư dài trên 24.000 ký tự cần chọn từng phần trong Nâng cao.
 
 Chọn **Bật dịch** và xác nhận để gửi văn bản hiển thị đến Gemini theo cấu hình của Tentamus. Trong khi bật, ứng dụng kiểm tra khoảng ba giây một lần và dịch những mục mới. Việc này tiếp tục khi đổi cuộc hội thoại trong cùng dịch vụ. Chỉ bật với nội dung được phép chia sẻ. Chọn **Tạm dừng** trước khi mở nội dung riêng tư. Yêu cầu đã gửi không thể thu hồi. Đổi dịch vụ hoặc rời tab sẽ tắt dịch và xóa khung trợ lý.
 

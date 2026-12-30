@@ -11,7 +11,6 @@ function linguaAction(request) {
       composer: '[data-tid="ckeditor"] [contenteditable="true"], [contenteditable="true"].ck-editor__editable'
     },
     'outlook.office.com': {
-      rows: ['[id^="UniqueMessageBody"]', '[data-testid="message-body"]', '[role="document"][aria-label]'],
       composer: '[contenteditable="true"][role="textbox"][aria-multiline="true"]'
     }
   };
@@ -20,7 +19,7 @@ function linguaAction(request) {
     body: '[data-component="message-text-content"], .text, .text-content, .message-content, .text-message',
     composer: '#richInput[contenteditable="true"]'
   };
-  const domain = location.hostname.replace(/^outlook\.(live|office365)\.com$/, 'outlook.office.com')
+  const domain = location.hostname.replace(/^outlook(?:-\w+)?\.cloud\.microsoft$/, 'outlook.office.com').replace(/^outlook\.(live|office365)\.com$/, 'outlook.office.com')
     .replace(/^teams\.(live\.com|cloud\.microsoft)$/, 'teams.microsoft.com');
   const service = services[domain];
   function visible(node) {
@@ -109,7 +108,55 @@ function linguaAction(request) {
     }
     return [];
   }
+  // Outlook Web: only expanded mail in the reading pane, never inbox previews.
+  function outlookContext() {
+    const blocked = 'nav,aside,[hidden],[aria-hidden="true"],[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="listbox"],[role="option"],[role="tree"],[role="navigation"],[role="toolbar"],#MailList,[data-app-section="MailList"],[data-testid*="attachment" i]';
+    const shown = n => !n.closest(blocked) && visible(n);
+    const panes = ['#ReadingPaneContainerId','#ReadingPane','[id*="ReadingPane" i]',
+      '[data-app-section="ReadingPane"]','[data-testid="reading-pane"]','main[aria-label]','[role="main"]'];
+    const selectors = ['[id^="UniqueMessageBody"]','[data-testid="message-body"]',
+      '[data-app-section="MessageBody"]','[role="document"][aria-label]',
+      '[role="document"]','.allowTextSelection'];
+    function extract(scope) {
+      for (const selector of selectors) {
+        if (scope===document && selector==='.allowTextSelection') continue;
+        const found = [...scope.querySelectorAll(selector)].filter(n =>
+          (shown(n) || (!n.closest(blocked) && !n.getBoundingClientRect().height &&
+            [...n.children].some(shown))) && !n.querySelector('[role="listbox"],#MailList,[contenteditable="true"]'));
+        const bodies = found.filter(n=>!found.some(other=>other!==n && other.contains(n)));
+        const texts = bodies.slice(-10).map(n=>n.innerText?.trim()).filter(Boolean);
+        if (texts.length) return texts;
+      }
+      return [];
+    }
+    const pane = panes.map(sel=>[...document.querySelectorAll(sel)].find(shown)).find(Boolean);
+    let texts = extract(pane || document);
+    if (!texts.length && pane) {
+      for (const frame of pane.querySelectorAll('iframe')) {
+        if (!shown(frame)) continue;
+        const doc = frame.contentDocument;
+        if (!doc?.body) continue;
+        texts = extract(doc);
+        if (!texts.length && frame.matches('[id*="MessageBody" i],[data-testid="message-body"]') && shown(doc.body))
+          texts = [doc.body.innerText.trim()].filter(Boolean);
+        if (texts.length) break;
+      }
+      if (!texts.length) texts = extract(document);
+    }
+    const parts = [];
+    for (let text of texts) {
+      while (text.length>3500) {
+        const split = Math.max(text.lastIndexOf('\n',3500),text.lastIndexOf(' ',3500));
+        const end = split>1800 ? split : 3500;
+        parts.push(text.slice(0,end));
+        text=text.slice(end).trimStart();
+      }
+      if (text) parts.push(text);
+    }
+    return parts;
+  }
   function readContext() {
+    if (request.id === 0) return outlookContext();
     if (request.id === 2) return teamsContext();
     for (const selector of service.rows) {
       const lines = [...document.querySelectorAll(selector)].filter(visible).slice(-15).map(row => {

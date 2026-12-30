@@ -195,6 +195,7 @@ function mountLingua({generate,styles}) {
   async function render(lines){
     const key=JSON.stringify(lines);
     if(key===last)return;
+    if(id===0) feed.scrollTop=0;
     last=key;
     const missing=[...new Set(lines.filter(line=>!cache.has(line)))];
     const token=epoch;
@@ -207,7 +208,7 @@ function mountLingua({generate,styles}) {
         if(cache.get(line)!==line.trim()) add(card,'p',line);
         add(card,'div',cache.get(line)||'Đang dịch…');
       }
-      feed.scrollTop=follow?feed.scrollHeight:previousTop;
+      feed.scrollTop=id===0 ? previousTop : follow?feed.scrollHeight:previousTop;
     }
     draw();
     if(!missing.length)return;
@@ -297,12 +298,13 @@ function mountLingua({generate,styles}) {
     }
     if(!text){
       $('state').textContent=data?.oversized?'Chọn đoạn ngắn hơn 24.000 ký tự.':'Mở một cuộc trò chuyện hoặc email để lấy nội dung.';
+      if(id===0 && !data?.oversized)$('state').textContent='Chưa nhận diện được thân thư Outlook. Hãy mở rộng thư hoặc chọn đoạn cần dịch trong Nâng cao.';
       if(action==='live'){feed.replaceChildren();last=''; if(id===2 && !data?.oversized)$('state').textContent='Đang chờ tin nhắn Teams hiển thị…'}
       return;
     }
     source.value=text;
     if(action==='live'&&live){
-      $('state').textContent='Đang dịch tự động · '+data.messages.length+' mục';
+      $('state').textContent='Đang dịch tự động · '+data.messages.length+(id===0?' đoạn email':' mục');
       render(data.messages);
     }else $('state').textContent='Đã lấy nội dung.';
   });
