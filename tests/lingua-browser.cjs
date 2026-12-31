@@ -102,7 +102,23 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       assert.equal(await page.locator('[data-service][aria-pressed="true"]').getAttribute('data-service'),String(index));
       assert.equal(await page.innerText('[data-service="'+index+'"] .linguaBadge'),String(index+1));
     }
+    await page.click('[data-service="1"]');
     await page.click('#linguaBell');
+    const lastMode=()=>page.evaluate(()=>commands.filter(c=>c.op==='waPermission').at(-1));
+    const reply=waPermission=>page.evaluate(waPermission=>chrome.webview.dispatchEvent(new MessageEvent('message',
+      {data:{lingua:1,data:{waPermission,changed:true}}})),waPermission);
+    assert.deepEqual(await lastMode(),{id:1,op:'waPermission',mode:'check'});
+    await reply('denied');
+    await page.click('#waAllow');
+    assert.equal((await lastMode()).mode,'allow');
+    await reply('granted');
+    assert.equal(await page.isDisabled('#waAllow'),true);
+    await page.click('#waBlock');
+    assert.equal((await lastMode()).mode,'block');
+    await reply('error');
+    assert.equal(await page.isEnabled('#waAllow'),true);
+    await page.click('[data-service="2"]');
+    assert.equal(await page.isVisible('#waAllow'),false);
     assert.equal(await page.isChecked('[data-notice="preview"]'),false);
     await page.uncheck('[data-notice="sound"]');
     await page.uncheck('[data-notice="2"]');

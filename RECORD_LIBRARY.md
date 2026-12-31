@@ -1,4 +1,4 @@
-# Kiểm tra hồ sơ · 4.20.52
+# Kiểm tra hồ sơ · 4.20.53
 
 Mở lưới Arito, chọn mẫu rồi bấm **Kiểm tra hồ sơ** bên cạnh **Tóm tắt file** trong khung Gemini hoặc trên thanh xem trước. Kết quả hiện trong khung Gemini. Bấm vào tệp để xem bằng chứng hoặc chọn Xuất Excel.
 

@@ -6,6 +6,17 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.53] — 2026-12-31
+
+### Cấp quyền thông báo WhatsApp ngay trong Tentamus
+
+Mở **Tin nhắn → WhatsApp → 🔔 Thông báo**. Trong mục **Thông báo gốc WhatsApp**, chọn **Cấp quyền** hoặc **Chặn**, sau đó bấm **Tải lại**.
+
+- Xem trạng thái quyền của web.whatsapp.com ngay trong ứng dụng.
+- Quyền này độc lập với cảnh báo số tin chưa đọc của Tentamus. Bản cập nhật không tự cấp quyền.
+
+Máy đã cài có thể cập nhật trong **Cấu hình & Cập nhật** hoặc chạy **Patch.exe**. Máy mới dùng **Lite_Setup.exe**.
+
 ## [v4.20.52] — 2026-12-31
 
 ### Lingua và Kiểm tra hồ sơ

@@ -108,9 +108,35 @@ function mountLingua({generate,styles}) {
     badge.textContent=count>99?'99+':String(count||'');
     badge.title=count+' chưa đọc';
   }
+  const wa=document.createElement('div');
+  wa.hidden=true;
+  wa.style.cssText='margin-top:6px;border-top:1px solid #dbe5fa;padding-top:6px';
+  wa.innerHTML='<strong>Thông báo gốc WhatsApp</strong> · web.whatsapp.com <button class="btn sm" type="button" id="waAllow">Cấp quyền</button> <button class="btn sm" type="button" id="waBlock">Chặn</button> <span role="status" id="waState"></span>';
+  noticePanel.append(wa);
+  let waTimer;
+  function showPermission(state,changed=false){
+    clearTimeout(waTimer);
+    const waiting=state==='waiting';
+    by('waAllow').disabled=waiting||state==='granted';
+    by('waBlock').disabled=waiting||state==='denied';
+    const label={waiting:'Đang xử lý…',granted:'Đã cấp quyền.',denied:'Đã chặn.',default:'Chưa cấp quyền.'};
+    by('waState').textContent=(label[state]||'Chưa xác nhận được quyền. Hãy tải lại WhatsApp và thử lại.')+
+      (changed?' Bấm Tải lại để làm mới WhatsApp.':'');
+    layout();
+  }
+  function permission(mode='check'){
+    wa.hidden=id!==1||noticePanel.hidden;
+    if(wa.hidden)return;
+    showPermission('waiting');
+    waTimer=setTimeout(()=>showPermission('error'),8000);
+    post('waPermission',{mode});
+  }
+  by('waAllow').onclick=()=>permission('allow');
+  by('waBlock').onclick=()=>permission('block');
   bell.disabled=!bridge;
   bell.onclick=()=>{
     noticePanel.hidden=!noticePanel.hidden;
+    permission();
     bell.setAttribute('aria-expanded',String(!noticePanel.hidden));
     layout();
   };
@@ -219,9 +245,11 @@ function mountLingua({generate,styles}) {
   function choose(next){
     if(id!==next) clear();
     id=next;
+    wa.hidden=id!==1;
     buttons.forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.service===id)));
     web.textContent='Đang mở '+buttons.find(b=>+b.dataset.service===id).textContent.trim()+'…';
     layout();
+    permission();
   }
   buttons.forEach(b=>b.onclick=()=>choose(+b.dataset.service));
   by('linguaReload').onclick=()=>{clear();layout();post('reload')};
@@ -349,7 +377,8 @@ function mountLingua({generate,styles}) {
     const data=event.data.data;
     if(data?.counts||data?.openService||data?.noticeError||data?.testNotice!==undefined)return;
     if(data?.error){web.textContent=$('state').textContent=data.error;return}
-    if(data?.ready){web.textContent='';return}
+    if(id===1 && typeof data?.waPermission==='string'){showPermission(data.waPermission,data.changed);return}
+    if(data?.ready){web.textContent='';if(id===1)permission();return}
     if(typeof data?.inserted==='boolean'){
       status.textContent=data.inserted?'Đã chèn bản nháp.':'Hãy mở một ô trả lời trống hoặc sao chép thủ công.';return;
     }

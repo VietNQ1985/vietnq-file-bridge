@@ -160,6 +160,29 @@ unsafe fn init(id: usize, host: HWND, ctrl: ICoreWebView2Controller) -> windows:
     Ok(())
 }
 
+unsafe fn whatsapp_permission(web: &ICoreWebView2, mode: &str) -> windows::core::Result<()> {
+    if mode == "check" {
+        let done = ExecuteScriptCompletedHandler::create(Box::new(|_, raw| {
+            let state = serde_json::from_str::<String>(&raw).unwrap_or_default();
+            send(1, json!({"waPermission":state}));
+            Ok(())
+        }));
+        return web.ExecuteScript(windows::core::w!("location.origin === 'https://web.whatsapp.com' ? Notification.permission : 'error'"), &done);
+    }
+    let (permission, state) = match mode {
+        "allow" => (COREWEBVIEW2_PERMISSION_STATE_ALLOW, "granted"),
+        "block" => (COREWEBVIEW2_PERMISSION_STATE_DENY, "denied"),
+        _ => return Ok(()),
+    };
+    let profile: ICoreWebView2Profile4 = web.cast::<ICoreWebView2_13>()?.Profile()?.cast()?;
+    let done = webview2_com::SetPermissionStateCompletedHandler::create(Box::new(move |result| {
+        send(1, json!({"waPermission": if result.is_ok() { state } else { "error" }, "changed":result.is_ok()}));
+        Ok(())
+    }));
+    profile.SetPermissionState(COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
+        windows::core::w!("https://web.whatsapp.com"), permission, &done)
+}
+
 pub(super) unsafe fn command(
     hwnd: HWND,
     env: &ICoreWebView2Environment,
@@ -273,6 +296,12 @@ pub(super) unsafe fn command(
         return Ok(());
     };
     let web = ctrl.CoreWebView2()?;
+    if op == "waPermission" && id == 1 {
+        if whatsapp_permission(&web, v["mode"].as_str().unwrap_or("")).is_err() {
+            send(1, json!({"waPermission":"error"}));
+        }
+        return Ok(());
+    }
     if op == "reload" {
         return web.Navigate(PCWSTR(win_fs::to_wide(HOME[id]).as_ptr()));
     }
