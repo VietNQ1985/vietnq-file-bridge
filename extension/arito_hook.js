@@ -76,7 +76,15 @@
       if (sc && !seen[sc]) { seen[sc] = true; gridCodes.push(sc); }
       try {
         const st = Number(p.valGrid(i, 'status', 0) || 0);
+        const optional = keys => {
+          for (const key of keys) if (cols.includes(key)) {
+            try { const value = String(p.valGrid(i,key,0) || '').trim(); if(value) return value; } catch (_) {}
+          }
+          return '';
+        };
         gridRows.push({
+          department: optional(['ma_bp','ma_bo_phan','ma_lab','ma_bophan','ten_bp','ten_bo_phan','department']),
+          method_code: optional(['ma_phuong_phap','ma_pp','ma_method','method_code']),
           xid: canAutoFill ? p.valGrid(i, 'xid', 0) : i,
           sample_code: sc,
           ten_param: String(p.valGrid(i, 'ten_param', 0) || '').trim(),

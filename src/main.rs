@@ -40,6 +40,7 @@ mod workbook_layout;
 mod document_ai;
 mod record_intelligence;
 mod record_templates;
+mod coverage;
 mod version_store;
 mod win_fs;
 mod rustyfiles;
@@ -548,6 +549,9 @@ fn handle_request(mut req: Request) {
                     "geminiKeyMask": config::mask_key(&gkey),
                     "geminiModel": config::get_gemini_model(),
                     "showAutoFill": config::get_show_autofill(),
+                    "coverageAll": config::read_ini("CoverageAll")=="1",
+                    "coverageExcel": config::read_ini("CoverageExcel")=="1",
+                    "coverageAi": config::read_ini("CoverageAi")=="1",
                     "openMode": config::get_open_mode(),
                     "quickPrompts": config::get_quick_prompts(),
                     "githubRepo": config::get_github_repo(),
@@ -684,6 +688,21 @@ fn handle_request(mut req: Request) {
             let mut response=Response::from_data(include_bytes!("../assets/gemini_client.js").to_vec());
             response.add_header(Header::from_bytes("Content-Type","application/javascript; charset=utf-8").unwrap());
             response.add_header(Header::from_bytes("Cache-Control","no-store").unwrap());let _=req.respond(response);
+        }
+        (Method::Post, "/api/records/coverage") => {
+            let origin = req.headers().iter().find(|h| h.field.equiv("Origin")).map(|h| h.value.as_str()).unwrap_or("");
+            if !["localhost","127.0.0.1"].iter().any(|h| origin==format!("http://{h}:{}",config::PORT)) {
+                respond_json(req,403,json!({"ok":false,"error":"Local only"}));
+            } else {
+                let b=read_json_body(&mut req);
+                respond_json(req,200,coverage::handle(&b));
+            }
+        }
+        (Method::Get, "/assets/coverage.js") => {
+            let mut response = Response::from_data(include_bytes!("../assets/coverage.js").to_vec());
+            response.add_header(Header::from_bytes("Content-Type", "application/javascript; charset=utf-8").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            let _ = req.respond(response);
         }
         (Method::Get, "/assets/translation.js") => {
             let mut response = Response::from_data(concat!(include_str!("../assets/lingua.js"), "\n", include_str!("../extension/translation.js")).as_bytes().to_vec());

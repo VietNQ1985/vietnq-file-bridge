@@ -6,6 +6,39 @@ Kho mã nguồn & phát hành: https://github.com/VietNQ1985/vietnq-file-bridge
 
 ---
 
+## [v4.20.52] — 2026-12-31
+
+### Lingua và Kiểm tra hồ sơ
+
+- Sửa lỗi dịch trực tiếp trên WhatsApp đọc lại câu trích dẫn và bỏ sót nội dung trả lời.
+- Thêm Kiểm tra hồ sơ theo mã mẫu và chỉ tiêu từ lưới Arito. Hỗ trợ PDF, OCR trên máy, Excel, xem trang bằng chứng và xuất kết quả kiểm tra.
+- Vào **Cấu hình & Cập nhật → Kiểm tra hồ sơ** để chọn phạm vi và quản lý thư viện. Gemini là tùy chọn. Khi xác nhận gửi, toàn bộ PDF liên quan và thông tin mẫu, chỉ tiêu sẽ được gửi cho Gemini.
+
+Máy đã cài có thể cập nhật trong **Cấu hình & Cập nhật** hoặc chạy **Patch.exe**. Máy mới dùng **Lite_Setup.exe**.
+
+## 4.20.51 · Bản thử nghiệm
+
+- Nút Kiểm tra hồ sơ quét ngay và hiển thị kết quả trong khung Gemini, có xuất Excel và mở trang bằng chứng.
+- Chọn phạm vi, bật Gemini hoặc Excel và quản lý thư viện tại Cấu hình & Cập nhật → Kiểm tra hồ sơ.
+
+## 4.20.50 · Bản thử nghiệm
+
+- Thêm nút Kiểm tra hồ sơ cạnh Tóm tắt file trong khung Gemini, dùng chung màn hình kiểm tra với thanh xem trước.
+
+## 4.20.49 · Bản thử nghiệm
+
+- Kiểm tra PDF mặc định theo mã mẫu và chỉ tiêu. Đọc lớp chữ, OCR trên máy cho trang scan và tùy chọn Gemini cho chữ viết tay.
+- Mở trang bằng chứng, xác nhận cho báo cáo hiện tại. Có thể quét thêm Excel.
+
+## 4.20.48 · Bản thử nghiệm
+
+- Kiểm tra hồ sơ tự dùng Folder mẫu đã khai báo, thay mã mẫu theo từng dòng và giữ phạm vi bộ phận hoặc tất cả. Nút Mặc định khôi phục đường dẫn sau khi chọn tạm.
+
+## 4.20.47 · Bản thử nghiệm
+
+- Kiểm tra theo mã mẫu và chỉ tiêu từ lưới Arito. Đọc Excel, shortcut, PDF có lớp chữ và xuất bảng kiểm tra.
+- Đồng bộ quy tắc từ thư mục nội bộ, phân quyền duyệt theo bộ phận và hỗ trợ ngưng, duyệt lại. Xem RECORD_LIBRARY.md.
+
 ## [v4.20.46] — 2026-12-30
 
 - Lingua hiện số chưa đọc và thông báo Windows cho Outlook, WhatsApp, Microsoft Teams và Zalo Web. Nhấn thông báo để mở dịch vụ tương ứng khi ứng dụng đang chạy.

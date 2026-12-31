@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; object-src 'none'; frame-src blob:">
-<title>Tentamus Lab Assistant v4.20.46 — © 2026 VietNQ</title>
+<title>Tentamus Lab Assistant v4.20.52 — © 2026 VietNQ</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico?v=400">
 <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=400">
 <style>
@@ -627,7 +627,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   <div class="tb-brand">
     <img src="/favicon.png?v=400" alt="Tentamus">
     <span>Tentamus Lab Assistant</span>
-    <b class="tb-ver">v4.20.46</b>
+    <b class="tb-ver">v4.20.52</b>
   </div>
   <div class="tb-drag" title="Kéo để di chuyển cửa sổ · Nhấp đúp để phóng to / thu nhỏ"></div>
   <div class="tb-right">
@@ -711,7 +711,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </nav>
     <section id="versionCard" aria-label="Cập nhật ứng dụng">
       <div class="vc-head"><strong>Phiên bản ứng dụng</strong><button id="vcRefresh" class="vc-icon" title="Kiểm tra GitHub" aria-label="Kiểm tra GitHub">↻</button></div>
-      <div class="vc-current">Đang dùng <b>v4.20.46</b></div>
+      <div class="vc-current">Đang dùng <b>v4.20.52</b></div>
       <div id="vcState" role="status">Đang kiểm tra GitHub…</div>
       <button id="vcReview" class="btn sm" hidden>Xem thay đổi</button>
       <button id="vcHistory" class="vc-link">Phiên bản đã lưu</button>
@@ -723,7 +723,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     <span id="current" title="Mã mẫu đang chọn"></span>
     <button id="syncAritoBadge" type="button" hidden title="Đang tự động nhảy theo dòng click bên Arito (màn hình 1). Bấm để tạm dừng/bật lại.">🔗 Theo Arito</button>
     <div class="sb-status-row">
-      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.46</span>
+      <span id="bridgeBadge" class="on" title="Bấm để mở Cấu hình">Rust Local v4.20.52</span>
     </div>
     <div class="sb-copy">© 2026 VietNQ · Tentamus Vietnam</div>
   </div>
@@ -802,7 +802,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       <span id="previewTitle">Xem trước</span>
       <div class="row" style="gap:6px">
         <button id="togglePreviewBtn" class="btn sm" type="button" aria-pressed="false" title="Ẩn khung xem file, giữ danh sách và Gemini">Ẩn xem file</button>
-        <button id="toggleGeminiBtn" class="btn sm gemini-btn" type="button" title="Mở trợ lý Gemini AI đọc &amp; đối chiếu file đang xem">✦ Gemini AI</button>
+        <button id="coverageBtn" class="btn sm" type="button">Kiểm tra hồ sơ</button> <button id="toggleGeminiBtn" class="btn sm gemini-btn" type="button" title="Mở trợ lý Gemini AI đọc &amp; đối chiếu file đang xem">✦ Gemini AI</button>
         <button id="quickSignPdfBtn" class="btn sm" type="button" hidden title="Chuyển nhanh file PDF đang xem sang mục Ký điện tử PDF">✍ Ký PDF</button>
         <button id="openNativeFileBtn" class="btn sm primary" type="button" hidden title="Mở file bằng ứng dụng Windows (Excel/Word/PDF)">Mở app</button>
         <button id="copyFilePathBtn" class="btn sm" type="button" hidden>Copy đường dẫn</button>
@@ -857,6 +857,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
           <button id="quickPrompt2" class="gemini-chip" type="button" title="Đối chiếu từng chỉ tiêu của mã mẫu hiện tại trên lưới Arito với file đang xem">Đối chiếu Arito</button>
           <button id="compareAllFilesBtn" class="gemini-chip" type="button" style="background:#eef2ff;border-color:#818cf8;color:#3730a3" title="Đối chiếu tất cả chỉ tiêu với các file có chữ record trong tên (không phân biệt hoa/thường)">📚 Đối chiếu tất cả file mẫu</button>
           <button id="quickPrompt3" class="gemini-chip" type="button" data-prompt="Tóm tắt ngắn gọn các thông tin chính của tài liệu này (mã mẫu, ngày phân tích, kết quả nổi bật, lưu ý nếu có).">Tóm tắt file</button>
+          <button id="geminiCoverageBtn" class="gemini-chip fill" type="button" title="Kiểm tra hồ sơ theo mã mẫu và chỉ tiêu Arito">Kiểm tra hồ sơ</button>
         </div>
         <div id="geminiMessages"></div>
         <div class="gemini-disclaimer">⚠ <strong>Lưu ý:</strong> Nội dung do AI trích xuất chỉ mang tính hỗ trợ tham khảo, có thể nhầm lẫn chữ viết tay. Người dùng cần tự đối chiếu với hồ sơ gốc và chịu trách nhiệm về kết quả nhập/duyệt trên Arito.</div>
@@ -1617,6 +1618,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
   </div>
   <div class="sd-tabs">
     <button class="sd-tab active" type="button" data-sdtab="gen">Cài đặt chung</button>
+    <button class="sd-tab" type="button" data-sdtab="coverage">Kiểm tra hồ sơ</button>
     <button class="sd-tab" type="button" data-sdtab="features">Chức năng hiển thị</button>
     <button class="sd-tab" type="button" data-sdtab="prompts">4 Nút Prompt nhanh</button>
     <button class="sd-tab" type="button" data-sdtab="ocr">Gemini / OCR</button>
@@ -1671,6 +1673,16 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
       </div>
     </div>
 
+    <div class="sd-pane" id="sd-coverage">
+      <div class="field"><span class="field-label">Phạm vi kiểm tra hồ sơ</span>
+      <select id="rcScope"><option value="one">Mẫu đang mở</option><option value="all">Cả lưới Arito</option></select>
+      <small>Dùng Folder mẫu ở Cài đặt chung và tùy chọn Quét hết trong Hồ sơ &amp; Kết quả.</small></div>
+      <div class="field"><strong>PDF và OCR trên máy luôn bật</strong>
+      <label><input type="checkbox" id="rcAi"> Dùng Gemini cho chữ viết tay và bảng khó đọc</label>
+      <small>Ứng dụng sẽ hỏi trước khi gửi toàn bộ PDF chưa xác minh và các dòng Arito liên quan cho Gemini.</small>
+      <label><input type="checkbox" id="rcExcel"> Quét thêm Excel theo quy tắc đã duyệt</label></div>
+      <div id="recordCheck"></div>
+    </div>
     <div id="sd-features" class="sd-pane">
       <h3>Chức năng bộ phận sử dụng</h3>
       <p class="hint">Chọn nhanh theo bộ phận hoặc tick tùy chỉnh rồi bấm Lưu cấu hình. Ứng dụng tự nhớ màn hình đang mở cho lần khởi động sau.</p>
@@ -1861,7 +1873,7 @@ dialog#settingsDlg{width:min(650px,95vw);border:1px solid var(--border-strong);b
     </div>
   </footer>
 </dialog>
-<script src="/assets/status-bar.js?v=4.20.46"></script>
+<script src="/assets/status-bar.js?v=4.20.52"></script>
 <script src="/assets/gemini-client.js"></script>
 <script src="/assets/scan-client.js"></script>
 <script>
@@ -4506,7 +4518,7 @@ const settingsDlg = byId('tab-settings');
 let settingsLoadVersion=0,settingsControlStates=null;
 function settingsLoading(value){
   if(value){
-    if(!settingsControlStates)settingsControlStates=Array.from(document.querySelectorAll('#sd-gen input,#sd-gen select,#sd-gen button,#sd-prompts input,#sd-prompts textarea,#sd-prompts button,#sd-ocr input,#sd-ocr select,#sd-ocr button,#sdGhRepo,#sdSaveBtn')).map(element=>[element,element.disabled]);
+    if(!settingsControlStates)settingsControlStates=Array.from(document.querySelectorAll('#sd-coverage input,#sd-coverage select,#sd-gen input,#sd-gen select,#sd-gen button,#sd-prompts input,#sd-prompts textarea,#sd-prompts button,#sd-ocr input,#sd-ocr select,#sd-ocr button,#sdGhRepo,#sdSaveBtn')).map(element=>[element,element.disabled]);
     settingsControlStates.forEach(([element])=>element.disabled=true);
   }else if(settingsControlStates){settingsControlStates.forEach(([element,disabled])=>element.disabled=disabled);settingsControlStates=null;}
 }
@@ -4540,6 +4552,9 @@ async function openSettingsDialog(initialTab) {
     if(loadVersion!==settingsLoadVersion)return;
     byId('sdTitle').textContent = 'Cấu hình — Tentamus Lab Assistant v' + (d.version || '') + ' (© VietNQ)';
     byId('sdTpl').value = d.templateFolder || '';
+    byId('rcScope').value = d.coverageAll ? 'all' : 'one';
+    byId('rcExcel').checked = !!d.coverageExcel;
+    byId('rcAi').checked = !!d.coverageAi;
     byId('sdKey').value = '';
     byId('sdKeyMask').textContent = d.hasGeminiKey ? ('Đang dùng Key: ' + d.geminiKeyMask + ' (bỏ trống ô trên nếu giữ nguyên)') : 'Chưa có API Key.';
     byId('sdModel').value = d.geminiModel || 'gemini-3.5-flash-lite';
@@ -4619,6 +4634,9 @@ if (settingsDlg) {
     byId('sdSaveBtn').disabled=true;
     const payload = {
       templateFolder: byId('sdTpl').value.trim(),
+      coverageAll: byId('rcScope').value==='all',
+      coverageExcel: byId('rcExcel').checked,
+      coverageAi: byId('rcAi').checked,
       apiKey: byId('sdKey').value.trim(),
       model: byId('sdModel').value.trim() || 'gemini-3.5-flash-lite',
       openMode: byId('sdOpenMode') ? byId('sdOpenMode').value : 'both',
@@ -5379,7 +5397,7 @@ if (settingsDlg) {
   <div class="vd-body"><div id="vdMeta"></div><div id="vdContent"></div><div id="vdMessage" role="status"></div></div>
   <div id="vdActions"></div>
 </dialog>
-<script src="/assets/translation.js"></script>
+<script src="/assets/coverage.js"></script><script src="/assets/translation.js"></script>
 <script src="/assets/updates.js"></script>
 <script src="/assets/preferences.js"></script>
 <script src="/assets/pdf-picker.js"></script>

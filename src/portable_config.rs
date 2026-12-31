@@ -77,6 +77,9 @@ fn updates(value: &Value) -> Result<Vec<(String, String)>, String> {
         output.retain(|(k, _)| k != "GeminiApiKey");
         output.push(("GeminiApiKey".into(), String::new()));
     }
+    for (field,key) in [("coverageAll","CoverageAll"),("coverageExcel","CoverageExcel"),("coverageAi","CoverageAi")] {
+        if let Some(v)=boolean(value,field)? {output.push((key.into(),if v {"1"}else{"0"}.into()));}
+    }
     if let Some(v) = boolean(value, "showAutoFill")? {
         output.push(("ShowAutoFill".into(), if v { "1" } else { "0" }.into()));
     }
