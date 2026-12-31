@@ -58,7 +58,7 @@ const path = require('node:path');
     await page.getByText('Chèn vào ô đang soạn').click();
     assert.equal(await page.inputValue('#editor'),'Before Mẫu ABC-123 after');
     for (const [domain,html] of Object.entries({
-      'web.whatsapp.com':'<main id="main"><div class="message-in"><span class="selectable-text">ABC</span></div><footer><div contenteditable="true" style="height:30px"></div></footer></main>',
+      'web.whatsapp.com':'<main id="main"><div class="message-in"><div data-pre-plain-text=""><span class="selectable-text">Quoted question</span><span class="selectable-text">ABC</span></div></div><footer><div contenteditable="true" style="height:30px"></div></footer></main>',
       'teams.microsoft.com':'<div data-tid="chat-pane-message"><div data-tid="messageBodyContent">ABC</div></div>',
       'outlook.office.com':'<div id="UniqueMessageBody_1">ABC</div><div hidden id="UniqueMessageBody_2">secret</div>'
     })) {

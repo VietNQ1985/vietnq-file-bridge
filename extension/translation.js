@@ -75,7 +75,13 @@
   function readContext() {
     for (const selector of service.rows) {
       const lines = [...document.querySelectorAll(selector)].filter(visible).slice(-15).map(row => {
-        const body = service.body ? row.querySelector(service.body) : row;
+        // WhatsApp places the quoted preview before the actual reply.
+        const body = service.body === '.selectable-text'
+          ? [...row.querySelectorAll(service.body)].filter(el =>
+              !el.parentElement.closest('.selectable-text') &&
+              !el.closest('[data-testid*="quoted"], [data-testid*="reply-context"], blockquote') &&
+              el.innerText.trim()).at(-1)
+          : service.body ? row.querySelector(service.body) : row;
         const text = body?.innerText.trim();
         const prefix = row.closest('.message-out') ? 'Tôi: ' : row.closest('.message-in') ? 'Đối tác: ' : '';
         return text ? prefix + text : '';

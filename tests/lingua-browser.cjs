@@ -114,7 +114,7 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
     console.log('PASS notification routing, badge totals, opt-out, settings and background restore');
     const fixtures = [
       ['outlook.office.com','<div id="UniqueMessageBody_a">ABC</div><div role="textbox" aria-multiline="true" contenteditable="true"></div>'],
-      ['web.whatsapp.com','<main id="main"><div class="message-in"><span class="selectable-text">ABC</span></div><footer><div contenteditable="true"></div></footer></main>'],
+      ['web.whatsapp.com','<main id="main"><div class="message-in"><div data-pre-plain-text=""><span class="selectable-text">Quoted question</span><span class="selectable-text">ABC</span></div></div><footer><div contenteditable="true"></div></footer></main>'],
       ['teams.microsoft.com','<div data-tid="message"><div data-tid="messageBodyContent">ABC</div></div><div class="ck-editor__editable" contenteditable="true"></div>'],
       ['chat.zalo.me','<div id="messageView"><div class="chat-item"><span class="text">ABC</span></div></div><div id="richInput" contenteditable="true"></div>']
     ];
@@ -123,6 +123,12 @@ const reader = fs.readFileSync('assets/lingua-reader.js','utf8');
       await page.goto('https://'+host+'/');
       const action = op=>page.evaluate('('+reader+')('+JSON.stringify({op,id,text:'Reply'})+')');
       assert.match((await action('read')).text,/ABC/);
+      if(id===1){
+        await page.locator('.selectable-text').last().evaluate(el=>el.innerHTML='Hi Viet<br>same COA');
+        await page.locator('#main').evaluate(el=>el.insertAdjacentHTML('beforeend','<div class="message-in" data-pre-plain-text=""><span class="selectable-text">Next message</span></div>'));
+        const live=await page.evaluate('('+reader+')({op:"read",id:1,live:true})');
+        assert.deepEqual(live.messages.map(line=>line.split(': ').pop()),['Hi Viet\nsame COA','Next message']);
+      }
       assert.equal((await action('insert')).inserted,true);
       assert.equal((await action('insert')).inserted,false);
       if(id===0){
